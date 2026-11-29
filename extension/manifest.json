@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flockmod Extension",
-  "version": "1.7.3",
+  "version": "1.9.1",
   "description": "Combines flockmod.js replacement and mod injection",
   "permissions": [
     "declarativeNetRequest"
@@ -38,6 +38,10 @@
     {
       "resources": [
         "flockmod.js",
+        "chatonly.js",
+        "mirror-strokes.js",
+        "mirror-images.js",
+        "room-workspace.js",
         "injected.js",
         "homography.js"
       ],

@@ -1,6 +1,6 @@
 let drawbot;
 let drawgame;
-let copier;
+let drawgameChatCommands;
 let modsocket;
 let messagehandler;
 let broadcasthandler;
@@ -251,10 +251,6 @@ class ModHandler{
         console.log("Room connected");
         this.initialize();
 
-        if(this.room.size === 'XL'){
-            this.room.board.changeSize(1920, 2160);
-        }
-
         if (!drawbot) {
             drawbot = new Drawbot();
         }
@@ -263,8 +259,8 @@ class ModHandler{
             drawgame = new Drawgame(0, 1920, 0, 1080);
         }
 
-        if (!copier) {
-            copier = new Copier(messagehandler);
+        if (!drawgameChatCommands) {
+            drawgameChatCommands = new DrawgameChatCommands(messagehandler);
         }
         if (!trollmonitor){
             trollmonitor = new TrollMonitor();
@@ -625,6 +621,8 @@ class ModHandler{
 
         const originalSetConnected = window.room.setConnected;
         window.room.setConnected = function(isConnected) {
+            // A mirror guest is a hidden second connection: no mod features.
+            if (window.flockMirrorGuest) return originalSetConnected.call(window.room, isConnected);
             if (isConnected) {
                 mod.handleRoomConnected();
             } else {
@@ -638,6 +636,7 @@ class ModHandler{
 
         
 
+        const mod = this;
         const originalUpdateUser = window.UI.sidebar.userList.updateUser;
 
         // Override updateUser to give modded users a little crown in the user list
@@ -659,10 +658,45 @@ class ModHandler{
                     $iconCell.append('<div class="mod-crown userlistIcon">👑</div>');
                 }
             }
-            if(user.troll === true){
+            const isMirror = mod.markMirrorRow($userRow, user);
+            if(user.troll === true && !isMirror){
                 $userRow.addClass('troll');
             }
         };
+
+        // Re-mark every row when the mirror guest connects or leaves
+        if (!window.__flockMirrorRowsHooked) {
+            window.__flockMirrorRowsHooked = true;
+            window.addEventListener('flockmirrorguest', () => {
+                try {
+                    const list = window.UI.sidebar.userList;
+                    Object.values(window.room.users).forEach(u => {
+                        const $row = list.container.find(`tr[name="${u.username}"]`);
+                        if (mod.markMirrorRow($row, u)) {
+                            u.troll = false;
+                            $row.removeClass('troll');
+                        }
+                    });
+                } catch (e) {}
+            });
+        }
+    }
+
+    // Dims the user's own mirror guest row and labels it; returns whether this user is the guest
+    markMirrorRow($row, user){
+        const guest = typeof window.flockMirrorGuestName === 'function' ? window.flockMirrorGuestName() : null;
+        const isMirror = !!guest && user.username === guest;
+        $row.toggleClass('flock-mirror-guest', isMirror);
+        if (isMirror) {
+            $row.removeClass('troll');
+            const $cell = $row.find('td').not('.text-center').first();
+            if ($cell.length && $cell.find('.flock-mirror-guest-tag').length === 0) {
+                $cell.append('<span class="flock-mirror-guest-tag">your mirror</span>');
+            }
+        } else {
+            $row.find('.flock-mirror-guest-tag').remove();
+        }
+        return isMirror;
     }
     handleRecommendedSync(ui, syncList) {
         if (!Array.isArray(syncList) || syncList.length === 0) {
@@ -1112,10 +1146,6 @@ function createModsDialogInjectClass() {
                     (based on Zexium's mods).
                   </p>
                   <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; margin-bottom: 8px;">
-                    <strong style="color: #ecf0f1;">Auto Resolution:</strong><br>
-                    Automatically adjusts to 2160x1920 resolution for XL board sizes.
-                  </p>
-                  <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; margin-bottom: 8px;">
                     <strong style="color: #ecf0f1;">Custom Styling:</strong><br>
                     Persistent custom CSS injection.
                   </p>
@@ -1486,48 +1516,9 @@ class ActionHandler {
 
 
 
-class Copier {
+class DrawgameChatCommands {
     constructor(messageHandler) {
-        this.active = false;
-        this.user = "";
-        this.mirrorX = false;
-        this.mirrorY = false;
-        this.xOffset = 0;
-        this.yOffset = 0;
-
-        // Register with message handler
-        if (messageHandler) {
-            this.registerHandlers(messageHandler);
-        }
-    }
-
-    registerHandlers(messageHandler) {
-        messageHandler.register('BROADCAST', this.onBroadcast, this);
-        messageHandler.register('BC', this.onBroadcast, this); // FM 13.5.7 name
-        messageHandler.register('IMG', this.onImage, this);
-        messageHandler.register('CHATMSG', this.onChatMessage, this);
-    }
-
-    copyD() {
-        this.user = "D";
-        this.active = true;
-        this.mirrorX = true;
-    }
-
-    toggleCopier() {
-        this.active = !this.active;
-        console.log(`Copier is ${this.active ? "Active" : "Not Active"}`);
-    }
-
-    onBroadcast(message) {
-        if (this.active && message.from === this.user) {
-            drawbot.copyAction(message);
-        }
-    }
-
-    onImage(message) {
-        // In order to mirror this, I will need to be able to press the flip button
-        // As well as incorporate the width/height and position into the mirror equation
+        messageHandler?.register('CHATMSG', this.onChatMessage, this);
     }
 
     onChatMessage(message) {
@@ -1616,7 +1607,7 @@ class TrollMonitor{
             PenSurface.prototype[method] = function(x, y){
                 try {
                     const name = findName(this);
-                    if (name && monitor.users.has(name)) {
+                    if (name && monitor.users.has(name) && !monitor.isMirrorGuest(name)) {
                         if (penDown === true) monitor.startStroke(name, {x: x, y: y});
                         else {
                             if (penDown === false) monitor.users.get(name).penDown = false;
@@ -1635,7 +1626,8 @@ class TrollMonitor{
     handleJoin(message){
         setTimeout(()=>{
             const user = room.users[message.username];
-            this.addUser(user);
+            // Gone already if they left within the delay.
+            if (user) this.addUser(user);
         }, 200)
         
     }
@@ -1659,7 +1651,7 @@ class TrollMonitor{
     // New stroke: measure from the pen-down point, so the jump from where the cursor last was isn't counted
     startStroke(username, message){
         const user = this.users.get(username);
-        if(!user) return;
+        if(!user || this.isMirrorGuest(username)) return;
         user.penDown = true;
         this.storePosition(username, message);
         if(user.netPosition){
@@ -1673,7 +1665,7 @@ class TrollMonitor{
     // so the poller reads the position from the Pd/Pm/Pu broadcasts instead.
     storePosition(username, message){
         const user = this.users.get(username);
-        if(!user) return;
+        if(!user || this.isMirrorGuest(username)) return;
         const x = Number(message.x);
         const y = Number(message.y);
         if(Number.isFinite(x) && Number.isFinite(y)){
@@ -1737,7 +1729,7 @@ class TrollMonitor{
 
     updatePosition(username, x, y){
         const user = this.users.get(username);
-        if(!user) return;
+        if(!user || this.isMirrorGuest(username)) return;
         
         const currentTime = Date.now();
         
@@ -1792,11 +1784,27 @@ class TrollMonitor{
         return $("tr").filter(function(){ return this.getAttribute("name") === username; });
     }
 
+    // The user's own mirror guest (see room-workspace.js) is never judged as a troll
+    isMirrorGuest(username){
+        try {
+            return !!username && typeof window.flockMirrorGuestName === 'function' && window.flockMirrorGuestName() === username;
+        } catch (e) { return false; }
+    }
+
     calculate(username){
         const user = this.users.get(username);
         if (!user) return;
         let userObj = Object.values(room.users).find(u => u.username === username);
         if (!userObj) return;
+
+        if (this.isMirrorGuest(username)) {
+            if (user.dFlagged || userObj.troll) {
+                this.trollRow(username).removeClass('troll');
+                userObj.troll = false;
+                user.dFlagged = false;
+            }
+            return;
+        }
 
         // D's box on: D's detector runs (Zexium's steps aside in flockmod.js)
         const settings = window.modSettings || {};
@@ -2134,71 +2142,6 @@ class Drawbot {
 
     send_chat(msg) {
         this.send_msg("room", "public", msg);
-    }
-
-    copyAction(message) {
-        let nmessage = {
-            ...message
-        };
-        delete nmessage.time;
-        delete nmessage.from;
-        if (nmessage.brush === "blend") {
-            nmessage.parameters = this.alterAction(nmessage.parameters);
-        } else {
-            nmessage = this.alterAction(nmessage);
-        }
-        switch (nmessage.action) {
-            // --- Coordinate Actions (x, y) ---
-            case 'Pd':
-                this.pd(nmessage.x, nmessage.y);
-                break;
-            case 'Pm':
-                this.pm(nmessage.x, nmessage.y);
-                break;
-            case 'Pu':
-                this.pu(nmessage.x, nmessage.y);
-                break;
-            case 'Sic': // drawSilhouette(x, y, width, height, rotation)
-                this.sic(nmessage.x, nmessage.y, nmessage.width, nmessage.height, nmessage.rotation);
-                break;
-                // --- Brush/Color/Option Actions ---
-            case 'Cch': // setColor(color)
-                this.cch(nmessage.color);
-                break;
-            case 'Bch': // setBrush(brush)
-                this.bch(nmessage.brush);
-                break;
-            case 'Bop': // setBrushOption(option, value)
-                this.bop(nmessage.option, nmessage.value);
-                break;
-            case 'Brp': // brushParameter(parameters, brush)
-                this.brp(nmessage.parameters, nmessage.brush);
-                break;
-
-            case 'Kp': // keyPress(key)
-                this.kp(nmessage.key);
-                break;
-        }
-        socket.send(JSON.stringify(nmessage));
-    }
-
-    alterAction(message) {
-        let altered = {
-            ...message
-        };
-        if (copier.mirrorX) {
-            altered.x = this.boardWidth - altered.x;
-        }
-        if (copier.mirrorY) {
-            altered.y = this.boardHeight - altered.y;
-        }
-        if (copier.xOffset !== 0) {
-            altered.x += copier.xOffset;
-        }
-        if (copier.yOffset !== 0) {
-            altered.y += copier.yOffset;
-        }
-        return altered;
     }
 
     stopAnim() {
@@ -3379,9 +3322,28 @@ const customCss = `:root, [data-bs-theme=D] {
 }
 
 
-#userlist > tr.someoneelse.troll {
-
+/* flex column so flagged rows can jump to the top with order, without touching FlockMod's row order */
+tbody#userlist {
+    display: flex;
+    flex-direction: column;
+}
+#userlist > tr.someoneelse.troll:not(.flock-mirror-guest) {
+    order: -1;
+    font-size: 1.2em;
+    font-weight: bold;
     animation: troll-glow 0.5s infinite alternate;
+}
+
+#userlist > tr.flock-mirror-guest {
+    opacity: .55;
+    order: 0;
+    animation: none;
+}
+.flock-mirror-guest-tag {
+    margin-left: 6px;
+    font-size: .75em;
+    font-style: italic;
+    opacity: .8;
 }
 
 @keyframes troll-glow {

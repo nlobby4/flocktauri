@@ -21,7 +21,6 @@ Access the mod settings menu via the crown icon in the top navigation bar.
 - **Custom Theme**: A new default theme of dark blue and orange - can be toggled off in the options
 - **Troll Detection**: Automatic detection with custom sound alert and flashing visual highlighting in the userlist
 - **Custom CSS Support**: Apply persistent custom CSS styling to personalize your Flockmod app however you like
-- **Auto XL Resolution**: Automatically sets board size to 2160x1920 in XL rooms
 
 - **Persistent Settings**: All mod configurations are saved between sessions
 

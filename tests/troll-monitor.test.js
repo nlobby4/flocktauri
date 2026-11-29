@@ -17,7 +17,7 @@ function grabClass(name) {
 const classes = grabClass("BroadcastHandler") + "\n" + grabClass("TrollMonitor");
 
 // Fresh monitor + room per scenario
-function setup({ settings = {}, store = {} } = {}) {
+function setup({ settings = {}, store = {}, mirror = null } = {}) {
     let now = 0;
     const flagged = new Set();
     class PenSurface {
@@ -38,6 +38,7 @@ function setup({ settings = {}, store = {} } = {}) {
         return { filter: (fn) => rows(Object.keys(room.users).filter(n => fn.call({ getAttribute: () => n }))) };
     };
     const window = { room, modSettings: { customTrollSound: false, ...settings } };
+    if (mirror) window.flockMirrorGuestName = () => mirror;
     const localStorage = { getItem: (k) => (k in store ? store[k] : null) };
     const factory = new Function("room", "$", "messagehandler", "customSound", "window", "Date", "setInterval", "clearInterval", "PenSurface", "localStorage",
         classes + "\nconst broadcasthandler = new BroadcastHandler(); const tm = new TrollMonitor(); return {broadcasthandler, tm};");
@@ -105,6 +106,13 @@ console.log = log;
     surf.penDown(1400, 900);
     for (let t = 1; t <= 20; t++) { s.tick(); surf.penMove(1400 + t * 2, 900); }
     check(!s.flagged.has("surf"), "hovering fast then drawing slowly is not flagged");
+}
+{
+    // the user's own mirror guest is never flagged; other fast scribblers still are
+    const s = setup({ mirror: "fast" }); s.scribble();
+    check(!s.flagged.has("fast"), "mirror guest: fast scribbler is not flagged");
+    check(s.flagged.has("surf"), "mirror guest: a different fast scribbler is still flagged");
+    check(s.room.users.fast.troll === false, "mirror guest: user.troll stays false");
 }
 
 console.log = quiet;

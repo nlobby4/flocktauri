@@ -1,0 +1,755 @@
+.flock-room-workspace {
+  --room-chrome: #252a30;
+  --room-border: #454e57;
+  --room-text: #eef2f5;
+  --room-muted: #c0cbd4;
+  --room-accent: #81b5d7;
+  position: fixed;
+  z-index: 1100013;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) clamp(145px, 33vh, 320px);
+  gap: 4px;
+  pointer-events: none;
+  color: var(--room-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.flock-room-workspace [hidden],
+.flock-room-workspace[hidden],
+.flock-room-entry-item[hidden],
+.flock-room-boards[hidden],
+.flock-room-boards [hidden],
+.flock-room-single-board .flock-room-social {
+  display: none !important;
+}
+
+.flock-room-board-header,
+.flock-room-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 8px;
+  background: var(--room-chrome);
+}
+
+.flock-room-entry-item {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.flock-room-status,
+.flock-room-state {
+  color: var(--room-muted);
+}
+
+.flock-room-boards,
+.flock-room-social {
+  display: grid;
+  min-height: 0;
+  gap: 4px;
+}
+
+.flock-room-boards {
+  grid-template-columns: repeat(var(--flock-room-count), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.flock-room-social {
+  grid-template-columns: minmax(0, 7fr) minmax(148px, 3fr);
+}
+
+.flock-room-board,
+.flock-room-panel {
+  display: grid;
+  grid-template-rows: 32px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--room-border);
+}
+
+.flock-room-selected {
+  border-color: var(--room-accent);
+}
+
+.flock-room-selected .flock-room-name {
+  color: var(--room-accent);
+}
+
+.flock-room-button {
+  pointer-events: auto;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 3px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.flock-room-button:hover,
+.flock-room-tab[aria-selected="true"] {
+  background: #38434e;
+}
+
+.flock-room-button:focus-visible {
+  outline: 2px solid var(--room-accent);
+  outline-offset: -2px;
+}
+
+.flock-room-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.flock-room-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.flock-room-close {
+  margin-left: auto;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.flock-room-panel-label {
+  font-weight: 600;
+}
+
+.flock-room-tabs {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+
+.flock-room-tab[aria-selected="true"] {
+  color: var(--room-accent);
+}
+
+.flock-room-frame {
+  position: fixed;
+  z-index: 1100010;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.flock-room-frame-overlay {
+  z-index: 1100012;
+}
+
+.flock-room-app-docked,
+.flock-room-chat-docked,
+.flock-room-users-docked {
+  position: fixed !important;
+  inset: var(--flock-room-top) auto auto var(--flock-room-left) !important;
+  width: var(--flock-room-width) !important;
+  height: var(--flock-room-height) !important;
+  margin: 0 !important;
+}
+
+.flock-room-app-docked .appMain {
+  height: 100%;
+}
+
+.flock-room-app-docked {
+  transform: none !important;
+}
+
+.flock-room-app-docked #sidebar {
+  position: absolute;
+}
+
+.flock-room-app-docked #sidebar,
+.flock-room-app-docked #content {
+  transition: none;
+}
+
+.flock-room-app-docked .mainContentArea {
+  height: calc(100% - 76px);
+}
+
+.flock-room-app-docked #dialogContainer,
+.flock-room-app-docked #confirmationContainer {
+  position: fixed !important;
+  inset: 0 !important;
+}
+
+.flock-room-primary-parked .contentScreen,
+.flock-room-panel-hidden {
+  visibility: hidden !important;
+}
+
+.flock-room-primary-overlay .flock-room-app-docked {
+  z-index: 1100011;
+}
+
+.flock-room-chat-docked {
+  z-index: 1001 !important;
+}
+
+.flock-room-chat-docked > .dialog {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.flock-room-chat-docked .dialogTitlebar,
+.flock-room-chat-docked .dialogSize,
+.flock-room-users-docked > .containerTitle,
+.flock-room-users-docked > .containerFooter {
+  display: none !important;
+}
+
+.flock-room-chat-docked > .dialog > :nth-child(2),
+.flock-room-users-docked > .containerContent {
+  height: 100% !important;
+  max-height: none !important;
+}
+
+.flock-room-users-docked {
+  z-index: 1001;
+  box-sizing: border-box;
+  overflow: hidden;
+  background-color: var(--bs-body-bg, #252a30);
+}
+
+.flock-room-users-docked > .containerContent {
+  display: block !important;
+}
+
+.flock-room-users-docked td {
+  padding: 3px;
+  border: 0;
+}
+
+@media (max-width: 850px) {
+  .flock-room-boards:has(.flock-room-board:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flock-room-board:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The active room supplies the native controls; only its drawing area is split. */
+.flock-room-workspace {
+  display: block;
+}
+.flock-room-boards {
+  position: fixed;
+}
+.flock-room-overlay-open .flock-room-boards {
+  visibility: hidden;
+}
+.flock-room-drawing-docked {
+  position: fixed !important;
+  inset: var(--flock-room-top) auto auto var(--flock-room-left) !important;
+  width: var(--flock-room-width) !important;
+  height: var(--flock-room-height) !important;
+  margin: 0 !important;
+}
+.flock-room-native-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bs-body-bg, #252a30);
+  color: var(--bs-body-color, #eef2f5);
+}
+.flock-room-native-tabs[hidden] {
+  display: none !important;
+}
+.dialogTitle .flock-room-native-tabs {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  max-width: 55%;
+  padding: 0 4px;
+  vertical-align: middle;
+  background: transparent;
+}
+.flock-room-user-sections[hidden] {
+  display: none !important;
+}
+.flock-room-user-heading {
+  width: 100%;
+  text-align: left;
+  font-weight: 600;
+  color: var(--bs-body-color, #eef2f5);
+}
+.flock-room-user-heading[aria-pressed="true"] {
+  color: #81b5d7;
+}
+.flock-room-user-section table {
+  width: 100%;
+}
+
+.flock-room-picker-frame {
+  visibility: hidden;
+}
+.flock-mirror-frame {
+  display: none !important;
+  width: 0;
+  height: 0;
+}
+/* Thin, sparse orange dashes that keep their on-screen size at any zoom
+   (--flock-px is a screen pixel in board pixels). */
+.flock-mirror-outline {
+  --flock-line: var(--bs-orange, #ff8c42);
+  --flock-px: 1px;
+  --flock-dash: calc(16 * var(--flock-px));
+  position: absolute;
+  z-index: 9999;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.flock-mirror-outline span {
+  position: absolute;
+  display: none;
+}
+.flock-mirror-lines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  fill: none;
+  stroke: var(--flock-line);
+  stroke-width: calc(0.75 * var(--flock-px));
+  stroke-dasharray: calc(5 * var(--flock-px)) calc(11 * var(--flock-px));
+}
+.flock-mirror-axis-x,
+.flock-mirror-axis-y { display: none; }
+.flock-mirror-outline[data-mode="x"] .flock-mirror-axis-x,
+.flock-mirror-outline[data-mode="both"] .flock-mirror-axis-x {
+  display: inline;
+  transform: translateX(var(--flock-axis-dx, 0px));
+}
+.flock-mirror-outline[data-mode="y"] .flock-mirror-axis-y,
+.flock-mirror-outline[data-mode="both"] .flock-mirror-axis-y {
+  display: inline;
+  transform: translateY(var(--flock-axis-dy, 0px));
+}
+/* The mirror line gets out of the way while you draw in the area. */
+.flock-mirror-outline[data-drawing] .flock-mirror-axis-x,
+.flock-mirror-outline[data-drawing] .flock-mirror-axis-y {
+  visibility: hidden;
+}
+.flock-mirror-outline[data-state="paused"] {
+  opacity: 0.4;
+}
+/* Resize handles, only while the Mirror panel is open. */
+.flock-mirror-handle {
+  display: none;
+  position: absolute;
+  box-sizing: border-box;
+  width: calc(9 * var(--flock-px));
+  height: calc(9 * var(--flock-px));
+  transform: translate(-50%, -50%);
+  background: var(--flock-line);
+  border-radius: calc(2 * var(--flock-px));
+  pointer-events: auto;
+  touch-action: none;
+}
+.flock-mirror-outline[data-editing] .flock-mirror-handle { display: block; }
+/* A wider target than what shows, for the pen. */
+.flock-mirror-handle::after {
+  content: "";
+  position: absolute;
+  inset: calc(-5 * var(--flock-px));
+}
+.flock-mirror-handle[data-mirror-handle="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.flock-mirror-handle[data-mirror-handle="n"] { left: 50%; top: 0; cursor: ns-resize; }
+.flock-mirror-handle[data-mirror-handle="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.flock-mirror-handle[data-mirror-handle="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+.flock-mirror-handle[data-mirror-handle="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+.flock-mirror-handle[data-mirror-handle="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.flock-mirror-handle[data-mirror-handle="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.flock-mirror-handle[data-mirror-handle="w"] { left: 0; top: 50%; cursor: ew-resize; }
+/* The move grip sits in the middle, hollow so it reads differently. */
+.flock-mirror-handle[data-mirror-handle="move"] {
+  left: 50%;
+  top: 50%;
+  width: calc(16 * var(--flock-px));
+  height: calc(16 * var(--flock-px));
+  background: rgba(255, 140, 66, 0.25);
+  border: var(--flock-px) solid var(--flock-line);
+  border-radius: 50%;
+  cursor: move;
+}
+/* Joining: the dashes march until the guest is in, then it glows once. */
+.flock-mirror-outline[data-state="joining"] {
+  background-color: rgba(255, 140, 66, 0.08);
+}
+.flock-mirror-outline[data-state="joining"] .flock-mirror-edge {
+  animation: flock-mirror-ants 0.9s linear infinite;
+}
+.flock-mirror-outline[data-state="joining"] .flock-mirror-joining {
+  display: block;
+  top: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(31, 26, 22, 0.85);
+  color: #ffbd8a;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform-origin: 0 0;
+}
+.flock-mirror-outline[data-state="on"] {
+  animation: flock-mirror-ready 0.7s ease-out;
+}
+@keyframes flock-mirror-ants {
+  to { stroke-dashoffset: calc(-1 * var(--flock-dash)); }
+}
+@keyframes flock-mirror-ready {
+  from { box-shadow: 0 0 0 4px rgba(255, 140, 66, 0.7); }
+  to { box-shadow: 0 0 0 16px rgba(255, 140, 66, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flock-mirror-outline[data-state="joining"] .flock-mirror-edge,
+  .flock-mirror-outline[data-state="on"] { animation: none; }
+}
+.flock-room-dropdown.flock-mirror-menu {
+  --room-border: #454e57;
+  --room-muted: #c0cbd4;
+  --room-accent: #81b5d7;
+  z-index: 1100014;
+  width: min(300px, 90vw);
+  padding: 12px;
+  border-color: var(--bs-border-color, #454e57);
+  border-top: 2px solid var(--bs-orange, #ff8c42);
+}
+.flock-mirror-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.flock-mirror-title {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #ffbd8a;
+}
+.flock-mirror-menu[data-state="on"] .flock-mirror-title::after {
+  content: " · on";
+  color: var(--bs-orange, #ff8c42);
+}
+.flock-mirror-menu[data-state="paused"] .flock-mirror-title::after {
+  content: " · paused";
+  color: var(--room-muted, #aab4be);
+}
+.flock-mirror-close {
+  flex: none;
+  font-size: 0.7rem;
+}
+.flock-mirror-status {
+  margin-bottom: 10px;
+  color: var(--room-muted, #aab4be);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* Waiting for a box: the instruction is the thing to read. */
+.flock-mirror-menu[data-state="armed"] .flock-mirror-status {
+  padding: 7px 9px;
+  border-left: 3px solid var(--bs-orange, #ff8c42);
+  background: rgba(255, 140, 66, 0.1);
+  color: #ffd8b8;
+}
+.flock-mirror-mode {
+  margin-bottom: 10px;
+}
+.flock-mirror-actions {
+  justify-content: flex-end;
+}
+.flock-mirror-actions [hidden] {
+  display: none;
+}
+.flock-mirror-field {
+  display: grid;
+  grid-template-columns: 4.5em 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.flock-mirror-advanced {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--room-border, #454e57);
+}
+.flock-mirror-advanced > summary {
+  margin-bottom: 8px;
+  color: var(--room-muted, #aab4be);
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.flock-mirror-advanced:not([open]) > summary {
+  margin-bottom: 0;
+}
+.flock-mirror-offsets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.flock-mirror-offsets .flock-mirror-field {
+  grid-template-columns: auto 1fr;
+  gap: 6px;
+  margin-bottom: 0;
+}
+.flock-room-dropdown {
+  position: fixed;
+  width: min(360px, 90vw);
+  padding: 10px;
+  background: var(--bs-body-bg, #252a30);
+  border: 1px solid var(--room-border);
+  border-radius: 3px;
+  box-shadow: 0 4px 12px #0008;
+  pointer-events: auto;
+}
+.flock-room-dropdown[hidden] { display: none; }
+.flock-room-choices {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 8px 0;
+}
+.flock-room-choice {
+  display: block;
+  width: 100%;
+  padding: 5px 7px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.flock-room-choice:hover,
+.flock-room-choice:focus-visible { background: #38434e; }
+.flock-room-choice[aria-selected="true"] { background: #38434e; color: var(--room-accent); }
+.flock-room-preview {
+  margin: 8px 0;
+  padding: 7px;
+  border: 1px solid var(--room-border);
+  color: inherit;
+}
+.flock-room-preview-images {
+  position: relative;
+  height: 110px;
+  overflow: hidden;
+  background: #1a1e22;
+}
+.flock-room-preview-images img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.flock-room-preview-status { color: var(--room-muted); margin-top: 4px; }
+.flock-room-loading::before {
+  content: "";
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.45em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.1em;
+  animation: flock-room-spin 0.8s linear infinite;
+}
+@keyframes flock-room-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .flock-room-loading::before { animation: none; }
+}
+.flock-room-dropdown-actions { display: flex; gap: 6px; }
+
+/* Room boards are independent nodes in the same drawing area. Their layer sits
+   in FlockMod's screen: above the board canvases (25) and below its dropdown
+   menus (99), top bar and sidebar (997 and up). */
+.flock-room-boards {
+  --room-chrome: #252a30;
+  --room-border: #454e57;
+  --room-text: #eef2f5;
+  --room-muted: #c0cbd4;
+  --room-accent: #81b5d7;
+  display: block;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--room-text);
+  font: inherit;
+  font-size: 13px;
+}
+.flock-room-board {
+  position: absolute;
+  display: block;
+  height: 75px;
+  border: 0;
+  pointer-events: none;
+}
+.flock-room-board-header {
+  height: 75px;
+  gap: 20px;
+  padding: 0 20px;
+  font-size: 35px;
+  background: transparent;
+  pointer-events: auto;
+}
+.flock-room-board-surface { display: none; }
+.flock-room-shared-board { position: absolute !important; }
+.virtualCursor .ps-cross {
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+.flock-board-sync-overlay {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 10000 !important;
+}
+.flock-room-shared-dialog-container {
+  position: fixed !important;
+  inset: 0;
+  z-index: 1100020 !important;
+  pointer-events: none;
+}
+.flock-room-shared-dialog-container .dialogHolder { pointer-events: none; }
+.flock-room-shared-dialog-container .dialog,
+.flock-room-shared-dialog-container .confirmContent,
+.flock-room-shared-dialog-container .blockscreen,
+.flock-room-shared-dialog-container .alertMessage { pointer-events: auto; }
+
+/* Chat opens as a modal; drop the 50% black .dialogModal tint FlockMod's site CSS puts over the board. */
+.dialogHolder.dialogModal:has(> .dialog[name="chat"]) { background-color: transparent !important; }
+
+/* Holding Space pans the whole workspace: one move cursor, no native cursor, no room cursors. */
+body.flock-room-space-pan, body.flock-room-space-pan * { cursor: none !important; }
+body.flock-room-space-pan .virtualCursor { display: none !important; }
+.flock-room-pan-cursor {
+  position: fixed; z-index: 2147483000; pointer-events: none;
+  transform: translate(-50%, -50%); color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
+}
+.flock-room-pan-cursor[hidden] { display: none; }
+
+.flock-room-tab { white-space: nowrap; }
+.flock-room-tab-badge {
+  display: inline-block; min-width: 16px; margin-left: 5px; padding: 0 5px;
+  border-radius: 8px; background: #dc3545; color: #fff;
+  font-size: 11px; line-height: 16px; text-align: center; vertical-align: middle;
+}
+
+/* Board title bars are 2.5x their original size so room names and close buttons are easy to see. */
+.flock-room-board-header .flock-room-button { font-size: inherit; line-height: 1.2; padding: 4px 16px; }
+.flock-room-board-header .flock-room-close { font-size: 42px; }
+.flock-room-board-header .flock-room-state { font-size: 28px; }
+
+
+.flock-room-pm-list[hidden] {
+  display: none !important;
+}
+.flock-room-pm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+.flock-room-pm {
+  width: 100%;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flock-room-pm.offline,
+.flock-room-pm.ignored {
+  opacity: 0.55;
+}
+.flock-room-pm-room {
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+
+/* Add room and Mirror: the theme's own --bs-orange. FlockMod's theme sets
+   button colours with !important, so these must too. */
+.btn.flock-room-entry,
+.btn.flock-mirror-entry {
+  --flock-orange: var(--bs-orange, #ff8c42);
+  margin-right: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--flock-orange) !important;
+  border-radius: 4px;
+  background: rgba(255, 140, 66, 0.1) !important;
+  color: #ffbd8a !important;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn.flock-room-entry:hover:not(:disabled),
+.btn.flock-mirror-entry:hover,
+.btn.flock-room-entry:focus-visible,
+.btn.flock-mirror-entry:focus-visible {
+  background: rgba(255, 140, 66, 0.26) !important;
+  color: #ffd8b8 !important;
+}
+.btn.flock-room-entry:disabled {
+  border-color: rgba(255, 140, 66, 0.4) !important;
+  background: transparent !important;
+  color: rgba(255, 189, 138, 0.5) !important;
+}
+.btn.flock-mirror-entry[data-state="on"],
+.btn.flock-mirror-entry[data-state="on"]:hover {
+  background: var(--flock-orange) !important;
+  color: #1f1a16 !important;
+}
+.btn.flock-mirror-entry[data-state="on"]:hover {
+  filter: brightness(1.08);
+}
+.btn.flock-mirror-entry[data-state="on"]::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #1f1a16;
+  vertical-align: 1px;
+}
+.btn.flock-mirror-entry[data-state="joining"] {
+  border-style: dashed !important;
+}
+.btn.flock-mirror-entry[data-state="paused"] {
+  border-style: dashed !important;
+  border-color: var(--bs-orange, #ff8c42) !important;
+  color: #ffbd8a !important;
+}
+.btn.flock-mirror-entry[data-state="failed"] {
+  border-color: #e74c3c !important;
+  background: rgba(231, 76, 60, 0.14) !important;
+  color: #ffa3a3 !important;
+}

@@ -13,25 +13,32 @@ fn main() {
                     let _ = window.open_devtools();
                 }
             }
-            let flockmod_override_code = include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"), 
-                "/../extension/flockmod.js"
-            ));
-            let injected_mod_code = include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"), 
-                "/../extension/injected.js"
-            ));
-            let css_override_code = include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"), 
-                "/../extension/flockmod.css"
-            ));
+            let flockmod_override_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/flockmod.js"));
+            let chat_only_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/chatonly.js"));
+            let mirror_strokes_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/mirror-strokes.js"));
+            let mirror_images_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/mirror-images.js"));
+            let injected_mod_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/injected.js"));
+            let room_workspace_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/room-workspace.js"));
+            let css_override_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/flockmod.css"));
 
             //Build the combined script with safety checks
             let full_init_script = format!(
                 r#"
                 (function() {{
+                    if (location.origin !== 'https://flockmod.com' ||
+                        !/^\/(draw|r)\//.test(location.pathname) ||
+                        (window !== window.top && !window.frameElement?.hasAttribute('data-flock-room-frame'))) {{
+                        return;
+                    }}
+                    const mirrorFrame = window !== window.top &&
+                        window.frameElement?.getAttribute('data-flock-room-frame') === 'mirror' &&
+                        new URLSearchParams(location.search).get('flockMirror') === '1';
                     const OVERRIDE_JS = {over_js:?};
+                    const CHAT_ONLY_JS = {chat_only_js:?};
+                    const MIRROR_STROKES_JS = {mirror_strokes_js:?};
+                    const MIRROR_IMAGES_JS = {mirror_images_js:?};
                     const INJECTED_JS = {inj_js:?};
+                    const ROOM_WORKSPACE_JS = {workspace_js:?};
                     const OVERRIDE_CSS = {css:?};
 
                     function startInterception() {{
@@ -49,15 +56,13 @@ fn main() {
                                             node.parentNode.removeChild(node);
                                         }}
                                         
-                                        // Inject replacement
-                                        const replacement = document.createElement('script');
-                                        replacement.textContent = OVERRIDE_JS;
-                                        document.head.appendChild(replacement);
-
-                                        // Inject mod logic
-                                        const mod = document.createElement('script');
-                                        mod.textContent = INJECTED_JS;
-                                        document.head.appendChild(mod);
+                                        const scripts = [OVERRIDE_JS, mirrorFrame ? CHAT_ONLY_JS : MIRROR_STROKES_JS, MIRROR_IMAGES_JS, ROOM_WORKSPACE_JS];
+                                        if (!mirrorFrame) scripts.push(INJECTED_JS);
+                                        for (const code of scripts) {{
+                                            const replacement = document.createElement('script');
+                                            replacement.textContent = code;
+                                            document.head.appendChild(replacement);
+                                        }}
 
                                         observer.disconnect();
                                         console.log('[Mod] Interception successful');
@@ -86,7 +91,11 @@ fn main() {
                 }})();
                 "#,
                 over_js = flockmod_override_code,
+                chat_only_js = chat_only_code,
+                mirror_strokes_js = mirror_strokes_code,
+                mirror_images_js = mirror_images_code,
                 inj_js = injected_mod_code,
+                workspace_js = room_workspace_code,
                 css = css_override_code
             );
 
@@ -97,7 +106,7 @@ fn main() {
                 WebviewUrl::External("https://flockmod.com/draw/".parse().unwrap())
             )
             .title("flockmoD")
-            .initialization_script(&full_init_script) 
+            .initialization_script_for_all_frames(&full_init_script)
             .inner_size(1280.0, 800.0)
             .build()?;
 

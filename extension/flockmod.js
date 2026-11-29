@@ -3060,7 +3060,7 @@ const PressureOption = (() => {
     return class extends BrushOption {
       constructor(defaultValue = [true, 1], flag = false) {
         super("pressure", "slidercheck");
-        this.setSliderCheck(true, 0, 1, 0.1, defaultValue);
+        this.setSliderCheck(true, 0, 1, 0.02, defaultValue);
         this.setReadOnly(flag);
         this.readOnlySubcomponents = [false, true];
         this.callbackFunction = zeroToOnePercentage;
@@ -9674,6 +9674,23 @@ class ContextMenu extends UIComponent {
       this.show(trigger, pageX, pageY, registrationFor);
     }
   }
+  openFromEvent(event, target = event.target) {
+    const trigger = event.type === "contextmenu" ? "right" : "left";
+    let match;
+    let item;
+    for (const registration of this.registrations) {
+      if (registration.trigger !== trigger) continue;
+      const candidate = $(target).closest(registration.selector)[0];
+      if (candidate && (!match || (match !== candidate && match.contains(candidate)))) {
+        match = candidate;
+        item = registration;
+      }
+    }
+    if (!match) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.show($(match), event.pageX, event.pageY, item);
+  }
   registrationFor(value) {
     for (var registrationCount = this.registrations.length - 1; registrationCount >= 0; registrationCount--) {
       if (value.is(this.registrations[registrationCount].selector)) {
@@ -9693,7 +9710,7 @@ class ContextMenu extends UIComponent {
       options: options,
       $trigger: trigger,
       registration: registration,
-      returnFocusTo: document.activeElement
+      returnFocusTo: this.surface()[0].ownerDocument.activeElement
     };
     this.render(options);
     this.place(left, top);
@@ -9991,10 +10008,11 @@ class ContextMenu extends UIComponent {
     });
     var outerWidth = this.menu.outerWidth();
     var outerHeight = this.menu.outerHeight();
-    var value = $(window).scrollLeft();
-    var scrollTop = $(window).scrollTop();
-    var value2 = value + $(window).width();
-    var value3 = scrollTop + $(window).height();
+    const viewport = $(this.menu[0].ownerDocument.defaultView);
+    var value = viewport.scrollLeft();
+    var scrollTop = viewport.scrollTop();
+    var value2 = value + viewport.width();
+    var value3 = scrollTop + viewport.height();
     if (left + outerWidth > value2) {
       left = Math.max(value, left - outerWidth);
     }
@@ -10021,7 +10039,7 @@ class ContextMenu extends UIComponent {
       return;
     }
     var returnFocusTo = this.current ? this.current.returnFocusTo : null;
-    var contains = this.menu[0].contains(document.activeElement);
+    var contains = this.menu[0].contains(this.menu[0].ownerDocument.activeElement);
     this.menu.remove();
     this.menu = null;
     this.current = null;
@@ -18378,8 +18396,12 @@ class DialogHandler {
     this.dialogs[name] = brushDesignerDialog;
     brushDesignerDialog.form.attr("name", name);
     $(brushDesignerDialog).on("dialogOpened", function (event) {
+      if (this.roomWorkspaceDocked) {
+        return;
+      }
       brushDesignerDialog.formHolder.css("z-index", ++self.zindex);
       self.openedDialogs++;
+      brushDesignerDialog.holdsInput = true;
       if (this.blockBackground) {
         self.blockBackground(this.blockStyle, this.blockOpacity);
       }
@@ -18395,13 +18417,20 @@ class DialogHandler {
       }
     });
     $(brushDesignerDialog).on("dialogClosed", function (event) {
+      if (this.roomWorkspaceDocked) {
+        return;
+      }
       self.zindex--;
-      self.openedDialogs--;
-      self.deactivateDialogs();
-      if (self.openedDialogs <= 0) {
-        self.unblockBackground();
-      } else {
-        self.activateDialog(self.getNextVisibleDialog());
+      // An open chat you've clicked away from holds nothing to give back.
+      if (brushDesignerDialog.holdsInput) {
+        brushDesignerDialog.holdsInput = false;
+        self.openedDialogs--;
+        self.deactivateDialogs();
+        if (self.openedDialogs <= 0) {
+          self.unblockBackground();
+        } else {
+          self.activateDialog(self.getNextVisibleDialog());
+        }
       }
       $(self).triggerHandler(new dialogClosedEvent(brushDesignerDialog.name).getEvent());
       if (UI.inRoom && socket.connected) {
@@ -18441,12 +18470,32 @@ class DialogHandler {
     var dialog = null;
     if (zIndex > 0) {
       $.each(this.dialogs, function (index, dialog2) {
-        if (index == name) {
+        if (index == name && dialog2.holdsInput) {
           dialog = dialog2;
         }
       });
     }
     return dialog;
+  }
+  // Chat stays open beside the board. It takes the keyboard and wheel only
+  // while you're using it: pressing anywhere else gives them back.
+  chatPointerDown(target) {
+    const chat = this.dialogs.chat;
+    if (!chat?.active || this.confirmationContainer.children().length) return;
+    const inside = chat.form[0].contains(target);
+    if (inside && !chat.holdsInput && !this.activeDialog) {
+      chat.holdsInput = true;
+      this.openedDialogs++;
+      this.activateDialog(chat);
+    } else if (!inside) {
+      const focused = chat.form[0].ownerDocument.activeElement;
+      if (chat.form[0].contains(focused)) focused.blur();
+      if (chat.holdsInput && this.activeDialog === chat) {
+        chat.holdsInput = false;
+        this.openedDialogs--;
+        this.deactivateDialogs();
+      }
+    }
   }
   draggingDialog() {
     if (this.activeDialog) {
@@ -18549,6 +18598,11 @@ class DialogHandler {
     });
   }
   toggleDialog(dialogName) {
+    const chat = this.dialogs.chat;
+    if (dialogName === "chat" && !this.activeDialog && chat?.active) {
+      chat.hide();
+      return;
+    }
     if (this.activeDialog && this.activeDialog == this.dialogs[dialogName]) {
       if (this.activeDialog.closable) {
         this.activeDialog.hide();
@@ -19853,6 +19907,10 @@ class LoginDialog extends Dialog {
     this.doLogin(this.content.find('input[name="roompassword"]').val());
   }
   roomThumb(room2, thumbnail) {
+    const client = window.flockRoomClient;
+    if (client?.slot === client?.workspace?.picker) {
+      client.workspace.showRoomPreview?.(client.slot, room2, thumbnail);
+    }
     if (thumbnail) {
       var self = this;
       $.each(thumbnail, function (key, src) {
@@ -20193,6 +20251,11 @@ class LoginDialog extends Dialog {
     accountMenu.html(html);
   }
   doLogin(roompwd = "") {
+    var requestedRoom = this.content.find("#loginRoom").val() || this.defaultRoom;
+    if (window.flockRoomClient?.canJoin(requestedRoom) === false) {
+      UI.dialogHandler.showAlert("This room is already open.");
+      return;
+    }
     this.loading(true);
     if (!this.confirmedAccount && !UI.account.confirmed) {
       this.showFillUsernameModal();
@@ -20202,7 +20265,7 @@ class LoginDialog extends Dialog {
         command: "LOBBY",
         option: "ENTER"
       };
-      message.room = this.content.find("#loginRoom").val() != "" ? this.content.find("#loginRoom").val() : this.defaultRoom;
+      message.room = requestedRoom;
       message.username = UI.account.username != "" ? UI.account.username : this.defaultUsername;
       message.token = UI.account.token;
       message.deviceId = storage.cid;
@@ -20254,6 +20317,7 @@ class ChatDialog extends Dialog {
     this.icon = "fa-comment";
     this.caption = textManager.getString("chat.title");
     this.helpLink = "/help/tools/social/";
+    this.isModal = false;
     this.fontSize = 13;
     this.spamLimit = 25;
     this.pendingImage = null;
@@ -21851,7 +21915,9 @@ class ChatDialog extends Dialog {
     }, 250);
     var channel = self.getChannelObject(this.currentChannel);
     this.setUnreadMessages(channel.name, channel.type, 0);
-    this.content.find('input[name="text"]').focus();
+    if (!this.roomWorkspaceDocked) {
+      this.content.find('input[name="text"]').focus();
+    }
     this.updateWarnings();
   }
   setUnreadMessages(name, type, unread) {
@@ -27530,6 +27596,10 @@ class ModsDialog extends Dialog {
 
     // Store the interval IDs for later use
     this.roomTimeInterval = setInterval(() => {
+      // Several room clients share this storage; re-read it so one room never overwrites another's totals.
+      // The spare lobby client kept for the Add room dropdown is not time spent in a room.
+      if (window !== window.top && this.currentRoom === "Lobby Browser") return;
+      this.roomTimeData = JSON.parse(localStorage.getItem(config.localStorageKeys.roomTimeData)) || {};
       if (!this.roomTimeData[this.currentRoom]) {
         this.roomTimeData[this.currentRoom] = 0;
       }
@@ -27550,6 +27620,7 @@ class ModsDialog extends Dialog {
       const isPenPressed = room?.myself?.surface?.penPressed;
       if (isPenPressed) {
         this.isDrawing = true;
+        this.drawingTimeData = JSON.parse(localStorage.getItem(config.localStorageKeys.drawingTimeData)) || {};
         if (!this.drawingTimeData[this.currentRoom]) {
           this.drawingTimeData[this.currentRoom] = 0;
         }
@@ -28542,8 +28613,7 @@ class ModsDialog extends Dialog {
         const undoAction = localStorage.getItem(config.localStorageKeys.undoAction) === "true";
         const redoAction = localStorage.getItem(config.localStorageKeys.redoAction) === "true";
 
-        // Add a new variable to track the current state (separate from button visibility)
-        const isUndoHistoryEnabled = localStorage.getItem("undoHistoryEnabled") === "true";
+        const undoUI = () => window.flockRoomWorkspace?.active?.client.ui || UI;
         this.content.find("#undoStepsInput").val(undoSteps);
         this.content.find("#commitUndoHistory").prop("checked", commitUndoHistory);
         this.content.find("#toggleUndoHistory").prop("checked", toggleUndoHistory);
@@ -28553,7 +28623,7 @@ class ModsDialog extends Dialog {
         this.content.find("#redoAction").prop("checked", redoAction);
 
         // Add an indicator of current toggle state to the UI
-        this.content.find("#undoHistoryState").text(isUndoHistoryEnabled ? "On" : "Off");
+        this.content.find("#undoHistoryState").text(undoUI().undoHistoryEnabled ? "On" : "Off");
         this.content.find("#toggleUndoHistoryAction").html(`<i class="fa fa-history" style="margin-right: 5px;"></i> Toggle Now`);
 
         // Clear any existing undo update interval
@@ -28598,7 +28668,7 @@ class ModsDialog extends Dialog {
 
         // Create a function to update the toggle state indicator
         const updateUndoToggleState = () => {
-          const currentState = UI.undoHistoryEnabled === true;
+          const currentState = undoUI().undoHistoryEnabled === true;
           const stateText = currentState ? "On" : "Off";
           const currentStateText = this.content.find("#undoHistoryState").text();
 
@@ -28794,63 +28864,19 @@ class ModsDialog extends Dialog {
           const value = $(this).val();
           localStorage.setItem(config.localStorageKeys.undoHistoryDefault, value);
         });
-        this.content.find("#commitUndoHistoryAction").on("click", function () {
-          // Simulate clicking the commitUndoHistoryButton in the bottombar
-          if (UI.bottombar) {
-            if (UI.uploader && UI.uploader.isVisible()) {
-              UI.dialogHandler.showAlert("Cannot commit undo history while image transform is in progress. Please confirm or cancel the image operation first.");
-            } else if (room && room.board) {
-              room.board.commitAllPendingChanges();
-            }
-          }
-        });
-
-        // Second snippet - Menu action handler
-        this.content.find("#toggleUndoHistoryAction").on("click", function () {
-          // Simulate clicking the toggleUndoHistoryButton in the bottombar
-          if (UI.bottombar) {
-            if (UI.uploader && UI.uploader.isVisible()) {
-              UI.dialogHandler.showAlert("Cannot toggle step back while image transform is in progress. Please confirm or cancel the image operation first.");
-            } else if (socket && socket.isTransferInProgress) {
-              UI.dialogHandler.showAlert("Cannot toggle step back while board transfer is in progress. Please wait for all transfers to complete.");
-            }
-            // NEW: Check if there's an active selection
-            else if (room.myself && room.myself.surface && room.myself.surface.brushHandler.brush && room.myself.surface.brushHandler.brush.isUsingSlate()) {
-              UI.dialogHandler.showAlert("Cannot toggle step back while a selection is active. Please complete or cancel your selection first.");
-            } else {
-              UI.toggleUndoHistory();
-
-              // Update status indicator immediately
-              const isEnabled = UI.undoHistoryEnabled;
-              $("#undoHistoryState").text(isEnabled ? "On" : "Off");
-
-              // Add highlight effect for manual toggle
-              $("#undoHistoryStateIndicator").css({
-                "background-color": "#444",
-                transition: "background-color 0.5s"
-              });
-              setTimeout(() => {
-                $("#undoHistoryStateIndicator").css({
-                  "background-color": "transparent",
-                  transition: "background-color 1s"
-                });
-              }, 300);
-            }
-          }
-        });
-        this.content.find("#clearUndoHistoryAction").on("click", function () {
-          window.clearUndoHistory();
-        });
-        this.content.find("#undoActionNow").on("click", function () {
-          if (room && room.board) {
-            room.board.undo();
-          }
-        });
-        this.content.find("#redoActionNow").on("click", function () {
-          if (room && room.board) {
-            room.board.redo();
-          }
-        });
+        const undoButtons = {
+          commitUndoHistoryAction: "commitUndoHistoryButton",
+          toggleUndoHistoryAction: "toggleUndoHistoryButton",
+          clearUndoHistoryAction: "clearUndoHistoryButton",
+          undoActionNow: "executeUndoAction",
+          redoActionNow: "executeRedoAction"
+        };
+        for (const [id, button] of Object.entries(undoButtons)) {
+          this.content.find("#" + id).on("click", () => {
+            undoUI().bottombar.pressButton(button);
+            if (button === "toggleUndoHistoryButton") updateUndoToggleState();
+          });
+        }
       } else if (subcontent === "trackers") {
         // Define localStorage keys for trackers
         config.localStorageKeys.enableIPTracker = "enableIPTracker";
@@ -40250,6 +40276,7 @@ class UserPreferences {
     return value;
   }
   setGroupOptions(key, value) {
+    this.loadFromStorage();
     var self = this;
     $.each(value, function (key2, value) {
       if (!(key in self.preferences.groupOptions)) {
@@ -40269,23 +40296,30 @@ class UserPreferences {
     return defaultInterval;
   }
   setProperty(propertyKey, value) {
+    this.loadFromStorage();
     this.preferences.properties[propertyKey] = value;
     this.saveToStorage();
   }
   setSidebarOrder(sidebarOrder) {
+    this.loadFromStorage();
     this.preferences.sidebarOrder = sidebarOrder;
     this.saveToStorage();
   }
   setSidebarComponentCollapsed(id, value) {
+    this.loadFromStorage();
     this.preferences.sidebarComponentsCollapsed[id] = value;
     this.saveToStorage();
   }
   setSidebarComponentHeight(id, height) {
+    this.loadFromStorage();
     this.preferences.sidebarComponentsHeight[id] = height;
     this.saveToStorage();
   }
   loadFromStorage() {
     if (this.storage) {
+      if (this.storage.storageType == "local") {
+        this.storage.loadLocalStorage();
+      }
       var preferences = this.storage.getParameter("preferences");
       if (preferences) {
         this.preferences = JSON.parse(preferences);
@@ -40968,6 +41002,9 @@ class LocalStorage {
     return itemKey in this.data;
   }
   setParameter(itemKey, json) {
+    if (this.storageType == "local") {
+      this.loadLocalStorage();
+    }
     this.data[itemKey] = json;
     this.saveData();
   }
@@ -40978,6 +41015,9 @@ class LocalStorage {
     return null;
   }
   removeParameter(itemKey) {
+    if (this.storageType == "local") {
+      this.loadLocalStorage();
+    }
     if (itemKey in this.data) {
       delete this.data[itemKey];
       this.saveData();
@@ -44293,6 +44333,7 @@ class FrameBuffer {
   bindEvents() {
     var self = this;
     $(this.user.surface).on("penDown", function (event) {
+      self.flushFlockToolSync();
       if (!self.isAlone) {
         self.outBuffer(self.netcode.penDown(event));
       }
@@ -44346,17 +44387,20 @@ class FrameBuffer {
       }
     });
     $(this.user.surface).on("colorChanged", function (event) {
+      if (self.deferFlockToolSync("color", self.netcode.colorChanged(event))) return;
       if (!self.isAlone) {
         self.outBuffer(self.netcode.colorChanged(event));
       }
     });
     $(this.user.surface).on("brushChanged", function (event) {
+      if (self.deferFlockToolSync("brush", self.netcode.brushChanged(event))) return;
       if (!self.isAlone) {
         self.outBuffer(self.netcode.brushChanged(event));
       }
     });
     $(this.user.surface).on("brushOptionChanged", function (event) {
       if (!self.isAlone) {
+        if (self.deferFlockToolSync("option:" + event.option, self.netcode.brushOptionChanged(event))) return;
         self.outBuffer(self.netcode.brushOptionChanged(event));
       }
     });
@@ -44388,6 +44432,30 @@ class FrameBuffer {
     $(this.user).on("inputDeviceChanged", function (event) {
       self.outBuffer(self.netcode.inputDeviceChanged(event));
     });
+  }
+  deferFlockToolSync(key, message) {
+    if (!this.user.surface.flockToolSyncSilent) {
+      this.flushFlockToolSync();
+      return false;
+    }
+    this.flockToolSyncMessages ||= new Map();
+    if (key === "brush") {
+      for (const pending of this.flockToolSyncMessages.keys()) {
+        if (pending.startsWith("option:")) this.flockToolSyncMessages.delete(pending);
+      }
+    }
+    this.flockToolSyncMessages.set(key, message);
+    clearTimeout(this.flockToolSyncTimer);
+    this.flockToolSyncTimer = setTimeout(() => this.flushFlockToolSync(), 100);
+    return true;
+  }
+  flushFlockToolSync() {
+    clearTimeout(this.flockToolSyncTimer);
+    if (!this.flockToolSyncMessages) return;
+    if (!this.isAlone) {
+      for (const message of this.flockToolSyncMessages.values()) this.outBuffer(message);
+    }
+    this.flockToolSyncMessages.clear();
   }
   alone(isAlone) {
     this.isAlone = isAlone;
@@ -49146,6 +49214,7 @@ class PenSurface {
     return false;
   }
   penShow() {
+    if (this.isMyself && window.flockRoomClient?.workspace.spaceHeld) return false;
     if (!this.cursor.isVisible()) {
       this.cursor.show();
       $(this).triggerHandler(new penShowEvent().getEvent());
@@ -49673,7 +49742,7 @@ class Room {
     var self = this;
 
     // Static flag to track if this is the first connection
-    if (!this.constructor._hasInitiatedReplay && connected) {
+    if (!window.__chatOnly && !this.constructor._hasInitiatedReplay && connected) {
       this.constructor._hasInitiatedReplay = true;
       // Call the external replay function
       setupCombinedTransferSystem(); // Assuming this function exists elsewhere
@@ -50843,6 +50912,12 @@ class CmdLOBBY extends CommandHandler {
     }
   }
   handleCantEnter(event) {
+    const client = window.flockRoomClient;
+    if (client?.slot === client?.workspace?.picker && event.code !== "REDIRECT") {
+      client.workspace.roomJoinFailed?.(client.slot, event.code);
+      this.UI.loginDialog.loading(false);
+      return;
+    }
     const textManager2 = this.textManager;
     const ui = this.UI;
     if (event.code == "MUSTLOG") {
@@ -52779,6 +52854,10 @@ class ShortcutHandler {
     }
   }
   handleShortcutPressed(value) {
+    if (value.id == "picker") {
+      this.ui.pickerPick = null;
+      this.ui.pickerReturn = false;
+    }
     const command = this.commandRegistry.getCommand(value.stype, value.id, value);
     if (command && command.canExecute()) {
       command.execute(value);
@@ -52786,8 +52865,20 @@ class ShortcutHandler {
   }
   handleShortcutReleased(value) {
     if (value.stype == "tool") {
-      if (value.eventType == "holdable" && value.heldFor > 0.3) {
+      if (value.eventType != "holdable") {
+        return;
+      }
+      // A held color picker gives your tool back as soon as you've picked,
+      // however briefly the key was down. A tap with no pick still keeps it.
+      const picker = value.id == "picker";
+      // Already switched back: switching again would return to the picker.
+      if (picker && room?.myself?.surface.getCurrentBrush() != "picker") {
+        return;
+      }
+      if (value.heldFor > 0.3 || picker && this.ui.pickerPick == "done") {
         this.ui.sidebar.toolbar.selectPreviouslyUsed();
+      } else if (picker && this.ui.pickerPick == "down") {
+        this.ui.pickerReturn = true;
       }
     } else {
       const command = this.commandRegistry.getCommand(value.stype, value.id, value);
@@ -53161,14 +53252,14 @@ class UserInterface {
     }
   }
   loadTheme(theme, flag = true) {
-    if (flag) {
+    if (flag && !this.firstSyncEnabled) {
       this.hideScreen();
     }
     $('head link[name="currentTheme"]').attr("href", this.baseDir + "themes/" + theme + ".css?v=" + UI.assetVersion);
     if (flag) {
       var self = this;
       setTimeout(function () {
-        self.showScreen();
+        if (!self.firstSyncEnabled) self.showScreen();
       }, 1500);
     }
   }
@@ -53381,6 +53472,12 @@ class UserInterface {
       });
       this.topbar = new Topbar($("#topbar"), this.clientName, this.version);
       $(this.topbar).on("buttonPressed", function (event) {
+        const workspace = window.flockRoomWorkspace;
+        const activeUI = workspace?.multi && workspace.active?.client?.ui;
+        if (activeUI && activeUI !== self && event.id !== "fullscreenButton") {
+          activeUI.topbar.pressButton(event.id, event.element);
+          return;
+        }
         if (event.id == "fullscreenButton") {
           self.toggleFullscreen();
         } else if (event.id == "chatButton") {
@@ -53391,16 +53488,7 @@ class UserInterface {
           var confirmation = self.dialogHandler.createConfirmation(textManager.getString("messages.lblLeaveRoom"));
           confirmation.on("confirmationClosed", function (event) {
             if (event.response == "ok") {
-              self.leaveRoom();
-              window.clearUndoHistory();
-              dc_boardpos_x = undefined;
-              dc_boardpos_y = undefined;
-              dc_zoom = undefined;
-              dc_color = undefined;
-              dc_tool = undefined;
-              dc_tool_settings = undefined;
-              firstSyncDone = false;
-              room.name = "Lobby Browser";
+              self.leaveRoomAndReset();
             }
             self.dialogHandler.destroyConfirmation();
           });
@@ -53500,6 +53588,13 @@ class UserInterface {
         this.bottombar.unselectButton("toggleUndoHistoryButton");
       }
       $(this.bottombar).on("buttonPressed", function (event) {
+        // Room buttons (undo, room settings...) belong to the room that is active, not to the primary one.
+        const workspace = window.flockRoomWorkspace;
+        const activeUI = workspace?.multi && workspace.active?.client?.ui;
+        if (activeUI && activeUI !== self && workspace.routesBottombarButton(event.id)) {
+          activeUI.bottombar.pressButton(event.id, event.element);
+          return;
+        }
         if (event.id == "flipXButton") {
           self.flipView(!self.flipX);
         } else if (event.id == "uploadButton") {
@@ -53627,6 +53722,22 @@ class UserInterface {
       this.soundSystem.play(value);
     }
   }
+  leaveRoomAndReset(flag = false) {
+    this.leaveRoom(flag);
+    window.clearUndoHistory();
+    dc_boardpos_x = undefined;
+    dc_boardpos_y = undefined;
+    dc_zoom = undefined;
+    dc_color = undefined;
+    dc_tool = undefined;
+    dc_tool_settings = undefined;
+    firstSyncDone = false;
+    room.name = "Lobby Browser";
+  }
+  setRoomLocation(name = null) {
+    const action = window.flockRoomWorkspaceEmbedded ? "replaceState" : "pushState";
+    window.history[action]("", name || "flockmoD", name ? "/r/" + name : this.baseDir);
+  }
   leaveRoom(flag = false) {
     var value = true;
     if (this.dialogHandler.hasActiveDialog()) {
@@ -53635,7 +53746,7 @@ class UserInterface {
       }
     }
     if (value || flag) {
-      window.history.pushState("", "flockmoD", this.baseDir);
+      this.setRoomLocation();
       this.dialogHandler.hideAll();
       this.dialogHandler.showDialog("login");
       this.loginDialog.refresh();
@@ -53665,9 +53776,17 @@ class UserInterface {
     this.selectionToolbar.addButton("undo", textManager.getString("toolbar.btnUndo"), "fa-undo", "btn-primary");
     this.selectionToolbar.addButton("sync", "Sync Selection", "fa-sync", "btn-primary");
     this.selectionToolbar.addButton("custom", textManager.getString("toolbar.btnCustomBrush"), "fa-paint-roller");
+    if (window.attachFlockRoomWorkspace && !window.__chatOnly) {
+      this.selectionToolbar.addButton("mirror", "Mirror", "fa-arrows-alt-h");
+    }
     this.selectionToolbar.addButton("cancel", textManager.getString("toolbar.btnCancel"), "fa-times", "btn-secondary");
     var self = this;
     $(this.selectionToolbar).on("optionSelected", function (event) {
+      if (event.option === "mirror") {
+        const client = window.flockRoomClient;
+        client?.workspace.mirror.fromSelection(client.slot);
+        return;
+      }
       var brush = room.myself.surface.brushHandler.brush;
       if (event.option == "move" || event.option == "clone") {
         var list = [];
@@ -53848,6 +53967,15 @@ class UserInterface {
     this.loadingScreen.hide();
   }
   hideScreen(youHaveBeenBannedText = "", flag = false, value = 1, iconClass = "fa-cog") {
+    const overlay = this.loadingScreen.container;
+    if (!this.loadingScreen.home) this.loadingScreen.home = overlay.parent();
+    if (flag && this.boardContainer) {
+      this.boardContainer.append(overlay);
+      overlay.addClass("flock-board-sync-overlay");
+    } else {
+      this.loadingScreen.home.append(overlay);
+      overlay.removeClass("flock-board-sync-overlay");
+    }
     this.loadingScreen.show(youHaveBeenBannedText, flag, value, iconClass);
   }
   showSelectionToolbar() {
@@ -53920,7 +54048,7 @@ class UserInterface {
       } else {
         room.myself.surface.cursor.hideUsername();
       }
-      window.history.pushState("", event.room, "/r/" + event.room);
+      self.setRoomLocation(event.room);
       self.topbar.setText("DEFAULT", UI.baseURL + "/r/" + event.room);
       self.chatDialog.bindRoomEvents();
       if (event.description.trim() != "" && !event.isquickreconnect) {
@@ -54216,7 +54344,7 @@ class UserInterface {
       } else {
         room.myself.surface.cursor.hideUsername();
       }
-      window.history.pushState("", event.room, "/r/" + event.room);
+      self.setRoomLocation(event.room);
       self.topbar.setText("DEFAULT", UI.baseURL + "/r/" + event.room);
       self.chatDialog.bindRoomEvents();
       if (event.description.trim() != "" && !event.isquickreconnect) {
@@ -54489,6 +54617,9 @@ class UserInterface {
       self.shortcutManager.releaseShortcuts(self.dialogHandler.openedDialogs > 0);
     });
     $(document).on("paste", function (event) {
+      if (window.flockRoomClient?.ownsInput(event.target)) {
+        return;
+      }
       if (self.dialogHandler.hasActiveDialog()) {
         self.dialogHandler.paste(event);
         return;
@@ -54512,6 +54643,7 @@ class UserInterface {
       }
     });
     $(document).on(this.pointerEvent("move", "ui"), function (event) {
+      if (window.flockRoomWorkspace?.bridgedInputEvents?.has(event.originalEvent)) return;
       if (!self.onFocus) {
         return;
       }
@@ -54543,7 +54675,7 @@ class UserInterface {
         if (event.pointerType == "mouse" && room?.myself?.surface?.penPressed) {
           self.updatePressure(1);
         } else if (room?.myself?.surface?.penPressed) {
-          self.updatePressure(Math.round(event.originalEvent.pressure * 10) / 10);
+          self.updatePressure(Math.round(event.originalEvent.pressure * 50) / 50);
         } else {
           null;
         }
@@ -54588,6 +54720,7 @@ class UserInterface {
       }
     });
     $(document).on(this.pointerEvent("up", "ui"), function (event) {
+      if (window.flockRoomWorkspace?.bridgedInputEvents?.has(event.originalEvent)) return;
       if (!self.isCurrentPointer(event.pointerId)) {
         return;
       } else {
@@ -54647,9 +54780,15 @@ class UserInterface {
                   });
                 });
               }
+              self.pickerPick = "done";
               if (self.userPreferences.getGroupOption("tools", "colorpickerswitch", false)) {
-                self.sidebar.toolbar.selectPreviouslyUsed();
+                self.pickerReturn = true;
               }
+            }
+            // Switch back here if asked to, or if the key was let go mid-pick.
+            if (self.pickerReturn) {
+              self.pickerReturn = false;
+              self.sidebar.toolbar.selectPreviouslyUsed();
             }
           } else if (room.myself.surface.penPressed) {
             var boardPos = self.screenToBoard(point.x, point.y);
@@ -54715,11 +54854,11 @@ class UserInterface {
     $(this.boardContainer).on(this.pointerEvent("out"), function (event) {
       self.hovering = false;
     });
-    $(document).on(this.pointerEvent("click"), '[name="leaveRoom"]', function (event) {
+    self.loadingScreen.container.on(this.pointerEvent("click"), '[name="leaveRoom"]', function (event) {
       event.preventDefault();
       self.topbar.pressButton("leaveButton");
     });
-    $(document).on(this.pointerEvent("click"), '[name="skipUserSync"]', function (event) {
+    self.loadingScreen.container.on(this.pointerEvent("click"), '[name="skipUserSync"]', function (event) {
       event.preventDefault();
 
       // Check if skipSyncing is enabled
@@ -54757,10 +54896,40 @@ class UserInterface {
       cm.reset();
       cm.reconnect(1);
     });
-    $(document).on("keypress", this.onKeyPressed);
-    $(document).on("keydown", this.onKeyDown);
-    $(document).on("keyup", this.onKeyUp);
-    $(document.body).on("copy", event => this.onCopy(event));
+    const keyHandlers = { keypress: this.onKeyPressed, keydown: this.onKeyDown, keyup: this.onKeyUp };
+    for (const [type, handler] of Object.entries(keyHandlers)) {
+      $(document).on(type, (event) => {
+        if (window.flockRoomClient?.ownsInput(event.target)) return;
+        const workspace = window.flockRoomWorkspace;
+        if (workspace?.multi) {
+          // Adopted chat and sidebar fields must retain their own text handling.
+          if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+          const activeUI = workspace.active?.client?.ui;
+          if (activeUI && activeUI !== workspace.keyUI) {
+            // The room under the pointer changed: release modifiers the old room still holds
+            // and give the new room the keys that are physically down.
+            const previous = workspace.keyUI;
+            if (previous) {
+              previous.holdingSHIFT = previous.holdingCTRL = previous.holdingALT = false;
+              previous.shortcutManager.releaseShortcuts(previous.dialogHandler.openedDialogs > 0);
+            }
+            workspace.keyUI = activeUI;
+            if (event.which !== 16) activeUI.holdingSHIFT = Boolean(event.shiftKey);
+            if (event.which !== 17) activeUI.holdingCTRL = Boolean(event.ctrlKey);
+            if (event.which !== 18) activeUI.holdingALT = Boolean(event.altKey);
+          }
+          if (activeUI && activeUI !== this) {
+            const method = type === "keypress" ? "onKeyPressed" : type === "keydown" ? "onKeyDown" : "onKeyUp";
+            activeUI[method](event);
+            return;
+          }
+        }
+        handler(event);
+      });
+    }
+    $(document.body).on("copy", (event) => {
+      if (!window.flockRoomClient?.ownsInput(event.target)) this.onCopy(event);
+    });
   }
   showPen() {
     if (room && !room.myself.muted) {
@@ -54985,6 +55154,9 @@ class UserInterface {
         if (room && room.myself) {
           currentBrush = room.myself.surface.getCurrentBrush();
         }
+        if (currentBrush == "picker") {
+          self.pickerPick = "down";
+        }
         if (currentBrush == "drag") {
           if (!self.dragPoint) {
             self.dragPoint = new Point(self.mousePointer.position.x - self.viewLeft, self.mousePointer.position.y - self.viewTop);
@@ -55164,6 +55336,9 @@ class UserInterface {
         var currentBrush;
         if (room && room.myself) {
           currentBrush = room.myself.surface.getCurrentBrush();
+        }
+        if (currentBrush == "picker") {
+          self.pickerPick = "down";
         }
         if (currentBrush == "drag") {
           if (!self.dragPoint) {
@@ -57473,6 +57648,9 @@ class Account {
   }
   save() {
     try {
+      if (window.flockRoomWorkspaceEmbedded) {
+        return;
+      }
       window.localStorage.removeItem(Account.STORAGE_KEY);
       window.sessionStorage.removeItem(Account.STORAGE_KEY);
       if (!this.confirmed) {
@@ -57525,6 +57703,7 @@ class LoadingScreen {
     });
   }
   show(html = "", flag = false, opacity = 1, iconClass = "fa-cog") {
+    this.container.stop(true, true);
     this.half = false;
     if (flag) {
       this.container.html('<div class="circularProgress sync"><span class="progress-left"><span class="progress-bar"></span></span><span class="progress-right"><span class="progress-bar"></span></span><div class="progress-value">0%</div></div><p class="progressText bottomProgressText"><span class="text"></span></p>');
@@ -57802,6 +57981,195 @@ var storage;
 var device;
 var domain = "flockmod.com";
 var textManager;
+// An adopted board keeps its own canvas listeners, while document-level input
+// must continue to reach the room document that owns its drawing state.
+window.installFlockBoardInputBridge = function (parentDocument, board) {
+  const workspace = parentDocument.defaultView.flockRoomWorkspace;
+  const pointers = new Set();
+  const area = UI.drawingArea[0];
+  workspace.bridgedInputEvents ||= new WeakSet();
+  const forward = (target, event, type = event.type) => {
+    const forwarded = new window.PointerEvent(type, {
+      bubbles: true, cancelable: true, composed: true,
+      pointerId: event.pointerId, pointerType: event.pointerType,
+      isPrimary: event.isPrimary, clientX: event.clientX, clientY: event.clientY,
+      screenX: event.screenX, screenY: event.screenY,
+      button: event.button, buttons: event.buttons, pressure: event.pressure,
+      tangentialPressure: event.tangentialPressure, tiltX: event.tiltX,
+      tiltY: event.tiltY, twist: event.twist, width: event.width, height: event.height,
+      ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, metaKey: event.metaKey
+    });
+    target.dispatchEvent(forwarded);
+  };
+  const prepare = () => {
+    UI.onFocus = true;
+    UI.updateViewLimits();
+  };
+  const downCapture = event => {
+    prepare();
+    pointers.add(event.pointerId);
+    try { board.setPointerCapture(event.pointerId); } catch (_) {}
+  };
+  const downBubble = event => {
+    // The real event already reached the slate. Deliver only its missing
+    // drawing-area phase, and prevent the primary room receiving that phase.
+    event.stopPropagation();
+    forward(area, event);
+  };
+  // A dialog (such as chat) of this room lives in the shared document, so while it is
+  // being moved or resized its pointer events must follow it anywhere on screen.
+  // The same applies to this room's sidebar controls (sliders, colour wheel, layer
+  // sorting), which are mounted in the shared document while the room is active.
+  const dialogBusy = () => UI.dialogHandler.draggingDialog() || UI.dialogHandler.resizingDialog();
+  const uiPointers = new Set();
+  const uiDown = event => {
+    const target = event.target;
+    if (!target?.closest) return;
+    const owned = [UI.sidebar?.container?.[0], UI.dialogHandler.container?.[0]];
+    if (owned.some(node => node && node.contains(target))) uiPointers.add(event.pointerId);
+  };
+  const move = event => {
+    const busy = dialogBusy() || uiPointers.has(event.pointerId);
+    if (!busy && !pointers.has(event.pointerId) && !board.contains(event.target)) return;
+    if (!busy && !pointers.has(event.pointerId) && workspace.active?.client?.ui !== UI) return;
+    workspace.bridgedInputEvents.add(event);
+    UI.onFocus = true;
+    forward(document, event);
+  };
+  const up = event => {
+    const busy = dialogBusy() || uiPointers.has(event.pointerId);
+    uiPointers.delete(event.pointerId);
+    if (!pointers.has(event.pointerId) && !busy) return;
+    pointers.delete(event.pointerId);
+    workspace.bridgedInputEvents.add(event);
+    forward(document, event, "pointerup");
+  };
+  // The right-click action (cancel stroke, etc.) is bound to the room's own drawing
+  // area, so hand it the event and keep the primary room from handling it instead.
+  const contextMenu = event => {
+    event.stopPropagation();
+    event.preventDefault();
+    area.dispatchEvent(new window.MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: event.clientX, clientY: event.clientY,
+      screenX: event.screenX, screenY: event.screenY,
+      button: 2, buttons: event.buttons
+    }));
+  };
+  board.addEventListener("contextmenu", contextMenu);
+  // File drops are handled by the room's own drawing area, so they must land in that room.
+  const dragTypes = ["dragover", "dragenter", "dragleave", "drop"];
+  const dragForward = event => {
+    event.stopPropagation();
+    event.preventDefault();
+    area.dispatchEvent(new window.DragEvent(event.type, {
+      bubbles: true, cancelable: true, composed: true, dataTransfer: event.dataTransfer,
+      clientX: event.clientX, clientY: event.clientY,
+      screenX: event.screenX, screenY: event.screenY
+    }));
+  };
+  dragTypes.forEach(type => board.addEventListener(type, dragForward));
+  parentDocument.addEventListener("pointerdown", uiDown, true);
+  board.addEventListener("pointerdown", downCapture, true);
+  board.addEventListener("pointerdown", downBubble);
+  parentDocument.addEventListener("pointermove", move, true);
+  parentDocument.addEventListener("pointerup", up, true);
+  parentDocument.addEventListener("pointercancel", up, true);
+  return () => {
+    board.removeEventListener("contextmenu", contextMenu);
+    dragTypes.forEach(type => board.removeEventListener(type, dragForward));
+    parentDocument.removeEventListener("pointerdown", uiDown, true);
+    uiPointers.clear();
+    board.removeEventListener("pointerdown", downCapture, true);
+    board.removeEventListener("pointerdown", downBubble);
+    parentDocument.removeEventListener("pointermove", move, true);
+    parentDocument.removeEventListener("pointerup", up, true);
+    parentDocument.removeEventListener("pointercancel", up, true);
+    pointers.clear();
+  };
+};
+// Share the latest drawing settings across room clients without echoing their events.
+function setupFlockRoomToolSync(client, room) {
+  if (!client) return;
+  client.toolRoom = room;
+  const workspace = client.workspace;
+  const apply = (target, state, silent = false) => {
+    if (!target?.toolSurface) return;
+    const surface = target.toolSurface;
+    const tools = target.toolRoom?.tools || {};
+    const allowed = brush => !Object.prototype.hasOwnProperty.call(tools, brush) || Boolean(tools[brush]);
+    const desiredAllowed = allowed(state.brush);
+    const current = surface.getCurrentBrush();
+    const fallback = allowed(current) ? current : target.ui.sidebar.toolbar.tools.find(allowed);
+    surface.flockToolSyncSilent = silent;
+    workspace.toolSyncApplying = true;
+    try {
+      const brush = desiredAllowed ? state.brush : fallback;
+      if (brush) target.ui.sidebar.toolbar.select(brush);
+      if (desiredAllowed) surface.setBrushOptions(state.options);
+      if (state.color) surface.setColor(state.color);
+    } finally {
+      surface.flockToolSyncSilent = false;
+      workspace.toolSyncApplying = false;
+    }
+  };
+  // Settings are copied lazily: a room receives the latest state when it becomes the active room
+  // (pointer hover) or when it joins, so a change never fans out to every socket at once.
+  // Only the top window defines this; a frame that is later removed would leave a dead closure behind.
+  if (window === window.top) workspace.syncPendingTools = slot => {
+    const state = workspace.toolSyncState;
+    if (!state || !slot?.connected || slot.client === state.source || slot.toolVersion === state.version) return;
+    slot.toolVersion = state.version;
+    apply(slot.client, state, true);
+  };
+  const capture = (source, eventType) => {
+    const surface = source.toolSurface;
+    if (!surface || !source.slot.connected || workspace.toolSyncApplying) return;
+    const options = surface.getBrushOptions();
+    const state = {
+      source,
+      version: (workspace.toolSyncVersion = (workspace.toolSyncVersion || 0) + 1),
+      brush: surface.getCurrentBrush(),
+      color: surface.drawColor,
+      options: Object.fromEntries(Object.entries(options).map(([key, value]) =>
+        [key, Array.isArray(value) ? value.slice() : value]))
+    };
+    const previous = workspace.toolSyncState;
+    const sourceTools = source.toolRoom?.tools || {};
+    if (eventType && eventType !== "brushChanged" && previous && previous.brush !== state.brush &&
+        Object.prototype.hasOwnProperty.call(sourceTools, previous.brush) && !sourceTools[previous.brush]) {
+      state.brush = previous.brush;
+      state.options = previous.options;
+    }
+    workspace.toolSyncState = state;
+    source.slot.toolVersion = state.version;
+  };
+  $(room).on("roomConnected.flockToolSync", () => {
+    queueMicrotask(() => {
+      const surface = room.myself?.surface;
+      if (!surface) return;
+      if (client.toolSurface !== surface) {
+        if (client.toolSurface) $(client.toolSurface).off(".flockToolSync");
+        client.toolSurface = surface;
+        $(surface).on("brushChanged.flockToolSync brushOptionChanged.flockToolSync colorChanged.flockToolSync", event => {
+          if (workspace.active === client.slot) capture(client, event.type);
+        });
+      }
+      // A joining room starts from the settings of the room the user is working in.
+      const usable = slot => slot && slot !== client.slot && slot.connected && slot.client.toolSurface;
+      const from = usable(workspace.previousActive) ? workspace.previousActive : workspace.active;
+      if (usable(from)) capture(from.client, "join");
+      client.slot.toolVersion = null;
+      workspace.syncPendingTools(client.slot);
+    });
+  });
+  $(room).on("roomToolsChanged.flockToolSync", () => {
+    const state = workspace.toolSyncState;
+    if (!client.slot.connected || !state) return;
+    if (workspace.active === client.slot) apply(client, state);
+    else client.slot.toolVersion = null;
+  });
+}
 function run() {
   storage = new LocalStorage("fmod");
   device = new Device(window);
@@ -57812,6 +58180,8 @@ function run() {
   UI.setup($("#content"));
   textManager.changeLocale(UI.userPreferences.getProperty("language", "en"));
   room = new Room(UI.boardContainer, "Lobby Browser", "L", 1, "1P");
+  window.flockRoomClient = window.attachFlockRoomWorkspace?.(UI, room, socket, cm, $);
+  setupFlockRoomToolSync(window.flockRoomClient, room);
   UI.applyBackgroundOverride();
   var value2 = 30;
   var value3 = window.setInterval(function () {
@@ -57873,7 +58243,7 @@ function splashText(key, seconds) {
 }
 $(document).ready(function () {
   UI = new UserInterface();
-  var value = localStorage.getItem("quickLaunch") === "true" ? 0 : 4;
+  var value = window.flockRoomWorkspaceEmbedded || localStorage.getItem("quickLaunch") === "true" ? 0 : 4;
   $(".splashSubtitle").text(splashText("subtitle"));
   $("#loadingText").text(splashText("ready"));
   changeCaption(splashText("start"));
@@ -57923,7 +58293,7 @@ function hideButton() {
 }
 //Added manually
 function zeroToOnePercentage(zero) {
-  return parseInt(zero * 100);
+  return Math.round(zero * 100);
 }
 let lastX = null;
 let lastY = null;
@@ -59204,6 +59574,15 @@ const KEY_TIMEOUT = 500; // ms to wait for second digit
 // ms to wait for second digit
 
 function handleQuickOpacityHotkeys(event) {
+  const workspace = window.flockRoomWorkspace;
+  if (workspace?.multi) {
+    if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const activeWindow = workspace.active?.frame?.contentWindow;
+    if (activeWindow) {
+      activeWindow.handleQuickOpacityHotkeys?.(event);
+      return;
+    }
+  }
   // Skip if dialog is open or feature disabled
   if (UI.dialogHandler.activeDialog || !isQuickOpacityHotkeysEnabled()) {
     return;
@@ -59699,6 +60078,14 @@ function setupPolygonalSelectionShortcut() {
       const tildePressHandler = function (e) {
         // Check for Ctrl + ~ (Tilde key)
         if (e.ctrlKey && (e.key === "`" || e.key === "~" || e.keyCode === 192)) {
+          const workspace = window.flockRoomWorkspace;
+          if (workspace?.multi && e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+          const activeWindow = workspace?.multi && workspace.active?.frame?.contentWindow;
+          if (activeWindow) {
+            e.preventDefault();
+            activeWindow.clearPersistentSelection?.();
+            return;
+          }
           e.preventDefault();
           clearSelection();
 
