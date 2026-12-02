@@ -135,34 +135,6 @@
 }
 
 
-/* flex column so flagged rows can jump to the top with order, without touching FlockMod's row order */
-tbody#userlist {
-    display: flex;
-    flex-direction: column;
-}
-#userlist > tr.someoneelse.troll:not(.flock-mirror-guest) {
-    order: -1;
-    font-size: 1.2em;
-    font-weight: bold;
-    animation: troll-glow 0.5s infinite alternate;
-}
-
-#userlist > tr.flock-mirror-guest {
-    opacity: .55;
-    order: 0;
-    animation: none;
-}
-.flock-mirror-guest-tag {
-    margin-left: 6px;
-    font-size: .75em;
-    font-style: italic;
-    opacity: .8;
-}
-
-@keyframes troll-glow {
-    from { background-color: red; !important}
-    to   { background-color: yellow; !important}
-}
 
 .mod-crown.userlistIcon{
     padding-left: 10px;
@@ -418,7 +390,7 @@ tr > td.rankUU,
 .notifyMSG_room>span.rankRU,
 tr > td.rankRU,
 .chatBlock > .msgUsername.rankRU{
-    color: #FFF !important;
+    color: #fff !important;
 }
 .notifyMSG_room>span.rankTU,
 tr > td.rankTU,

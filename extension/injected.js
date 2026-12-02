@@ -243,7 +243,7 @@ function applyPaletteVars(palette, themeOn) {
 
 
 // Kept in step with package.json by bump-version.js
-const MOD_VERSION = "1.9.2";
+const MOD_VERSION = "1.9.3";
 
 const STORAGE_KEY = 'mod_settings';
 
@@ -4003,34 +4003,6 @@ function buildCustomCss(palette) {
 }
 
 
-/* flex column so flagged rows can jump to the top with order, without touching FlockMod's row order */
-tbody#userlist {
-    display: flex;
-    flex-direction: column;
-}
-#userlist > tr.someoneelse.troll:not(.flock-mirror-guest) {
-    order: -1;
-    font-size: 1.2em;
-    font-weight: bold;
-    animation: troll-glow 0.5s infinite alternate;
-}
-
-#userlist > tr.flock-mirror-guest {
-    opacity: .55;
-    order: 0;
-    animation: none;
-}
-.flock-mirror-guest-tag {
-    margin-left: 6px;
-    font-size: .75em;
-    font-style: italic;
-    opacity: .8;
-}
-
-@keyframes troll-glow {
-    from { background-color: ${S.alertRed}; !important}
-    to   { background-color: ${S.alertYellow}; !important}
-}
 
 .mod-crown.userlistIcon{
     padding-left: 10px;
@@ -6125,6 +6097,36 @@ let customSound = new Audio(customSoundString);
 // D's own UI (menu switch buttons, crown animation, login window extras). Always loaded. Its colours
 // come from the --fm-* palette variables, so it looks the same whether or not the theme override is on.
 const dUiCss = `
+/* troll rows and the mirror guest row: always on, whatever the theme override says */
+/* flex column so flagged rows can jump to the top with order, without touching FlockMod's row order */
+tbody#userlist {
+    display: flex;
+    flex-direction: column;
+}
+#userlist > tr.someoneelse.troll:not(.flock-mirror-guest) {
+    order: -1;
+    font-size: 1.2em;
+    font-weight: bold;
+    animation: troll-glow 0.5s infinite alternate;
+}
+
+#userlist > tr.flock-mirror-guest {
+    opacity: .55;
+    order: 0;
+    animation: none;
+}
+.flock-mirror-guest-tag {
+    margin-left: 6px;
+    font-size: .75em;
+    font-style: italic;
+    opacity: .8;
+}
+
+@keyframes troll-glow {
+    from { background-color: ${SEMANTIC_COLOURS.alertRed}}
+    to   { background-color: ${SEMANTIC_COLOURS.alertYellow}}
+}
+
 /* switch between the Zexium menu and the D menu, pinned to the bottom of each sidebar */
 .dialog[name="mods"] .sidebar,
 .dialog[name="modD"] .sidebar{

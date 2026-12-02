@@ -12,7 +12,11 @@ const vm = require("vm");
 const a = src.indexOf("// ---- Colour scheme"), b = src.indexOf("function loadSettings");
 const c = src.indexOf("function buildCustomCss"), cEnd = src.indexOf("}${d.extra}`;", c);
 if (a < 0 || c < 0 || cEnd < 0) { console.error("FAIL: buildCustomCss not found"); process.exit(1); }
-const css = vm.runInNewContext(src.slice(a, b) + src.slice(c, src.indexOf("}", cEnd + 14) + 1) + ";buildCustomCss(DEFAULT_PALETTE)");
+const themeCss = vm.runInNewContext(src.slice(a, b) + src.slice(c, src.indexOf("}", cEnd + 14) + 1) + ";buildCustomCss(DEFAULT_PALETTE)");
+// the troll rows live in the always-on mod CSS, so they work with the theme override off (no theme CSS in the page)
+const uiStart = src.indexOf("const dUiCss = `"), uiEnd = src.indexOf("\n`;", uiStart);
+const css = vm.runInNewContext(src.slice(a, b) + src.slice(uiStart, uiEnd + 3) + ";dUiCss");
+if (themeCss.includes("troll-glow")) { console.error("FAIL: troll rules are back in the theme CSS"); process.exit(1); }
 
 const browsers = [
     "C:/Program Files/Google/Chrome/Application/chrome.exe",
