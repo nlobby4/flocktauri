@@ -63,3 +63,4 @@ Raw diff: `originals/diff-20afd97a-f11d0757/` (made by `fmdiff.py`).
 
 * All 69 code hunks in `changes.diff` were ported by hand (71 `@@` headers, 2 are only the obfuscator's string-table boilerplate; `summary.txt` groups them into 52 changed spots) into the readable file. No webcrack or name recovery was used; junk names were mapped to real helpers by reading each one's definition. All of them resolved to existing functions (`escapeHTML`, `htmlToText`, `formatTimestamp`, `isValidIP`, `Table`, `Switch`, `Point`, `SubDialog`).
 * No conflicts with Zexium's mods. The ChatDialog constructor, which has the `fixCopyAction` mod, and `addLine`, which has `fixAutoScroll`, kept their mods.
+* The private branch edits were 3-way merged on top with no conflicts.

@@ -402,6 +402,39 @@ async function check() {
     assert.deepEqual(await evaluate("[room.myself.surface.brushHandler.brush.options.pressure.step, zeroToOnePercentage(0.58)]"), [0.02, 58]);
     await delay(400);
     await evaluate(`testSocket.packets.length = ${sentBefore}`);
+
+    // Single mouse clicks leave dots, and an eraser keeps erasing while pressure changes.
+    // Layer 0 and upper layers composite the eraser differently; this room has only layer 0.
+    const alphaAt = dx => evaluate(`(() => { const p = room.board.getContext(0), at = UI.screenToBoard(${point.x + dx}, ${point.y});
+      return Array.from(p.getImageData(Math.floor(at.x), Math.floor(at.y), 1, 1).data); })()`);
+    const click = async dx => {
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x + dx, y: point.y });
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x + dx, y: point.y, button: 'left', buttons: 1, clickCount: 1 });
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x + dx, y: point.y, button: 'left', clickCount: 1 });
+    };
+    await evaluate(`(() => { const p = room.board.getContext(0); p.clearRect(0, 0, p.canvas.width, p.canvas.height);
+      room.myself.surface.setColor('#000000'); room.myself.surface.setBrushOption('size', 10); })()`);
+    const blank = await alphaAt(40);
+    await click(40);
+    assert.notDeepEqual(await alphaAt(40), blank, 'a single pen click leaves a dot');
+
+    await evaluate(`(() => { const p = room.board.getContext(0); p.fillStyle = '#000000'; p.fillRect(0, 0, p.canvas.width, p.canvas.height);
+      room.myself.surface.setBrush('eraser'); })()`);
+    await evaluate("room.myself.surface.setBrushOption('size', 10)");
+    const filled = await alphaAt(40);
+    await click(40);
+    assert.notDeepEqual(await alphaAt(40), filled, 'a single eraser click erases a dot');
+
+    await pen('mousePressed', 0, 0.5, 1);
+    for (let i = 1; i <= 8; i++) await pen('mouseMoved', 3 * i, 0.4 + 0.05 * i, 1);
+    const during = [await alphaAt(6), await alphaAt(15)];
+    await pen('mouseReleased', 24, 0, 0);
+    for (const pixel of during) assert.notDeepEqual(pixel, filled, 'eraser previews or erases while pressure changes');
+    for (const dx of [3, 9, 15, 21]) assert.notDeepEqual(await alphaAt(dx), filled, 'eraser stroke survives pressure changes at ' + dx);
+    await delay(400);
+    await evaluate(`testSocket.packets.length = ${sentBefore}`);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66 });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66 });
   }
   await until(() => evaluate("!!document.querySelector('.flock-room-frame')?.contentWindow.testSocket"), "background lobby client");
   await evaluate("window.testWarmFrame = document.querySelector('.flock-room-frame')");
@@ -519,6 +552,41 @@ async function check() {
   await checkHeldPicker(1, 'several rooms');
   await checkChatLeavesBoardUsable(1, 'several rooms');
   await checkChatLeavesBoardUsable(0, 'several rooms, first room');
+  // Resizing chat keeps following the pointer over another room board, even
+  // after the pointer made that room the active one.
+  {
+    await evaluate(`(() => { const w = flockRoomWorkspace, chat = w.rooms[0].client.ui.chatDialog;
+      w.select(w.rooms[0]); chat.show(); chat.formHolder.stop(true, true); w.select(w.rooms[1], true);
+      const board = w.rooms[1].client.ui.boardContainer[0];
+      window.testBoardStyle = board.getAttribute("style"); })()`);
+    await delay(500);
+    const share = await evaluate(`(() => { const c = flockRoomWorkspace.rooms[0].client.ui.chatDialog, w = n => c.content.find(n)[0].getBoundingClientRect();
+      return { side: w(".sidebar").width, area: w(".dynamicDialogArea").width, sameRow: Math.abs(w(".sidebar").top - w(".dynamicDialogArea").top) < 2 }; })()`);
+    assert.ok(share.sameRow && share.side < (share.side + share.area) * 0.13 && share.side >= 80, "chat channel list is half width: " + JSON.stringify(share));
+    if (process.env.FLOCK_SHOTS) fs.writeFileSync(path.join(process.env.FLOCK_SHOTS, "chat.png"), Buffer.from((await cdp("Page.captureScreenshot", {})).data, "base64"));
+    const from = await evaluate(`(() => { const b = flockRoomWorkspace.rooms[0].client.ui.chatDialog.form.find(".sbBottomRight")[0].getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    const box = () => evaluate(`(() => { const b = flockRoomWorkspace.rooms[0].client.ui.chatDialog.form[0].getBoundingClientRect(); return [b.width, b.height]; })()`);
+    const before = await box();
+    const to = { x: from.x - 150, y: from.y - 100 };
+    await evaluate(`(() => { const board = flockRoomWorkspace.rooms[1].client.ui.boardContainer[0], b = board.getBoundingClientRect();
+      board.style.left = parseFloat(board.style.left || 0) + ${to.x} - (b.left + b.width / 2) + "px";
+      board.style.top = parseFloat(board.style.top || 0) + ${to.y} - (b.top + b.height / 2) + "px"; })()`);
+    const mouse = (type, point, buttons) => cdp("Input.dispatchMouseEvent", { type, ...point, button: "left", buttons, clickCount: 1 });
+    await mouse("mouseMoved", from, 0);
+    await mouse("mousePressed", from, 1);
+    for (let i = 1; i <= 5; i++) await mouse("mouseMoved", { x: from.x - 30 * i, y: from.y - 20 * i }, 1);
+    assert.equal(await evaluate(`flockRoomWorkspace.rooms[1].client.ui.boardContainer[0].contains(document.elementFromPoint(${to.x}, ${to.y}))`), true, "the resize ends over the other board");
+    await mouse("mouseReleased", to, 0);
+    await delay(400);
+    const after = await box();
+    assert.ok(Math.abs(before[0] - after[0] - 150) < 6 && Math.abs(before[1] - after[1] - 100) < 6, "chat resizes over another room board: " + JSON.stringify({ before, after }));
+    assert.equal(await evaluate("flockRoomWorkspace.rooms[0].client.ui.chatDialog.resizing"), false);
+    await evaluate(`(() => { const w = flockRoomWorkspace, ui = w.rooms[0].client.ui;
+      ui.chatDialog.hide(); ui.chatDialog.formHolder.stop(true, true);
+      w.rooms[1].client.ui.boardContainer[0].setAttribute("style", window.testBoardStyle); w.rooms[1].client.ui.updateViewLimits(); })()`);
+  }
+  
   // A room's close button never shows over the dropdowns or FlockMod's menus.
   const layering = await evaluate(`(() => {
     const w = flockRoomWorkspace;
@@ -1619,8 +1687,16 @@ async function check() {
     socket.emit({ command: "BC", action: "Pd", x: ${remoteX}, y: ${remoteY}, from });
     socket.emit({ command: "BC", action: "Pu", x: ${remoteX}, y: ${remoteY}, from });
   })()`);
-  await until(() => evaluate(`testMirrorSocket.packets.some(p => p.action === 'Pd' && Math.abs(p.x - ${betaSize.w - remoteX + offsetX}) < 0.05 && p.y === ${remoteY + offsetY}) &&
-    testMirrorSocket.packets.some(p => p.action === 'Kp' && p.key === 71)`), "user-selected text and signed percentage offsets", 4000);
+  // Text is never mirrored. A pen stroke after it proves the offsets still apply.
+  await evaluate(`(() => {
+    const socket = ${betaWindow}.testSocket;
+    const from = "user_beta";
+    socket.emit({ command: "BC", action: "Bch", brush: "pen", from });
+    socket.emit({ command: "BC", action: "Pd", x: ${remoteX}, y: ${remoteY}, from });
+    socket.emit({ command: "BC", action: "Pu", x: ${remoteX}, y: ${remoteY}, from });
+  })()`);
+  await until(() => evaluate(`testMirrorSocket.packets.some(p => p.action === 'Pd' && Math.abs(p.x - ${betaSize.w - remoteX + offsetX}) < 0.05 && p.y === ${remoteY + offsetY})`), "user-selected strokes and signed percentage offsets", 4000);
+  assert.equal(await evaluate(`testMirrorSocket.packets.some(p => p.action === 'Kp' && p.key === 71)`), false, 'text is not mirrored');
   await showMirrorMenu();
   await setMirrorControl("mirror-offset-x", 0);
   await setMirrorControl("mirror-offset-y", 0);
@@ -1854,12 +1930,25 @@ async function check() {
     const before = await area();
     await drag(await centre(handle("se")), 60, 45);
     const resized = await area();
-    assert.ok(resized.w > before.w + 20 && resized.h > before.h + 20 && Math.abs(resized.x - before.x) < 0.01 && Math.abs(resized.y - before.y) < 0.01,
-      "dragging a corner resizes the area: " + JSON.stringify({ before, resized }));
+    const sameCentre = (a, b) => Math.abs(a.x + a.w / 2 - b.x - b.w / 2) < 0.01 && Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < 0.01;
+    assert.ok(resized.w > before.w + 20 && resized.h > before.h + 20 && resized.x < before.x && resized.y < before.y && sameCentre(before, resized),
+      "dragging a corner resizes the area on both sides: " + JSON.stringify({ before, resized }));
+    // Each edge handle moves its opposite edge too, and leaves the other axis alone.
+    for (const [name, dx, dy] of [["w", 15, 0], ["e", 15, 0], ["n", 0, 12], ["s", 0, 12]]) {
+      const from = await area();
+      await drag(await centre(handle(name)), dx, dy);
+      const to = await area();
+      const [size, other] = dx ? ["w", "h"] : ["h", "w"];
+      // Dragging right or down shrinks from the w and n handles and grows from the e and s handles.
+      const change = (to[size] - from[size]) * (name === "e" || name === "s" ? 1 : -1);
+      assert.ok(change > 10 && Math.abs(to[other] - from[other]) < 0.01 && sameCentre(from, to),
+        name + " handle mirrors the resize: " + JSON.stringify({ from, to }));
+    }
+    const edited = await area();
     await drag(await centre(handle("move")), 20, 15);
     const moved = await area();
-    assert.ok(moved.x > resized.x && moved.y > resized.y && Math.abs(moved.w - resized.w) < 0.01 && Math.abs(moved.h - resized.h) < 0.01,
-      "the middle grip moves the area: " + JSON.stringify({ resized, moved }));
+    assert.ok(moved.x > edited.x && moved.y > edited.y && Math.abs(moved.w - edited.w) < 0.01 && Math.abs(moved.h - edited.h) < 0.01,
+      "the middle grip moves the area: " + JSON.stringify({ edited, moved }));
     assert.equal(await sent(), sentBefore, "dragging a handle draws nothing");
     assert.equal(await evaluate(`!${mirrorMenu}.hidden && flockRoomWorkspace.mirror.slot.connected && testMirrorSocket.readyState === 1`), true,
       "the panel stays open and Mirror stays on");
@@ -1884,16 +1973,47 @@ async function check() {
     // The mirror line hides while the pen is down inside the area.
     await evaluate(`${mirrorMenu}.querySelector('[name=mirror-close]').click()`);
     const line = () => evaluate(`(() => { const o = ${outline};
-      return o.ownerDocument.defaultView.getComputedStyle(o.querySelector('.flock-mirror-axis-x')).visibility; })()`);
+      return o.ownerDocument.defaultView.getComputedStyle(o.querySelector('.flock-mirror-axis-x')).opacity; })()`);
     await setMirrorControl("mirror-mode", "both");
     const inside = await centre(outline);
     await mouse("mouseMoved", inside, 0);
-    assert.equal(await line(), "visible");
+    assert.equal(await line(), "1");
     await mouse("mousePressed", inside, 1);
-    assert.equal(await line(), "hidden", "the line hides while drawing");
+    assert.equal(await line(), "0", "the line hides while drawing");
     await mouse("mouseMoved", { x: inside.x + 5, y: inside.y + 3 }, 1);
     await mouse("mouseReleased", { x: inside.x + 5, y: inside.y + 3 }, 0);
-    assert.equal(await line(), "visible", "the line returns after pen up");
+    assert.equal(await line(), "0", "the line stays hidden just after pen up, then fades back");
+    await until(async () => Number(await line()) > 0.99, "the line fades back in", 4000);
+    // Move picks up the area, and a same-size upload moves the area with it.
+    await showMirrorMenu();
+    const moveResult = await evaluate(`(() => {
+      const mirror = flockRoomWorkspace.mirror, slot = mirror.slot, source = slot.source;
+      const picked = [];
+      source.client.moveAreaSelection = rect => { picked.push(rect); return true; };
+      mirror.moveButton.click();
+      const rect = picked[0];
+      const sentBefore = testMirrorSocket.packets.length;
+      const chunk = { command: "IMG", action: "PARTIAL", ttype: "selection", timestamp: 7, firstPart: true, layerCount: 1, layer: 0,
+        position: 1, max: 1, x: rect.x + 10, y: rect.y + 6, width: rect.w, height: rect.h, rotation: 0, chunk: "AA==", compressed: false };
+      mirror.outgoing(source, chunk);
+      const area = source.mirrorArea;
+      return { rect, area, moving: Boolean(mirror.moving), sent: testMirrorSocket.packets.length - sentBefore };
+    })()`);
+    assert.ok(Math.abs(moveResult.area.x - (moveResult.rect.x + 10)) < 0.01 && Math.abs(moveResult.area.y - (moveResult.rect.y + 6)) < 0.01 &&
+      moveResult.area.w === moveResult.rect.w && moveResult.area.h === moveResult.rect.h, "the area follows its moved pixels: " + JSON.stringify(moveResult));
+    assert.equal(await evaluate("Boolean(flockRoomWorkspace.mirror.slot)"), true, "moving keeps the mirror running");
+    // Save opens the gallery dialog on the area's pixels.
+    const saved = await evaluate(`(() => {
+      const mirror = flockRoomWorkspace.mirror, source = mirror.slot.source, calls = [];
+      source.client.ui.saveDialog = { show: (...args) => calls.push(args) };
+      source.client.ui.layerIsVisible = () => true;
+      mirror.saveButton.click();
+      const [type, [image]] = calls[0] || [];
+      const area = source.mirrorArea;
+      return { type, w: image?.width, h: image?.height, area };
+    })()`);
+    assert.equal(saved.type, "custom", "Save opens the gallery save dialog");
+    assert.ok(Math.abs(saved.w - saved.area.w) <= 2 && Math.abs(saved.h - saved.area.h) <= 2, "Save sends the area's pixels: " + JSON.stringify(saved));
   }
   await evaluate("flockRoomWorkspace.rooms[1].close.click()");
   assert.equal(await evaluate(`!${mirrorFrame} && testMirrorSocket.readyState === 3`), true, 'closing the source room closes its mirror socket');

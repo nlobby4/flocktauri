@@ -7,9 +7,12 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const src = fs.readFileSync(path.join(__dirname, "../extension/injected.js"), "utf8");
-const m = /const customCss = `([\s\S]*?)`/.exec(src);
-if (!m) { console.error("FAIL: customCss not found"); process.exit(1); }
-const css = m[1];
+// the theme is now built from a colour palette: run the real builder with the default palette
+const vm = require("vm");
+const a = src.indexOf("// ---- Colour scheme"), b = src.indexOf("function loadSettings");
+const c = src.indexOf("function buildCustomCss"), cEnd = src.indexOf("}${d.extra}`;", c);
+if (a < 0 || c < 0 || cEnd < 0) { console.error("FAIL: buildCustomCss not found"); process.exit(1); }
+const css = vm.runInNewContext(src.slice(a, b) + src.slice(c, src.indexOf("}", cEnd + 14) + 1) + ";buildCustomCss(DEFAULT_PALETTE)");
 
 const browsers = [
     "C:/Program Files/Google/Chrome/Application/chrome.exe",

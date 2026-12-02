@@ -2,7 +2,7 @@
   const TOOL_ACTIONS = new Set(["Cch", "Bch", "Bop", "La", "Mfd", "Mfu"]);
   const SHAPES = new Set(["rect", "ellipse", "line"]);
   const SHAPE_OPTIONS = new Set(["snap", "aspectratio", "fill"]);
-  const SKIPPED_BRUSHES = new Set(["selection", "drag", "rotate", "picker"]);
+  const SKIPPED_BRUSHES = new Set(["selection", "drag", "rotate", "picker", "text"]);
   const PEN_ACTIONS = new Set(["Pd", "Pm", "Pu"]);
   const SELECTION_OPTIONS = new Set(["selectiontype", "selectionmode", "expand", "multilayer", "allowedlayers"]);
   const SELECTION_EDITS = new Set(["fill", "clear", "move", "clone"]);
@@ -250,23 +250,6 @@
         this.uploading = Boolean(packet.status);
         return this.reset();
       }
-      if (this.brush === "text" && (action === "Kp" ||
-          (action === "Mfd" || action === "Mfu") && (packet.code === 13 || packet.code === 32))) {
-        if (this.uploading) return [];
-        // Text is typed before its final placement click. Buffer the keys so
-        // an out-of-bounds placement can't leave a guest text preview behind.
-        if (action === "Mfd" && packet.code === 13) {
-          if (!this.textKeys.length) this.textEnabled = !this.textEnabled;
-          this.textKeys = [];
-        } else if (this.textEnabled && action !== "Mfu") {
-          const key = action === "Kp" ? packet.key : 32;
-          if (key === 8) this.textKeys.pop();
-          else if (key >= 32 && this.textKeys.length < 200 && (key !== 32 || this.textKeys.at(-1)?.key !== 32)) {
-            this.textKeys.push(bc("Kp", { key }));
-          }
-        }
-        return [];
-      }
       if (TOOL_ACTIONS.has(action)) {
         let closing = [];
         if (action === "Bch" && packet.brush !== this.brush) {
@@ -311,7 +294,6 @@
         this.pendingEdit = null;
       }
       if (!PEN_ACTIONS.has(action) || !isPoint(packet) || SKIPPED_BRUSHES.has(this.brush)) return [];
-      if (this.brush === "text") return this.text(action, packet, bounds);
       if (this.brush === "fill") {
         // A raw bucket fill has no mask. Only replay it for the entire board.
         if (!this.wholeBoard || action !== "Pu" || !isInside(packet, bounds)) return [];
@@ -446,22 +428,6 @@
         return [{ ...packet, parameters: { ...parameters, ...this.point(parameters) } }];
       }
       return brush === "blend" ? [] : [packet];
-    }
-
-    text(action, point, bounds) {
-      if (action !== "Pu") return [];
-      if (!this.textKeys.length) {
-        this.textEnabled = !this.textEnabled;
-        return [];
-      }
-      const keys = this.textKeys;
-      this.textKeys = [];
-      if (!isInside(point, bounds)) return [];
-      return [
-        bc("Bch", { brush: "pen" }), bc("Bch", { brush: "text" }),
-        bc("Mfd", { code: 13 }), bc("Mfu", { code: 13 }),
-        ...keys, this.pen("Pd", point), this.pen("Pu", point)
-      ];
     }
 
     stroke(action, point, bounds) {

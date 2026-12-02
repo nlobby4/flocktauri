@@ -18,6 +18,233 @@ let bg_image
 
 console.log("Mods loaded...");
 
+// ---- Colour scheme -------------------------------------------------------
+// Five colours drive the whole theme. Three neutrals: primary (page and dialog background),
+// secondary (panels and buttons) and tertiary (raised surfaces, hovers, borders). Then accent
+// (links, headings, active tabs, highlights) and text. derivePalette() mixes every in-between
+// shade from these five; the default palette gives back the original D theme exactly.
+// Every literal colour in the extension lives in the block below (tests/no-hardcoded-colours.test.js).
+// colour-literals-allowed: begin
+// Fixed colours that mean something on their own and do not follow the palette.
+const SEMANTIC_COLOURS = {
+    white: "#fff", black: "#000",
+    // Bootstrap's named hues and status colours
+    blue: "#4a90e2", indigo: "#7c5cdb", purple: "#9b6dd6", pink: "#e85d99", teal: "#1abc9c",
+    success: "#2ecc71", info: "#3498db", warning: "#ffb347", danger: "#e74c3c",
+    // FlockMod rank name colours (RU uses the palette's emphasis colour)
+    rank: { UU: "#bdbdbdff", TU: "#ffda35ff", RM: "#1db924ff", FM: "#2bd3e6ff", LM: "#3981c4ff", RO: "#ff8725ff", GM: "#ff20daff" },
+    // alerts: the troll row flash and the red navbar version tag
+    alertRed: "red", alertYellow: "yellow",
+    // drawbot ink for canvas drawing (timers, boxes)
+    ink: { black: "#000", white: "#FFF", red: "#F00", yellow: "#ffd736" }
+};
+const DEFAULT_PALETTE = { primary: "#1a2631", secondary: "#34495e", tertiary: "#50667d", accent: "#ff8c42", text: "#ecf0f1" };
+const PALETTE_PRESETS = [
+    { id: "dark-orange", name: "DDark (default)", palette: { ...DEFAULT_PALETTE } },
+    { id: "pink-purple", name: "Pink Dark", palette: { primary: "#281c37", secondary: "#3a2750", tertiary: "#5b4180", accent: "#ff5fa8", text: "#f3e9fa" } },
+    { id: "green-dark", name: "Green Dark", palette: { primary: "#172820", secondary: "#223d30", tertiary: "#3a6350", accent: "#4ed19a", text: "#e6f2ec" } }
+];
+// Shade values the original D theme used; the default palette returns exactly these.
+const EXACT_SHADES = {
+    p: "#ff8c42", pRgb: "255, 140, 66", pHi: "#ffb885", pHiRgb: "255, 184, 133", pLo: "#994d1f",
+    t: "#ecf0f1", tRgb: "236, 240, 241", bg: "#1a1a1a", bgRgb: "26, 26, 26",
+    s: "#34495e", sRgb: "52, 73, 94", s6: "#2c3e50", s6Rgb: "44, 62, 80",
+    sd1: "#10171e", sd2: "#17232f", sd3: "#1a2631", sd4: "#1e2c39", sd5: "#212e3b", sl: "#50667d",
+    gy: "#566573", gyRgb: "86, 101, 115", muted: "#95a5a6", emph: "#fff", emphRgb: "255, 255, 255", onP: "#fff", sAlt: "#34495f",
+    g5: "#212829", g6: "#283435", btnBg: "#1b252f", sbs: "#1e252c", lbs: "#263238", dbs: "#0d0d0d", hl: "#4d3415", extra: "",
+    secBorder: "#3d4a56", code: "#ffb347", onAccent: "#1f1a16", wordmark: "#7D8E96", preview: "#1a1e22",
+    successText: "#5ddb8c", infoText: "#6bb6e8", warningText: "#ffc98a", dangerText: "#f17a6d",
+    successBg: "#0f3d23", infoBg: "#142e43", warningBg: "#4d3415", dangerBg: "#451712",
+    successBorder: "#1f7a47", infoBorder: "#2472a4", warningBorder: "#cc7a1f", dangerBorder: "#a62820",
+    gtBg: "#44454a", gtFg: "#fff", guBg: "#aaafb2", guFg: "#000", gsBg: "#c1af7d", gsFg: "#000", chanUser: "#e7d18f", bubbleFg: "#555",
+    roomChrome: "#1a2631", roomBorder: "#3d4a56", roomHover: "#2c3e50", roomText: "#eef2f5", roomMuted: "#c0cbd4", roomAccent: "#81b5d7",
+    rank: { ...SEMANTIC_COLOURS.rank }
+};
+// the grey page colour that primary used to be in the default look (for migrating saved palettes)
+const OLD_DEFAULT_PAGE = "#1a1a1a";
+// colour-literals-allowed: end
+const PALETTE_KEYS = ["primary", "secondary", "tertiary", "accent", "text"];
+
+function normalizeHex(v, fallback) {
+    v = typeof v === "string" ? v.trim().toLowerCase() : "";
+    if (/^#[0-9a-f]{3}$/.test(v)) v = "#" + [...v.slice(1)].map(c => c + c).join("");
+    return /^#[0-9a-f]{6}$/.test(v) ? v : fallback;
+}
+// Accepts the old four colour shape too: { primary: accent orange, secondary, background, text }.
+// Primary used to be the page background (a grey in the default look). It is now the main panel
+// colour, so an old page colour is mixed toward secondary to get the matching panel colour.
+function panelFromPage(page, secondary) {
+    page = normalizeHex(page, OLD_DEFAULT_PAGE); secondary = normalizeHex(secondary, DEFAULT_PALETTE.secondary);
+    return page === OLD_DEFAULT_PAGE && secondary === DEFAULT_PALETTE.secondary ? DEFAULT_PALETTE.primary : mixHex(page, secondary, 0.4);
+}
+function normalizePalette(p) {
+    p = p || {};
+    if (p.background !== undefined && p.accent === undefined) {
+        p = { primary: panelFromPage(p.background, p.secondary), secondary: p.secondary, accent: p.primary, text: p.text };
+    } else if (normalizeHex(p.primary, "") === OLD_DEFAULT_PAGE && normalizeHex(p.secondary, "") === DEFAULT_PALETTE.secondary) {
+        p = { ...p, primary: DEFAULT_PALETTE.primary };
+    }
+    const out = {};
+    PALETTE_KEYS.forEach(k => { out[k] = normalizeHex(p[k], DEFAULT_PALETTE[k]); });
+    return out;
+}
+function hexToRgb(h) { h = normalizeHex(h, h); return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }
+function rgbToHex(c) { return "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join(""); }
+function mixHex(a, b, t) { const x = hexToRgb(a), y = hexToRgb(b); return rgbToHex(x.map((v, i) => v + (y[i] - v) * t)); }
+function lumHex(h) {
+    const [r, g, b] = hexToRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrastHex(a, b) { const [hi, lo] = [lumHex(a), lumHex(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); }
+// whichever of the candidates reads best on bg
+function bestOn(bg, ...candidates) { return candidates.reduce((best, c) => contrastHex(c, bg) > contrastHex(best, bg) ? c : best); }
+// text on an accent fill: the palette's text colour whenever it reads (3:1), otherwise the better of text and page
+function onAccentText(accent, text, page) { return contrastHex(text, accent) >= 3 ? text : bestOn(accent, text, page); }
+function isDefaultPalette(p) {
+    const n = normalizePalette(p);
+    return PALETTE_KEYS.every(k => n[k] === DEFAULT_PALETTE[k]);
+}
+function derivePalette(palette) {
+    if (isDefaultPalette(palette)) return { ...EXACT_SHADES };
+    const S = SEMANTIC_COLOURS;
+    const { primary: Panel, secondary: Sec, tertiary: T, accent: A, text: X } = normalizePalette(palette);
+    // primary is the main panel colour (the deep ramp's 0.4 step); the page behind it is the
+    // point on the same ramp at 0, so the panels come out as exactly the colour that was picked
+    const P = mixHex(Panel, Sec, -0.4 / 0.6);
+    // dark theme: the page is darker than the text. The deep end of the panel ramp runs
+    // primary -> secondary, the raised end secondary -> tertiary, whichever way that goes.
+    const dark = lumHex(Panel) < lumHex(X);
+    const deep = t => mixHex(P, Sec, t);      // 0 = primary, 1 = secondary, below 0 goes past primary
+    const raised = t => mixHex(Sec, T, t);    // 0 = secondary, 1 = tertiary
+    const rgb = h => hexToRgb(h).join(", ");
+    // light themes: the page behind the boards is a step darker than the panels, never white
+    const pageBg = dark ? P : mixHex(Panel, T, 0.7);
+    const d = {
+        p: A, pRgb: rgb(A),
+        pHi: mixHex(A, X, 0.4), pLo: mixHex(A, P, 0.45),
+        t: X, tRgb: rgb(X),
+        bg: pageBg, bgRgb: rgb(pageBg),
+        s: Sec, sRgb: rgb(Sec), sAlt: Sec,
+        s6: deep(0.75),
+        sd1: deep(0.12), sd2: deep(0.3), sd3: deep(0.4), sd4: deep(0.5),
+        // borders: a bit deeper than panels on dark themes, toward tertiary on light ones
+        sd5: dark ? deep(0.6) : raised(0.7),
+        sl: T,
+        gy: mixHex(raised(0.8), X, 0.08),
+        muted: mixHex(X, T, 0.4),
+        emph: dark ? S.white : S.black, emphRgb: rgb(dark ? S.white : S.black),
+        g5: deep(0.2), g6: deep(0.35),
+        btnBg: deep(0.3), sbs: deep(0.35), lbs: deep(0.5), dbs: deep(-0.35),
+        hl: mixHex(A, P, 0.7),
+        onP: onAccentText(A, X, P), onAccent: onAccentText(A, X, P),
+        secBorder: raised(0.3),
+        code: dark ? S.warning : mixHex(S.warning, X, 0.55),
+        wordmark: mixHex(X, T, 0.55), preview: deep(-0.2),
+        chanUser: mixHex(A, X, 0.5), bubbleFg: mixHex(X, P, 0.6)
+    };
+    ["success", "info", "warning", "danger"].forEach(k => {
+        d[k + "Text"] = mixHex(S[k], X, 0.3);
+        d[k + "Bg"] = mixHex(S[k], P, 0.75);
+        d[k + "Border"] = mixHex(S[k], P, 0.35);
+    });
+    // rank names keep FlockMod's colours; light themes darken them toward the text so they stay readable
+    d.rank = {};
+    Object.keys(S.rank).forEach(k => { d.rank[k] = dark ? S.rank[k] : mixHex(S.rank[k], X, 0.5); });
+    // gallery tag badges
+    d.gtBg = raised(0.5); d.gtFg = bestOn(d.gtBg, X, P);
+    d.guBg = mixHex(T, X, 0.5); d.guFg = bestOn(d.guBg, X, P);
+    d.gsBg = mixHex(A, d.guBg, 0.55); d.gsFg = bestOn(d.gsBg, X, P);
+    // room board chrome (flockmod.css reads these through the --fm-room-* variables)
+    Object.assign(d, { roomChrome: d.sd3, roomBorder: mixHex(d.sd3, X, 0.24), roomHover: mixHex(d.sd3, X, 0.14), roomText: X, roomMuted: d.muted, roomAccent: A });
+    d.pHiRgb = rgb(d.pHi); d.s6Rgb = rgb(d.s6); d.gyRgb = rgb(d.gy);
+    // room boards keep their own chrome in flockmod.css; point it at the palette
+    d.extra = [
+        "",
+        ".flock-room-workspace.flock-room-workspace,",
+        ".flock-room-boards.flock-room-boards,",
+        ".flock-room-dropdown.flock-room-dropdown.flock-room-dropdown {",
+        "    --room-chrome: " + d.roomChrome + ";",
+        "    --room-border: " + d.roomBorder + ";",
+        "    --room-hover: " + d.roomHover + ";",
+        "    --room-text: " + d.roomText + ";",
+        "    --room-muted: " + d.roomMuted + ";",
+        "    --room-accent: " + d.roomAccent + ";",
+        "}"
+    ].join("\n");
+    return d;
+}
+// CSS variables for the mod's own UI (D menu, hints, room boards, mirror). Always on, so they exist
+// whether or not the theme override is, and they follow the saved (or previewed) palette.
+// With the theme override off the mod's own UI follows FlockMod's theme (its --bs-* variables), not the saved palette.
+function buildBootstrapVarsCss(palette) {
+    const d = derivePalette(palette), S = SEMANTIC_COLOURS;
+    const rgb = h => hexToRgb(h).join(", ");
+    return `:root {
+    --fm-primary: var(--bs-body-bg);
+    --fm-secondary: var(--bs-secondary-bg);
+    --fm-tertiary: var(--bs-tertiary-bg);
+    --fm-accent: var(--bs-primary);
+    --fm-accent-rgb: var(--bs-primary-rgb);
+    --fm-on-accent: var(--bs-body-bg);
+    --fm-text: var(--bs-body-color);
+    --fm-muted: var(--bs-secondary-color);
+    --fm-emph: var(--bs-emphasis-color, var(--bs-body-color));
+    --fm-panel: var(--bs-secondary-bg);
+    --fm-panel-border: var(--bs-border-color);
+    --fm-wordmark: var(--bs-secondary-color);
+    --fm-black-rgb: ${rgb(S.black)};
+${Object.keys(d.rank).map(k => "    --fm-rank-" + k + ": " + d.rank[k] + ";\n").join("")}    --fm-room-chrome: var(--bs-secondary-bg);
+    --fm-room-border: var(--bs-border-color);
+    --fm-room-hover: var(--bs-tertiary-bg);
+    --fm-room-text: var(--bs-body-color);
+    --fm-room-muted: var(--bs-secondary-color);
+    --fm-room-accent: var(--bs-primary);
+    --fm-room-preview: var(--bs-body-bg);
+    --fm-on-accent-strong: var(--bs-body-bg);
+}`;
+}
+function buildPaletteVarsCss(palette) {
+    const d = derivePalette(palette), pal = normalizePalette(palette), S = SEMANTIC_COLOURS;
+    const rgb = h => hexToRgb(h).join(", ");
+    return `:root {
+    --fm-primary: ${pal.primary};
+    --fm-secondary: ${pal.secondary};
+    --fm-tertiary: ${pal.tertiary};
+    --fm-accent: ${pal.accent};
+    --fm-accent-rgb: ${rgb(pal.accent)};
+    --fm-on-accent: ${d.onP};
+    --fm-text: ${pal.text};
+    --fm-muted: ${d.muted};
+    --fm-emph: ${d.emph};
+    --fm-panel: ${d.sd3};
+    --fm-panel-border: ${d.sd5};
+    --fm-wordmark: ${d.wordmark};
+    --fm-black-rgb: ${rgb(S.black)};
+${Object.keys(d.rank).map(k => "    --fm-rank-" + k + ": " + d.rank[k] + ";\n").join("")}    --fm-room-chrome: ${d.roomChrome};
+    --fm-room-border: ${d.roomBorder};
+    --fm-room-hover: ${d.roomHover};
+    --fm-room-text: ${d.roomText};
+    --fm-room-muted: ${d.roomMuted};
+    --fm-room-accent: ${d.roomAccent};
+    --fm-room-preview: ${d.preview};
+    --fm-on-accent-strong: ${d.onAccent};
+}`;
+}
+function applyPaletteVars(palette, themeOn) {
+    if (themeOn === undefined) themeOn = !window.modSettings || window.modSettings.customDefaultStyles !== false;
+    let style = document.getElementById("fm-palette-vars");
+    if (!style) {
+        style = document.createElement("style");
+        style.id = "fm-palette-vars";
+        (document.head || document.documentElement).appendChild(style);
+    }
+    style.textContent = themeOn ? buildPaletteVarsCss(palette) : buildBootstrapVarsCss(palette);
+}
+
+
+// Kept in step with package.json by bump-version.js
+const MOD_VERSION = "1.9.2";
+
 const STORAGE_KEY = 'mod_settings';
 
 const DEFAULT_SETTINGS = {
@@ -25,9 +252,11 @@ const DEFAULT_SETTINGS = {
     customDefaultStyles: true,
     customCssEnabled: true,
     customCss: "",
+    palette: { ...DEFAULT_PALETTE },
     syncPriorityList: [],
     dTrollDetection: true,   // D's TrollMonitor (with its sound); wins over Zexium's "Detect Trolling" if both are on
-    trollSpeedLimit: 3000    // px/s for D's detector
+    trollSpeedLimit: 3000,   // px/s for D's detector
+    trollQuietNotMod: true   // no troll ping while the user's own rank is below Moderator
 };
 
 function loadSettings() {
@@ -39,7 +268,9 @@ function loadSettings() {
             parsed.dTrollDetection = !!parsed.customTrollSound;
         }
         // Merge stored settings with defaults (handles future added fields)
-        return { ...DEFAULT_SETTINGS, ...parsed };
+        const merged = { ...DEFAULT_SETTINGS, ...parsed };
+        merged.palette = normalizePalette(parsed.palette);
+        return merged;
     } catch (e) {
         console.error("Error loading FlockMod settings:", e);
     }
@@ -311,7 +542,7 @@ class ModHandler{
                 this.originalThemeHref = currentHref;
             }
 
-            if (window.modSettings.customDefaultStyles) {
+            if (window.modSettings.customDefaultStyles !== false) {
                 this.applyCustomDefaultTheme();
             } else if (this.originalThemeHref) {
                 $themeLink.attr("href", this.originalThemeHref);
@@ -341,9 +572,10 @@ class ModHandler{
             setTimeout(() => {this.setupInterception()}, 100);
         }
     }
-    applyCustomDefaultTheme() {
-        // References the 'customCss' variable at the bottom of your script
-        const dataUri = 'data:text/css;charset=utf-8,' + encodeURIComponent(customCss);
+    applyCustomDefaultTheme(palette) {
+        // Built from the saved colour scheme (or a palette passed in for a live preview)
+        const css = buildCustomCss(palette || (window.modSettings && window.modSettings.palette));
+        const dataUri = 'data:text/css;charset=utf-8,' + encodeURIComponent(css);
         $("head link[name='currentTheme']").attr("href", dataUri);
     }
 
@@ -564,6 +796,16 @@ class ModHandler{
                 return;
             }
 
+            // hideAll (lobby, disconnect) must never be stopped by the unsaved colours prompt
+            const originalHideAll = window.UI.dialogHandler.hideAll;
+            if (originalHideAll && !originalHideAll.__fmWrapped) {
+                window.UI.dialogHandler.hideAll = function(...args) {
+                    if (window.__fmPaletteDirty && window.__fmRestoreSavedTheme) window.__fmRestoreSavedTheme();
+                    return originalHideAll.apply(this, args);
+                };
+                window.UI.dialogHandler.hideAll.__fmWrapped = true;
+            }
+
             const originalCreateDialog = window.UI.dialogHandler.createDialog;
 
             window.UI.dialogHandler.createDialog = function(dialogName) {
@@ -585,6 +827,8 @@ class ModHandler{
                     });
 
                     $(modsDialogInject).on("dialogClosed", function() {
+                        // an unapplied colour preview must not outlive the dialog
+                        if (window.__fmPaletteDirty && window.__fmRestoreSavedTheme) window.__fmRestoreSavedTheme();
                         handler.zindex--;
                         handler.openedDialogs--;
                         handler.deactivateDialogs();
@@ -802,9 +1046,9 @@ function createModsDialogInjectClass() {
                 
                 <div class="sidebar" style="
                   width: 150px;
-                  background-color: #1a2631ff;
+                  background-color: var(--bs-tertiary-bg);
                   padding: 10px;
-                  border-right: 1px solid #212e3bff;
+                  border-right: 1px solid var(--bs-border-color);
                 ">
                   <div class="sidebar-options">
 
@@ -816,7 +1060,7 @@ function createModsDialogInjectClass() {
                         display: block;
                         width: 100%;
                         background: none;
-                        color: #ecf0f1;
+                        color: var(--bs-body-color);
                         border: none;
                         text-align: left;
                         padding: 10px;
@@ -834,7 +1078,7 @@ function createModsDialogInjectClass() {
                         display: block;
                         width: 100%;
                         background: none;
-                        color: #ecf0f1;
+                        color: var(--bs-body-color);
                         border: none;
                         text-align: left;
                         padding: 10px;
@@ -852,8 +1096,8 @@ function createModsDialogInjectClass() {
 
                 <div class="main-content" style="
                   flex: 1;
-                  background-color: #2c3e50;
-                  color: #ecf0f1;
+                  background-color: var(--bs-secondary-bg);
+                  color: var(--bs-body-color);
                   padding: 20px;
                   overflow-y: auto;
                 ">
@@ -869,6 +1113,35 @@ function createModsDialogInjectClass() {
 
         loadContent(content) {
             this.content.html(content);
+        }
+
+        // Closing with colour changes that were previewed but not applied asks first.
+        hide() {
+            if (this.active && window.__fmPaletteDirty && !this.__fmSkipGuard) {
+                this.showUnsavedPrompt();
+                return;
+            }
+            return super.hide(...arguments);
+        }
+
+        showUnsavedPrompt() {
+            const _this = this;
+            if (this.form.find(".fm-unsaved").length) return;
+            const $bar = $(`
+              <div class="fm-unsaved" style="position:absolute; left:12px; right:12px; bottom:12px; z-index:50; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:6px; background:var(--bs-secondary-bg); border:1px solid var(--bs-primary); color:var(--bs-body-color); box-shadow:0 4px 16px rgba(var(--fm-black-rgb, 0, 0, 0), 0.5);">
+                <span style="flex:1 1 180px;">You have colour changes you haven't applied.</span>
+                <button type="button" class="fm-unsaved-apply">Apply</button>
+                <button type="button" class="fm-unsaved-discard">Discard</button>
+                <button type="button" class="fm-unsaved-keep">Keep editing</button>
+              </div>`);
+            $bar.find("button").css({ padding: "5px 12px", borderRadius: "4px", border: "1px solid var(--bs-border-color)", background: "var(--bs-tertiary-bg)", color: "var(--bs-body-color)", cursor: "pointer" });
+            $bar.find(".fm-unsaved-apply").css({ background: "var(--bs-primary)", borderColor: "var(--bs-primary)", color: "var(--fm-on-accent)" });
+            const close = () => { $bar.remove(); _this.__fmSkipGuard = true; try { _this.hide(); } finally { _this.__fmSkipGuard = false; } };
+            $bar.find(".fm-unsaved-apply").on("click", () => { this.content.find(".apply-button").trigger("click"); close(); });
+            $bar.find(".fm-unsaved-discard").on("click", () => { if (window.__fmRestoreSavedTheme) window.__fmRestoreSavedTheme(); close(); });
+            $bar.find(".fm-unsaved-keep").on("click", () => $bar.remove());
+            if (this.form.css("position") === "static") this.form.css("position", "relative");
+            this.form.append($bar);
         }
 
         attachEvents() {
@@ -895,111 +1168,355 @@ function createModsDialogInjectClass() {
               .css("background", "none");
 
             this.content.find(`.subcontentOption[data-subcontent="${subcontent}"]`)
-              .css("background", "#566573");
+              .css("background", "var(--bs-secondary)");
 
             this.loading(true);
 
             if (subcontent === "settings") {
               this.loadSubcontent(`
-                <div class="settings">
-                  <h2 style="
-                    border-bottom: 1px solid #212e3bff;
-                    padding-bottom: 10px;
-                    margin-bottom: 20px;
-                  ">
-                    Mod Settings
-                  </h2>
-
-                  <div style="display: flex; gap: 20px; margin-bottom: 20px; align-items: flex-start;">
-                    <div class="form-group" style="flex: 1;">
-                        <label style="display: block; margin-bottom: 10px; font-weight: bold;">Features:</label>
-                        <label style="display: block; margin-bottom: 8px; cursor: pointer;">
-                            <input type="checkbox" name="server-connection" style="margin-right: 8px;">
-                            Connect to Mod Server
-                        </label>
-                        <label style="display: block; margin-bottom: 8px; cursor: pointer;">
-                            <input type="checkbox" name="d-troll-detection" style="margin-right: 8px;">
-                            Troll Detection
-                        </label>
-                        <label class="troll-speed-row" style="display: block; margin-bottom: 8px; margin-left: 24px;">
-                            Speed limit:
-                            <input type="number" name="troll-speed-limit" min="500" max="50000" step="100" style="width: 80px; margin-left: 8px;"> px/s
-                        </label>
-                        <label style="display: block; margin-bottom: 8px; cursor: pointer;">
-                            <input type="checkbox" name="custom-default-styles" style="margin-right: 8px;">
-                            Enable Default Theme Override
-                        </label>
-                        <label style="display: block; margin-bottom: 8px; cursor: pointer;">
-                            <input type="checkbox" name="custom-css" style="margin-right: 8px;">
-                            Enable custom CSS
-                        </label>
-                    </div>
-
-                    <div class="form-group" style="flex: 1;">
-                        <label style="display: block; margin-bottom: 10px; font-weight: bold;">Priority Sync List:</label>
-                        <div id="priority-list-container" style="
-                            background-color: #1e2c39;
-                            border: 1px solid #212e3bff;
-                            border-radius: 4px;
-                            padding: 8px;
-                            max-height: 125px;
-                            min-height: 30px;
-                            overflow-y: auto;
-                            margin-bottom: 10px;
-                        ">
-                            </div>
-                        <div style="display: flex; gap: 8px;">
-                            <input type="text" id="priority-user-input" placeholder="Username..." style="
-                                flex: 1; padding: 6px; background: #1e2c39; color: #fff; border: 1px solid #212e3bff; border-radius: 4px; font-size: 12px;
-                            ">
-                            <button id="add-priority-user" style="
-                                padding: 6px 12px; background: #3498db; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;
-                            ">Add</button>
-                        </div>
-                    </div>
-                </div>
-
-                  <div class="form-group" style="margin-bottom: 20px;">
-                    <label style="
+                <div class="settings fm-set">
+                  <style>
+                    .fm-set{
+                      --fm-line: color-mix(in srgb, var(--bs-gray-700) 55%, transparent);
+                      --fm-field: var(--bs-gray-400);
+                      color: var(--bs-body-color);
+                      font-size: 13px;
+                      font-weight: 400;
+                      line-height: 1.4;
+                    }
+                    .fm-set .fm-set-h{
+                      margin: 0 0 14px;
+                      padding-bottom: 10px;
+                      border-bottom: 1px solid var(--fm-line);
+                      font-size: 18px;
+                      font-weight: 600;
+                      color: var(--bs-heading-color, var(--bs-primary));
+                    }
+                    .fm-set .fm-set-grid{
+                      display: grid;
+                      grid-template-columns: 1fr 1fr;
+                      gap: 12px;
+                      margin-bottom: 12px;
+                    }
+                    .fm-set .fm-set-card{
+                      background: var(--bs-tertiary-bg);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 6px;
+                      padding: 12px 14px;
+                      margin-bottom: 12px;
+                      min-width: 0;
+                    }
+                    .fm-set .fm-set-grid .fm-set-card{ margin-bottom: 0; }
+                    .fm-set .fm-set-title{
+                      display: flex;
+                      align-items: center;
+                      gap: 7px;
+                      margin: 0 0 10px;
+                      font-size: 11px;
+                      font-weight: 700;
+                      letter-spacing: 0.08em;
+                      text-transform: uppercase;
+                      color: var(--bs-primary);
+                    }
+                    .fm-set .fm-set-check{
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                      margin: 0 0 8px;
+                      cursor: pointer;
+                      font-weight: normal;
+                      color: var(--bs-body-color);
+                    }
+                    .fm-set .fm-set-check input{
+                      flex: 0 0 auto;
+                      width: 15px;
+                      height: 15px;
+                      margin: 0;
+                      accent-color: var(--bs-primary);
+                      cursor: pointer;
+                    }
+                    .fm-set .troll-speed-row{
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                      margin: 0 0 8px 23px;
+                      font-weight: normal;
+                      color: var(--bs-body-color);
+                    }
+                    .fm-set .fm-set-unit{ color: var(--bs-secondary-color); }
+                    .fm-set .fm-set-label{
                       display: block;
+                      margin: 12px 0 6px;
+                      font-size: 12px;
+                      font-weight: 600;
+                      color: var(--bs-secondary-color);
+                    }
+                    .fm-set .fm-set-row{
+                      display: flex;
+                      align-items: center;
+                      gap: 8px;
+                    }
+                    .fm-set input[type="text"],
+                    .fm-set input[type="number"],
+                    .fm-set select,
+                    .fm-set textarea{
+                      box-sizing: border-box;
+                      min-width: 0;
+                      padding: 5px 8px;
+                      background: var(--fm-field);
+                      color: var(--bs-body-color);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 4px;
+                      font-size: 12px;
+                      outline: none;
+                    }
+                    .fm-set input[type="number"]{ width: 84px; }
+                    .fm-set input[type="text"]:focus,
+                    .fm-set input[type="number"]:focus,
+                    .fm-set select:focus,
+                    .fm-set textarea:focus{
+                      border-color: var(--bs-primary);
+                      box-shadow: 0 0 0 2px color-mix(in srgb, var(--bs-primary) 30%, transparent);
+                    }
+                    .fm-set .fm-set-btn{
+                      flex: 0 0 auto;
+                      padding: 5px 12px;
+                      background: var(--bs-gray-800);
+                      color: var(--bs-body-color);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 4px;
+                      font-size: 12px;
+                      cursor: pointer;
+                    }
+                    .fm-set .fm-set-btn:hover{ border-color: var(--bs-primary); }
+                    .fm-set .fm-set-btn-main{
+                      background: var(--bs-primary);
+                      border-color: var(--bs-primary);
+                      color: var(--fm-on-accent);
+                    }
+                    .fm-set .fm-set-btn-main:hover{ filter: brightness(1.1); }
+                    .fm-set #priority-list-container{
+                      min-height: 32px;
+                      max-height: 112px;
+                      overflow-y: auto;
                       margin-bottom: 8px;
-                      font-weight: bold;
-                    ">
-                      Custom CSS Textbox:
-                    </label>
+                      background: var(--fm-field);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 4px;
+                    }
+                    .fm-set #priority-list-container:empty::before{
+                      content: "No users added";
+                      display: block;
+                      padding: 7px 8px;
+                      font-size: 12px;
+                      color: var(--bs-tertiary-color);
+                    }
+                    .fm-set .fm-set-prio{
+                      display: flex;
+                      justify-content: space-between;
+                      align-items: center;
+                      padding: 5px 8px;
+                      border-bottom: 1px solid var(--fm-line);
+                    }
+                    .fm-set .fm-set-prio:last-child{ border-bottom: none; }
+                    .fm-set .remove-priority-user{
+                      cursor: pointer;
+                      color: var(--bs-danger);
+                      opacity: 0.8;
+                    }
+                    .fm-set .remove-priority-user:hover{ opacity: 1; }
+                    .fm-set .fm-set-preset select{ flex: 1; }
+                    .fm-set .fm-set-preset .fm-set-label{ margin: 0; }
+                    .fm-set .fm-set-swatches{
+                      display: grid;
+                      grid-template-columns: repeat(5, minmax(0, 1fr));
+                      gap: 8px;
+                      margin-top: 10px;
+                    }
+                    .fm-set .fm-set-swatch{
+                      display: flex;
+                      flex-direction: column;
+                      gap: 2px;
+                      margin: 0;
+                      padding: 6px;
+                      background: var(--fm-field);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 5px;
+                      cursor: pointer;
+                      font-weight: normal;
+                    }
+                    .fm-set .fm-set-swatch:hover{ border-color: var(--bs-primary); }
+                    .fm-set .fm-set-swatch input[type="color"]{
+                      width: 100%;
+                      height: 28px;
+                      margin: 0 0 4px;
+                      padding: 0;
+                      border: 1px solid var(--fm-line);
+                      border-radius: 4px;
+                      background: none;
+                      cursor: pointer;
+                    }
+                    .fm-set .fm-set-swatch input[type="color"]::-webkit-color-swatch-wrapper{ padding: 0; }
+                    .fm-set .fm-set-swatch input[type="color"]::-webkit-color-swatch{ border: none; border-radius: 3px; }
+                    .fm-set .fm-set-swatch-name{ font-size: 12px; font-weight: 600; color: var(--bs-body-color); }
+                    .fm-set .fm-set-hex{
+                      font-family: var(--bs-font-monospace, monospace);
+                      font-size: 11px;
+                      color: var(--bs-secondary-color);
+                    }
+                    .fm-set .fm-set-preview{
+                      display: flex;
+                      align-items: center;
+                      gap: 10px;
+                      margin-top: 10px;
+                      padding: 8px 10px;
+                      border: 1px solid var(--fm-line);
+                      border-radius: 5px;
+                      font-size: 12px;
+                    }
+                    .fm-set .fm-set-pv-chip{
+                      padding: 3px 9px;
+                      border-radius: 4px;
+                    }
+                    .fm-set .fm-set-pv-btn{ font-weight: 600; }
+                    .fm-set .fm-set-pv-link{ text-decoration: underline; }
+                    .fm-set .fm-set-hint{
+                      margin: 8px 0 0;
+                      font-size: 12px;
+                      color: var(--bs-secondary-color);
+                    }
+                    .fm-set textarea{
+                      display: block;
+                      width: 100%;
+                      height: 160px;
+                      padding: 8px 10px;
+                      font-family: var(--bs-font-monospace, monospace);
+                      font-size: 12px;
+                      resize: vertical;
+                    }
+                    .fm-set .fm-set-footer{
+                      position: sticky;
+                      bottom: -20px;
+                      z-index: 1;
+                      display: flex;
+                      justify-content: flex-end;
+                      align-items: center;
+                      gap: 12px;
+                      margin: 4px -20px -20px;
+                      padding: 10px 20px;
+                      background: var(--bs-secondary-bg);
+                      border-top: 1px solid var(--fm-line);
+                    }
+                    .fm-set .apply-button{
+                      padding: 8px 22px;
+                      background-color: var(--bs-primary);
+                      color: var(--fm-on-accent);
+                      border: 1px solid var(--bs-primary);
+                      border-radius: 4px;
+                      font-size: 13px;
+                      font-weight: 600;
+                      cursor: pointer;
+                    }
+                    .fm-set .apply-button:hover{ filter: brightness(1.1); }
+                  </style>
 
-                    <textarea
-                      name="custom-css-input"
-                      placeholder="Enter your custom CSS here..."
-                      style="
-                        width: 100%;
-                        height: 200px;
-                        padding: 10px;
-                        background-color: #1e2c39;
-                        color: #ecf0f1;
-                        border: 1px solid #212e3bff;
-                        border-radius: 4px;
-                        font-family: monospace;
-                        font-size: 13px;
-                        resize: vertical;
-                      "
-                    ></textarea>
+                  <h2 class="fm-set-h">Mod Settings</h2>
+
+                  <div class="fm-set-grid">
+                    <section class="fm-set-card">
+                      <h3 class="fm-set-title"><i class="fa fa-plug"></i> Connection</h3>
+                      <label class="fm-set-check">
+                        <input type="checkbox" name="server-connection">
+                        Connect to mod server
+                      </label>
+                      <span class="fm-set-label">Priority sync list</span>
+                      <div id="priority-list-container"></div>
+                      <div class="fm-set-row">
+                        <input type="text" id="priority-user-input" placeholder="Username..." style="flex: 1;">
+                        <button id="add-priority-user" class="fm-set-btn fm-set-btn-main">Add</button>
+                      </div>
+                    </section>
+
+                    <section class="fm-set-card">
+                      <h3 class="fm-set-title"><i class="fa fa-shield-halved"></i> Troll detection</h3>
+                      <label class="fm-set-check">
+                        <input type="checkbox" name="d-troll-detection">
+                        Troll detection
+                      </label>
+                      <label class="troll-speed-row">
+                        Speed limit
+                        <input type="number" name="troll-speed-limit" min="500" max="50000" step="100">
+                        <span class="fm-set-unit">px/s</span>
+                      </label>
+                      <label class="troll-quiet-row fm-set-check">
+                        <input type="checkbox" name="troll-quiet-not-mod">
+                        No troll ping if I'm not a mod
+                      </label>
+                    </section>
                   </div>
 
-                  <button class="apply-button" style="
-                    margin-top: 20px;
-                    padding: 12px 24px;
-                    background-color: #ff8c42;
-                    color: #fff;
-                    border: 1px solid #ff8c42;
-                    cursor: pointer;
-                    border-radius: 4px;
-                    font-size: 14px;
-                    font-weight: bold;
-                  ">
-                    Apply Settings
-                  </button>
+                  <section class="fm-set-card palette-group">
+                    <h3 class="fm-set-title"><i class="fa fa-palette"></i> Theme and colours</h3>
+                    <label class="fm-set-check">
+                      <input type="checkbox" name="custom-default-styles">
+                      Enable default theme override
+                    </label>
+                    <div class="fm-set-row fm-set-preset">
+                      <span class="fm-set-label">Preset</span>
+                      <select name="palette-preset"></select>
+                      <button type="button" class="palette-reset fm-set-btn">Reset</button>
+                    </div>
+                    <div class="fm-set-swatches">
+                      <label class="fm-set-swatch">
+                        <input type="color" name="palette-primary">
+                        <span class="fm-set-swatch-name">Primary</span>
+                        <span class="fm-set-hex" data-key="primary"></span>
+                      </label>
+                      <label class="fm-set-swatch">
+                        <input type="color" name="palette-secondary">
+                        <span class="fm-set-swatch-name">Secondary</span>
+                        <span class="fm-set-hex" data-key="secondary"></span>
+                      </label>
+                      <label class="fm-set-swatch">
+                        <input type="color" name="palette-tertiary">
+                        <span class="fm-set-swatch-name">Tertiary</span>
+                        <span class="fm-set-hex" data-key="tertiary"></span>
+                      </label>
+                      <label class="fm-set-swatch">
+                        <input type="color" name="palette-accent">
+                        <span class="fm-set-swatch-name">Accent</span>
+                        <span class="fm-set-hex" data-key="accent"></span>
+                      </label>
+                      <label class="fm-set-swatch">
+                        <input type="color" name="palette-text">
+                        <span class="fm-set-swatch-name">Text</span>
+                        <span class="fm-set-hex" data-key="text"></span>
+                      </label>
+                    </div>
+                    <div class="fm-set-preview">
+                      <span>Text</span>
+                      <span class="fm-set-pv-link">Link</span>
+                      <span class="fm-set-pv-chip fm-set-pv-panel">Panel</span>
+                      <span class="fm-set-pv-chip fm-set-pv-raised">Raised</span>
+                      <span class="fm-set-pv-chip fm-set-pv-btn">Button</span>
+                    </div>
+                    <p class="fm-set-hint">
+                      The whole page uses these colours while the theme override is on. With it off, only the mod's own menus and room boards use them. Custom CSS below still wins.
+                    </p>
+                  </section>
 
+                  <section class="fm-set-card">
+                    <h3 class="fm-set-title"><i class="fa fa-code"></i> Custom CSS</h3>
+                    <label class="fm-set-check">
+                      <input type="checkbox" name="custom-css">
+                      Enable custom CSS
+                    </label>
+                    <textarea name="custom-css-input" placeholder="Enter your custom CSS here..."></textarea>
+                  </section>
+
+                  <div class="fm-set-footer">
+                    <button class="apply-button">Apply Settings</button>
+                  </div>
                 </div>
                 `);
 
@@ -1010,9 +1527,9 @@ function createModsDialogInjectClass() {
 
                     list.forEach((user, index) => {
                         const row = $(`
-                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px; border-bottom: 1px solid #2c3e50;">
-                                <span style="font-size: 13px;">${user}</span>
-                                <i class="fa fa-trash remove-priority-user" data-index="${index}" style="cursor: pointer; color: #e74c3c;"></i>
+                            <div class="fm-set-prio">
+                                <span>${user}</span>
+                                <i class="fa fa-trash remove-priority-user" data-index="${index}"></i>
                             </div>
                         `);
                         listContainer.append(row);
@@ -1050,9 +1567,11 @@ function createModsDialogInjectClass() {
                     .prop("checked", window.modSettings.dTrollDetection !== false);
                     this.content.find("input[name='troll-speed-limit']")
                     .val(window.modSettings.trollSpeedLimit || 3000);
+                    this.content.find("input[name='troll-quiet-not-mod']")
+                    .prop("checked", window.modSettings.trollQuietNotMod !== false);
                     // the speed limit only applies to D's detector
                     const $detector = this.content.find("input[name='d-troll-detection']");
-                    const toggleSpeedRow = () => this.content.find(".troll-speed-row").toggle($detector.prop("checked"));
+                    const toggleSpeedRow = () => this.content.find(".troll-speed-row, .troll-quiet-row").toggle($detector.prop("checked"));
                     $detector.off("change.troll").on("change.troll", toggleSpeedRow);
                     toggleSpeedRow();
 
@@ -1066,9 +1585,72 @@ function createModsDialogInjectClass() {
                     .val(window.modSettings.customCss || "");
                 }
 
+                // Colour scheme: presets, five pickers, live preview. Apply Settings saves it.
+                const paletteInputs = {};
+                PALETTE_KEYS.forEach(k => { paletteInputs[k] = this.content.find("input[name='palette-" + k + "']"); });
+                const $presetSelect = this.content.find("select[name='palette-preset']");
+                PALETTE_PRESETS.forEach(pr => $presetSelect.append($("<option>").val(pr.id).text(pr.name)));
+                $presetSelect.append($("<option>").val("custom").text("Custom"));
+                const readPalette = () => {
+                    const pal = {};
+                    PALETTE_KEYS.forEach(k => { pal[k] = paletteInputs[k].val(); });
+                    return normalizePalette(pal);
+                };
+                const syncPresetSelect = () => {
+                    const cur = readPalette();
+                    const hit = PALETTE_PRESETS.find(pr => PALETTE_KEYS.every(k => pr.palette[k] === cur[k]));
+                    $presetSelect.val(hit ? hit.id : "custom");
+                    // hex labels under the swatches and the small preview strip
+                    PALETTE_KEYS.forEach(k => this.content.find(".fm-set-hex[data-key='" + k + "']").text(cur[k]));
+                    const $pv = this.content.find(".fm-set-preview");
+                    $pv.css({ background: derivePalette(cur).bg, color: cur.text, borderColor: cur.tertiary });
+                    $pv.find(".fm-set-pv-link").css("color", cur.accent);
+                    $pv.find(".fm-set-pv-panel").css("background", cur.secondary);
+                    $pv.find(".fm-set-pv-raised").css("background", cur.tertiary);
+                    $pv.find(".fm-set-pv-btn").css({ background: cur.accent, color: derivePalette(cur).onP });
+                };
+                const setPaletteInputs = (pal) => {
+                    PALETTE_KEYS.forEach(k => paletteInputs[k].val(pal[k]));
+                    syncPresetSelect();
+                };
+                let previewWatch = null;
+                const restoreSavedTheme = () => {
+                    clearInterval(previewWatch); previewWatch = null;
+                    window.__fmPaletteDirty = false;
+                    if (!window.modSettings) return;
+                    applyPaletteVars(window.modSettings.palette);
+                    if (window.modSettings.customDefaultStyles !== false) mod.applyCustomDefaultTheme();
+                    else mod.revertToOriginalTheme();
+                    // the pickers, hex labels and preview strip go back to the saved colours too
+                    if (document.contains(this.content[0])) setPaletteInputs(normalizePalette(window.modSettings.palette));
+                };
+                window.__fmRestoreSavedTheme = restoreSavedTheme;
+                const previewPalette = () => {
+                    syncPresetSelect();
+                    window.__fmPaletteDirty = true;
+                    if (!previewWatch) previewWatch = setInterval(() => { if (!document.contains(this.content[0])) restoreSavedTheme(); }, 500);
+                    applyPaletteVars(readPalette(), !!this.content.find("input[name='custom-default-styles']").prop("checked"));
+                    if (this.content.find("input[name='custom-default-styles']").prop("checked")) {
+                        mod.applyCustomDefaultTheme(readPalette());
+                    }
+                };
+                setPaletteInputs(normalizePalette(window.modSettings && window.modSettings.palette));
+                PALETTE_KEYS.forEach(k => paletteInputs[k].on("input", previewPalette));
+                $presetSelect.on("change", () => {
+                    const pr = PALETTE_PRESETS.find(x => x.id === $presetSelect.val());
+                    if (!pr) return;
+                    setPaletteInputs(pr.palette);
+                    previewPalette();
+                });
+                this.content.find(".palette-reset").on("click", () => {
+                    setPaletteInputs(DEFAULT_PALETTE);
+                    previewPalette();
+                });
+
                 this.content.find(".apply-button").on("click", () => {
                     const serverConnection = this.content.find("input[name='server-connection']").prop("checked");
                     const dTrollDetection = this.content.find("input[name='d-troll-detection']").prop("checked");
+                    const trollQuietNotMod = this.content.find("input[name='troll-quiet-not-mod']").prop("checked");
                     const customCssEnabled = this.content.find("input[name='custom-css']").prop("checked");
                     const customDefaultStyles = this.content.find("input[name='custom-default-styles']").prop("checked");
                     const customCssInput = this.content.find("textarea[name='custom-css-input']").val();
@@ -1082,14 +1664,19 @@ function createModsDialogInjectClass() {
                     Object.assign(window.modSettings, {
                         serverConnection,
                         dTrollDetection,
+                        trollQuietNotMod,
                         customCssEnabled,
                         customDefaultStyles,
                         customCss: customCssInput,
+                        palette: readPalette(),
                         syncPriorityList: window.modSettings.syncPriorityList,
                         trollSpeedLimit
                     });
 
                     saveSettings(window.modSettings);
+                    applyPaletteVars(window.modSettings.palette, !!customDefaultStyles);
+                    clearInterval(previewWatch); previewWatch = null;
+                    window.__fmPaletteDirty = false;
 
                     if (serverConnectionChanged) {
                         if (serverConnection) {
@@ -1120,60 +1707,138 @@ function createModsDialogInjectClass() {
 
                     const btn = this.content.find(".apply-button");
                     const originalText = btn.text();
-                    btn.text("✓ Applied!").css("background-color", "#2ecc71");
+                    btn.text("✓ Applied!").css("background-color", "var(--bs-success)");
                     setTimeout(() => {
-                        btn.text(originalText).css("background-color", "#ff8c42");
+                        btn.text(originalText).css("background-color", "var(--bs-primary)");
                     }, 2000);
                 });
             }
 
             if (subcontent === "about") {
               this.loadSubcontent(`
-                <div class="about">
-                    <h2 style="border-bottom: 1px solid #212e3bff; padding-bottom: 10px; margin-bottom: 20px;">
-                        About This Mod
-                    </h2>
-                  <h2 style="color: #ecf0f1; margin-top: 25px; margin-bottom: 12px; font-size: 16px;">
-                    Key Features
-                  </h2>
-                  <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; margin-bottom: 8px;">
-                    <strong style="color: #ecf0f1;">Modded User Network:</strong><br>
-                    Probably not working right now since the update
+                <div class="about fm-about">
+                  <style>
+                    .fm-about{
+                      --fm-line: color-mix(in srgb, var(--bs-gray-700) 55%, transparent);
+                      color: var(--bs-secondary-color);
+                      font-size: 13px;
+                      font-weight: 400;
+                      line-height: 1.55;
+                    }
+                    .fm-about .fm-about-head{
+                      display: flex;
+                      align-items: baseline;
+                      justify-content: space-between;
+                      gap: 12px;
+                      margin: 0 0 14px;
+                      padding-bottom: 10px;
+                      border-bottom: 1px solid var(--fm-line);
+                    }
+                    .fm-about h2{
+                      margin: 0;
+                      font-size: 18px;
+                      font-weight: 600;
+                      color: var(--bs-heading-color, var(--bs-primary));
+                    }
+                    .fm-about .fm-about-ver{
+                      padding: 2px 9px;
+                      border: 1px solid var(--fm-line);
+                      border-radius: 999px;
+                      font-size: 12px;
+                      white-space: nowrap;
+                      color: var(--bs-body-color);
+                    }
+                    .fm-about .fm-about-intro{
+                      margin: 0 0 12px;
+                      color: var(--bs-body-color);
+                    }
+                    .fm-about .fm-about-card{
+                      margin-bottom: 12px;
+                      padding: 12px 14px;
+                      background: var(--bs-tertiary-bg);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 6px;
+                    }
+                    .fm-about h3{
+                      display: flex;
+                      align-items: center;
+                      gap: 7px;
+                      margin: 0 0 8px;
+                      font-size: 11px;
+                      font-weight: 700;
+                      letter-spacing: 0.08em;
+                      text-transform: uppercase;
+                      color: var(--bs-primary);
+                    }
+                    .fm-about ul{
+                      margin: 0;
+                      padding-left: 18px;
+                    }
+                    .fm-about li{ margin-bottom: 6px; }
+                    .fm-about li:last-child{ margin-bottom: 0; }
+                    .fm-about li::marker{ color: var(--bs-primary); }
+                    .fm-about p{ margin: 0 0 8px; }
+                    .fm-about p:last-child{ margin-bottom: 0; }
+                    .fm-about strong{ color: var(--bs-body-color); font-weight: 600; }
+                    .fm-about code{
+                      padding: 0 5px;
+                      background: var(--bs-gray-400);
+                      border: 1px solid var(--fm-line);
+                      border-radius: 3px;
+                      color: var(--bs-body-color);
+                    }
+                    .fm-about a{ color: var(--bs-primary); text-decoration: none; }
+                    .fm-about a:hover{ text-decoration: underline; }
+                  </style>
+
+                  <div class="fm-about-head">
+                    <h2>About This Mod</h2>
+                    <span class="fm-about-ver">v${MOD_VERSION}</span>
+                  </div>
+                  <p class="fm-about-intro">
+                    D's mod adds a few tools to FlockMod: drawing in several rooms at once, a mirror, troll alerts and a colour scheme you can change.
                   </p>
-                  <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; margin-bottom: 8px;">
-                    <strong style="color: #ecf0f1;">Troll Detection & Alerts:</strong><br>
-                    Automatic detection with custom sound effects and visual highlighting in the userlist 
-                    (based on Zexium's mods).
-                  </p>
-                  <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; margin-bottom: 8px;">
-                    <strong style="color: #ecf0f1;">Custom Styling:</strong><br>
-                    Persistent custom CSS injection.
-                  </p>
-                  <h3 style="color: #ecf0f1; margin-top: 25px; margin-bottom: 12px; font-size: 16px; padding-top: 5px; border-top: 1px solid #212e3bff;">
-                    Technical Details
-                  </h3>
-                  <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6;">
-                    <strong style="color: #ecf0f1;">Version:</strong> 1.3.0<br>
-                    <strong style="color: #ecf0f1;">Mod Server Source Code:</strong> 
-                    <a href="https://github.com/devorous/flocksockets" style="color: #ff8c42; text-decoration: none;" target="_blank">github.com/devorous/flocksockets</a>
-                  </p>
-                  <h3 style="color: #ecf0f1; margin-top: 25px; margin-bottom: 12px; font-size: 16px; padding-top: 5px; border-top: 1px solid #212e3bff;">
-                    Recent Updates
-                  </h3>
-                  <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; font-size: 13px;">
-                    • Implemented Zexium's connection monitor<br>
-                    • Added mod settings menu with persistent storage<br>
-                    • Improved troll detection and custom alert sounds<br>
-                    • Made the chat colour scheme less blinding
-                  </p>
-                    <h3 style="color: #ecf0f1; margin-top: 25px; margin-bottom: 12px; font-size: 16px; padding-top: 5px; border-top: 1px solid #212e3bff;">
-                        Thanks & Credits
-                    </h3>
-                    <p style="color: rgba(236, 240, 241, 0.75); line-height: 1.6; font-size: 13px;">
-                        Thanks to <strong style="color: #ecf0f1;">Zexium</strong> for foundational mod ideas, 
-                        connection monitoring, and troll detection logic.<br><br>
-                        Thanks to <strong style="color: #ecf0f1;">Sphoon</strong> for his work deciphering the code of flockmod and implementing a number of bug fixes.
+
+                  <section class="fm-about-card">
+                    <h3><i class="fa fa-star"></i> Key Features</h3>
+                    <ul>
+                      <li>Draw in more than one room. Pick another room from Add room and its board sits next to yours on one workspace you can pan and zoom, with a chat tab for each room.</li>
+                      <li>Mirror mode brings a second user named <code>.</code> into your room. It draws a flipped copy of your strokes as you make them, on a selected area or the whole board, and it can copy another user instead of you.</li>
+                      <li>Troll detection highlights fast scribblers in the userlist and plays a sound (based on Zexium's mods). Flagged users are sorted to the top of the list. By default the sound only plays when you are a mod.</li>
+                      <li>A colour scheme set by five colours: three background shades (primary, secondary and tertiary), an accent and the text. Dark and light presets are included.</li>
+                      <li>A custom CSS box for your own changes to the page.</li>
+                    </ul>
+                  </section>
+
+                  <section class="fm-about-card">
+                    <h3><i class="fa fa-history"></i> Recent Updates</h3>
+                    <ul>
+                      <li>Multiple rooms on one shared workspace, each with its own chat tab.</li>
+                      <li>Mirror mode. With the Mirror panel open, drag the mirrored area to move it or drag its handles to resize it.</li>
+                      <li>Pen pressure now has 50 steps instead of 10.</li>
+                      <li>Letting go of Tab after picking a colour takes you back to your previous tool, even after a quick tap.</li>
+                      <li>New colour scheme settings with dark and light presets.</li>
+                      <li>Flagged trolls now show at the top of the userlist.</li>
+                    </ul>
+                  </section>
+
+                  <section class="fm-about-card">
+                    <h3><i class="fa fa-info-circle"></i> Technical Details</h3>
+                    <p>
+                      <strong>Version:</strong> ${MOD_VERSION}<br>
+                      <strong>Mod Server Source Code:</strong>
+                      <a href="https://github.com/devorous/flocksockets" target="_blank">github.com/devorous/flocksockets</a>
                     </p>
+                  </section>
+
+                  <section class="fm-about-card">
+                    <h3><i class="fa fa-heart"></i> Thanks & Credits</h3>
+                    <p>
+                        Thanks to <strong>Zexium</strong> for foundational mod ideas,
+                        connection monitoring, and troll detection logic.<br><br>
+                        Thanks to <strong>Sphoon</strong> for his work deciphering the code of flockmod and implementing a number of bug fixes.
+                    </p>
+                  </section>
                 </div>
               `);
             }
@@ -1182,13 +1847,14 @@ function createModsDialogInjectClass() {
         }
 
         loadSubcontent(content) {
+            if (window.__fmPaletteDirty && window.__fmRestoreSavedTheme) window.__fmRestoreSavedTheme();
             this.content.find(".subcontent").html(content);
         }
 
         loading(state) {
             if (state) {
               this.content.find(".subcontent").html(
-                "<div class='loading' style='color: #ecf0f1;'>Loading...</div>"
+                "<div class='loading' style='color: var(--bs-body-color);'>Loading...</div>"
               );
             }
         }
@@ -1265,6 +1931,7 @@ function setupLoginExtras() {
             e.preventDefault();
             window.modSettings.customDefaultStyles = false;
             saveSettings(window.modSettings);
+            applyPaletteVars(window.modSettings.palette, false);
             mod.revertToOriginalTheme();
             dismiss();
         });
@@ -1349,7 +2016,7 @@ function setupUI() {
     const newButtonHTML = `
         <li class="nav-item" data-tooltipcallback="tooltipShortcut" data-tooltipparam="${buttonConfig.param}">
             <a name="${buttonConfig.name}" class="nav-link" href="#">
-                <i style="color: #ff8c42" class="fas ${buttonConfig.icon}"></i>
+                <i style="color: var(--fm-accent)" class="fas ${buttonConfig.icon}"></i>
                 <span class="d-lg-none">
                     <span data-i18n="tooltip.lbl${buttonConfig.param}"></span>
                 </span>
@@ -1784,6 +2451,16 @@ class TrollMonitor{
         return $("tr").filter(function(){ return this.getAttribute("name") === username; });
     }
 
+    // No ping while the user's own rank is below Moderator and the setting is on.
+    // The row still flags; only the sound is muted. Unknown own rank: don't mute.
+    quietRoom(){
+        const settings = window.modSettings || {};
+        if(settings.trollQuietNotMod === false) return false;
+        const me = window.room && window.room.myself;
+        if(!me) return false;
+        return !["RM", "FM", "LM", "RO", "GM"].includes(me.rank);
+    }
+
     // The user's own mirror guest (see room-workspace.js) is never judged as a troll
     isMirrorGuest(username){
         try {
@@ -1823,7 +2500,7 @@ class TrollMonitor{
             //Troll threshhold
             if(!user.dFlagged){
                 console.log("TROLL DETECTED: ", username);
-                customSound.play();
+                if(!this.quietRoom()) customSound.play();
             }
             user.dFlagged = true;
             userObj.troll = true;
@@ -2196,7 +2873,7 @@ class Drawbot {
         this.bch("pen");
     }
 
-    async draw_rect(size, x1, x2, y1, y2, color = "#000") {
+    async draw_rect(size, x1, x2, y1, y2, color = SEMANTIC_COLOURS.ink.black) {
         this.cch(color);
         this.bop("size", size);
         this.bch("rect");
@@ -2308,7 +2985,7 @@ class Drawbot {
         }
     }
 
-    async draw_line(size, x1, y1, x2, y2, color = "#000") {
+    async draw_line(size, x1, y1, x2, y2, color = SEMANTIC_COLOURS.ink.black) {
         this.cch(color);
         this.bop("size", size);
         this.bch("pen");
@@ -2345,7 +3022,7 @@ class Drawbot {
         }
     }
 
-    async draw_checkerboard(x1, x2, y1, y2, rows, cols, color1 = "#000", color2 = "#fff", delay = 15) {
+    async draw_checkerboard(x1, x2, y1, y2, rows, cols, color1 = SEMANTIC_COLOURS.ink.black, color2 = SEMANTIC_COLOURS.ink.white, delay = 15) {
         await this.repeat_pattern(x1, x2, y1, y2, rows, cols, async function(cx1, cx2, cy1, cy2, row, col) {
             let color = (row + col) % 2 === 0 ? color1 : color2;
             this.cch(color);
@@ -2353,7 +3030,7 @@ class Drawbot {
         }, delay);
     }
 
-    async draw_concentric_rects(size, cx, cy, count, spacing, colors = ["#000"], delay = 15) {
+    async draw_concentric_rects(size, cx, cy, count, spacing, colors = [SEMANTIC_COLOURS.ink.black], delay = 15) {
         for (let i = 0; i < count; i++) {
             if (!this.animate) return;
 
@@ -2365,7 +3042,7 @@ class Drawbot {
         }
     }
 
-    async draw_radial_burst(size, cx, cy, radius, spokes, color = "#000", delay = 15) {
+    async draw_radial_burst(size, cx, cy, radius, spokes, color = SEMANTIC_COLOURS.ink.black, delay = 15) {
         for (let i = 0; i < spokes; i++) {
             if (!this.animate) return;
 
@@ -2378,7 +3055,7 @@ class Drawbot {
         }
     }
 
-    async draw_spiral(size, cx, cy, loops = 4, pointsPerLoop = 24, growth = 5, color = "#000", delay = 5) {
+    async draw_spiral(size, cx, cy, loops = 4, pointsPerLoop = 24, growth = 5, color = SEMANTIC_COLOURS.ink.black, delay = 5) {
         this.cch(color);
         this.bop("size", size);
         this.bch("pen");
@@ -2626,16 +3303,16 @@ class Timer {
 
     async drawTimerLabel() {
         // Clear the label area first
-        await drawbot.draw_rect(40, this.x + 10, this.x + 60, this.y - 20, this.y + 18, "#000");
+        await drawbot.draw_rect(40, this.x + 10, this.x + 60, this.y - 20, this.y + 18, SEMANTIC_COLOURS.ink.black);
 
-        await drawbot.change_colour("#FFF");
+        await drawbot.change_colour(SEMANTIC_COLOURS.ink.white);
         await drawbot.change_size(20);
         await drawbot.create_text("Time Remaining:", this.x - 235, this.y - 2);
     }
 
     async updateDisplay() {
         // Clear the timer display area
-        await drawbot.draw_rect(40, this.x + 10, this.x + 60, this.y - 20, this.y + 18, "#000");
+        await drawbot.draw_rect(40, this.x + 10, this.x + 60, this.y - 20, this.y + 18, SEMANTIC_COLOURS.ink.black);
 
         // Calculate time
         let minutes = Math.floor(this.remainingTime / 60);
@@ -2646,9 +3323,9 @@ class Timer {
 
         // Set color based on time remaining
         if (this.remainingTime < 60) {
-            await drawbot.change_colour("#F00"); // Red for last minute
+            await drawbot.change_colour(SEMANTIC_COLOURS.ink.red); // Red for last minute
         } else {
-            await drawbot.change_colour("#FFF"); // White otherwise
+            await drawbot.change_colour(SEMANTIC_COLOURS.ink.white); // White otherwise
         }
 
         await drawbot.change_size(20);
@@ -2661,7 +3338,7 @@ class Timer {
         this.stop();
 
         // Clear both label and timer areas
-        await drawbot.cch("#000");
+        await drawbot.cch(SEMANTIC_COLOURS.ink.black);
         await drawbot.fill_rect(
             this.x - this.labelWidth,
             this.x + this.timerWidth,
@@ -2795,8 +3472,8 @@ class Drawgame {
     }
 
     async drawGameBorder() {
-        await drawbot.draw_rect(50, this.x1, this.x2, this.y1, this.y1 + 40, "#000");
-        await drawbot.change_colour("#FFF");
+        await drawbot.draw_rect(50, this.x1, this.x2, this.y1, this.y1 + 40, SEMANTIC_COLOURS.ink.black);
+        await drawbot.change_colour(SEMANTIC_COLOURS.ink.white);
         await drawbot.change_size(20);
         await drawbot.create_text(`Round ${this.round}`, this.x1 + 420, this.y1 + 26);
         await drawbot.create_text("DrawGame", this.x2 - 220, this.y1 + 26);
@@ -2807,7 +3484,7 @@ class Drawgame {
     }
 
     async drawUsernames() {
-        await drawbot.change_colour("#000");
+        await drawbot.change_colour(SEMANTIC_COLOURS.ink.black);
         await drawbot.change_size(8);
         let total = Math.max(this.num_users, this.config.minPlayers);
         let index = 0;
@@ -2962,7 +3639,7 @@ class Drawgame {
             let y1 = this.y1 + this.headheight + col * this.yStep + extra;
             let y2 = this.y1 + this.headheight + (col + 1) * this.yStep;
 
-            await drawbot.draw_rect(8, x1, x2, y1, y2, "#ffd736");
+            await drawbot.draw_rect(8, x1, x2, y1, y2, SEMANTIC_COLOURS.ink.yellow);
         } else {
             console.warn(`Winner ${user} not found in user list.`);
         }
@@ -2970,7 +3647,7 @@ class Drawgame {
 
     async setTheme(theme) {
         this.theme = theme;
-        await drawbot.change_colour("#FFF");
+        await drawbot.change_colour(SEMANTIC_COLOURS.ink.white);
         await drawbot.change_size(20);
         await drawbot.create_text(theme, this.x1 + (this.x2 - this.x1) * 0.44, this.y1 + 26);
     }
@@ -3185,107 +3862,111 @@ class VoteManager {
 
 
 
-const customCss = `:root, [data-bs-theme=D] {
-    --bs-btn-bg: #1b252f;
-    --bs-blue: #4a90e2;
-    --bs-indigo: #7c5cdb;
-    --bs-purple: #9b6dd6;
-    --bs-pink: #e85d99;
-    --bs-red: #e74c3c;
-    --bs-orange: #ff8c42;
-    --bs-yellow: #ffb347;
-    --bs-green: #2ecc71;
-    --bs-teal: #1abc9c;
-    --bs-cyan: #3498db;
-    --bs-black: #000;
-    --bs-white: #fff;
-    --bs-gray: #95a5a6;
-    --bs-gray-dark: #2c3e50;
-    --bs-gray-100: #10171e;
-    --bs-gray-200: #2c3e50;
-    --bs-gray-300: #17232f;
-    --bs-gray-400: #1e2c39;
-    --bs-gray-500: #212829ff;
-    --bs-gray-600: #283435ff;
-    --bs-gray-700: #566573;
-    --bs-gray-800: #34495e;
-    --bs-gray-900: #2c3e50;
-    --bs-primary: #ff8c42;
-    --bs-secondary: #566573;
-    --bs-success: #2ecc71;
-    --bs-info: #3498db;
-    --bs-warning: #ffb347;
-    --bs-danger: #e74c3c;
-    --bs-light: #34495e;
-    --bs-dark: #1a1a1a;
-    --bs-primary-rgb: 255, 140, 66;
-    --bs-secondary-rgb: 86, 101, 115;
-    --bs-success-rgb: 46, 204, 113;
-    --bs-info-rgb: 52, 152, 219;
-    --bs-warning-rgb: 255, 179, 71;
-    --bs-danger-rgb: 231, 76, 60;
-    --bs-light-rgb: 52, 73, 94;
-    --bs-dark-rgb: 26, 26, 26;
-    --bs-primary-text-emphasis: #ffb885;
-    --bs-secondary-text-emphasis: #95a5a6;
-    --bs-success-text-emphasis: #5ddb8c;
-    --bs-info-text-emphasis: #6bb6e8;
-    --bs-warning-text-emphasis: #ffc98a;
-    --bs-danger-text-emphasis: #f17a6d;
-    --bs-light-text-emphasis: #95a5a6;
-    --bs-dark-text-emphasis: #95a5a6;
-    --bs-primary-bg-subtle: #1a2631;
-    --bs-primary-bg: #34495fff; 
-    --bs-secondary-bg-subtle: #1e252c;
-    --bs-success-bg-subtle: #0f3d23;
-    --bs-info-bg-subtle: #142e43;
-    --bs-warning-bg-subtle: #4d3415;
-    --bs-danger-bg-subtle: #451712;
-    --bs-light-bg-subtle: #263238;
-    --bs-dark-bg-subtle: #0d0d0d;
-    --bs-primary-border-subtle: #994d1f;
-    --bs-secondary-border-subtle: #3d4a56;
-    --bs-success-border-subtle: #1f7a47;
-    --bs-info-border-subtle: #2472a4;
-    --bs-warning-border-subtle: #cc7a1f;
-    --bs-danger-border-subtle: #a62820;
-    --bs-light-border-subtle: #34495e;
-    --bs-dark-border-subtle: #1a1a1a;
-    --bs-white-rgb: 255, 255, 255;
-    --bs-black-rgb: 0, 0, 0;
+function buildCustomCss(palette) {
+    const d = derivePalette(palette);
+    const S = SEMANTIC_COLOURS;
+    const rgb = h => hexToRgb(h).join(", ");
+    return `:root, [data-bs-theme=D] {
+    --bs-btn-bg: ${d.btnBg};
+    --bs-blue: ${S.blue};
+    --bs-indigo: ${S.indigo};
+    --bs-purple: ${S.purple};
+    --bs-pink: ${S.pink};
+    --bs-red: ${S.danger};
+    --bs-orange: ${d.p};
+    --bs-yellow: ${S.warning};
+    --bs-green: ${S.success};
+    --bs-teal: ${S.teal};
+    --bs-cyan: ${S.info};
+    --bs-black: ${S.black};
+    --bs-white: ${S.white};
+    --bs-gray: ${d.muted};
+    --bs-gray-dark: ${d.s6};
+    --bs-gray-100: ${d.sd1};
+    --bs-gray-200: ${d.s6};
+    --bs-gray-300: ${d.sd2};
+    --bs-gray-400: ${d.sd4};
+    --bs-gray-500: ${d.g5}ff;
+    --bs-gray-600: ${d.g6}ff;
+    --bs-gray-700: ${d.gy};
+    --bs-gray-800: ${d.s};
+    --bs-gray-900: ${d.s6};
+    --bs-primary: ${d.p};
+    --bs-secondary: ${d.gy};
+    --bs-success: ${S.success};
+    --bs-info: ${S.info};
+    --bs-warning: ${S.warning};
+    --bs-danger: ${S.danger};
+    --bs-light: ${d.s};
+    --bs-dark: ${d.bg};
+    --bs-primary-rgb: ${d.pRgb};
+    --bs-secondary-rgb: ${d.gyRgb};
+    --bs-success-rgb: ${rgb(S.success)};
+    --bs-info-rgb: ${rgb(S.info)};
+    --bs-warning-rgb: ${rgb(S.warning)};
+    --bs-danger-rgb: ${rgb(S.danger)};
+    --bs-light-rgb: ${d.sRgb};
+    --bs-dark-rgb: ${d.bgRgb};
+    --bs-primary-text-emphasis: ${d.pHi};
+    --bs-secondary-text-emphasis: ${d.muted};
+    --bs-success-text-emphasis: ${d.successText};
+    --bs-info-text-emphasis: ${d.infoText};
+    --bs-warning-text-emphasis: ${d.warningText};
+    --bs-danger-text-emphasis: ${d.dangerText};
+    --bs-light-text-emphasis: ${d.muted};
+    --bs-dark-text-emphasis: ${d.muted};
+    --bs-primary-bg-subtle: ${d.sd3};
+    --bs-primary-bg: ${d.sAlt}ff; 
+    --bs-secondary-bg-subtle: ${d.sbs};
+    --bs-success-bg-subtle: ${d.successBg};
+    --bs-info-bg-subtle: ${d.infoBg};
+    --bs-warning-bg-subtle: ${d.warningBg};
+    --bs-danger-bg-subtle: ${d.dangerBg};
+    --bs-light-bg-subtle: ${d.lbs};
+    --bs-dark-bg-subtle: ${d.dbs};
+    --bs-primary-border-subtle: ${d.pLo};
+    --bs-secondary-border-subtle: ${d.secBorder};
+    --bs-success-border-subtle: ${d.successBorder};
+    --bs-info-border-subtle: ${d.infoBorder};
+    --bs-warning-border-subtle: ${d.warningBorder};
+    --bs-danger-border-subtle: ${d.dangerBorder};
+    --bs-light-border-subtle: ${d.s};
+    --bs-dark-border-subtle: ${d.bg};
+    --bs-white-rgb: ${rgb(S.white)};
+    --bs-black-rgb: ${rgb(S.black)};
     --bs-font-sans-serif: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     --bs-font-monospace: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-    --bs-gradient: linear-gradient(180deg, rgba(255, 140, 66, 0.15), rgba(255, 140, 66, 0));
+    --bs-gradient: linear-gradient(180deg, rgba(${d.pRgb}, 0.15), rgba(${d.pRgb}, 0));
     --bs-body-font-family: var(--bs-font-sans-serif);
     --bs-body-font-size: 0.8rem;
     --bs-body-font-weight: 200;
     --bs-body-line-height: 1.5;
-    --bs-body-color: #ecf0f1;
-    --bs-body-color-rgb: 236, 240, 241;
-    --bs-body-bg: #1a1a1a;
-    --bs-body-bg-rgb: 26, 26, 26;
-    --bs-emphasis-color: #fff;
-    --bs-emphasis-color-rgb: 255, 255, 255;
-    --bs-secondary-color: rgba(236, 240, 241, 0.75);
-    --bs-secondary-color-rgb: 236, 240, 241;
-    --bs-secondary-bg: #2c3e50;
-    --bs-secondary-bg-rgb: 44, 62, 80;
-    --bs-tertiary-color: rgba(236, 240, 241, 0.5);
-    --bs-tertiary-color-rgb: 236, 240, 241;
-    --bs-tertiary-bg: #1a2631ff;
-    --bs-heading-color: #ff8c42;
-    --bs-link-color: #ff8c42;
-    --bs-link-color-rgb: 255, 140, 66;
+    --bs-body-color: ${d.t};
+    --bs-body-color-rgb: ${d.tRgb};
+    --bs-body-bg: ${d.bg};
+    --bs-body-bg-rgb: ${d.bgRgb};
+    --bs-emphasis-color: ${d.emph};
+    --bs-emphasis-color-rgb: ${d.emphRgb};
+    --bs-secondary-color: rgba(${d.tRgb}, 0.75);
+    --bs-secondary-color-rgb: ${d.tRgb};
+    --bs-secondary-bg: ${d.s6};
+    --bs-secondary-bg-rgb: ${d.s6Rgb};
+    --bs-tertiary-color: rgba(${d.tRgb}, 0.5);
+    --bs-tertiary-color-rgb: ${d.tRgb};
+    --bs-tertiary-bg: ${d.sd3}ff;
+    --bs-heading-color: ${d.p};
+    --bs-link-color: ${d.p};
+    --bs-link-color-rgb: ${d.pRgb};
     --bs-link-decoration: underline;
-    --bs-link-hover-color: #ffb885;
-    --bs-link-hover-color-rgb: 255, 184, 133;
-    --bs-code-color: #ffb347;
-    --bs-highlight-color: #ecf0f1;
-    --bs-highlight-bg: #4d3415;
+    --bs-link-hover-color: ${d.pHi};
+    --bs-link-hover-color-rgb: ${d.pHiRgb};
+    --bs-code-color: ${d.code};
+    --bs-highlight-color: ${d.t};
+    --bs-highlight-bg: ${d.hl};
     --bs-border-width: 1px;
     --bs-border-style: solid;
-    --bs-border-color: #212e3bff;
-    --bs-border-color-translucent: rgba(255, 140, 66, 0.175);
+    --bs-border-color: ${d.sd5}ff;
+    --bs-border-color-translucent: rgba(${d.pRgb}, 0.175);
     --bs-border-radius: 0.375rem;
     --bs-border-radius-sm: 0.25rem;
     --bs-border-radius-lg: 0.5rem;
@@ -3293,17 +3974,17 @@ const customCss = `:root, [data-bs-theme=D] {
     --bs-border-radius-xxl: 2rem;
     --bs-border-radius-2xl: var(--bs-border-radius-xxl);
     --bs-border-radius-pill: 50rem;
-    --bs-box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.5);
-    --bs-box-shadow-sm: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.3);
-    --bs-box-shadow-lg: 0 1rem 3rem rgba(0, 0, 0, 0.6);
-    --bs-box-shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+    --bs-box-shadow: 0 0.5rem 1rem rgba(${rgb(S.black)}, 0.5);
+    --bs-box-shadow-sm: 0 0.125rem 0.25rem rgba(${rgb(S.black)}, 0.3);
+    --bs-box-shadow-lg: 0 1rem 3rem rgba(${rgb(S.black)}, 0.6);
+    --bs-box-shadow-inset: inset 0 1px 2px rgba(${rgb(S.black)}, 0.3);
     --bs-focus-ring-width: 0.25rem;
     --bs-focus-ring-opacity: 0.25;
-    --bs-focus-ring-color: rgba(255, 140, 66, 0.25);
-    --bs-form-valid-color: #2ecc71;
-    --bs-form-valid-border-color: #2ecc71;
-    --bs-form-invalid-color: #e74c3c;
-    --bs-form-invalid-border-color: #e74c3c;
+    --bs-focus-ring-color: rgba(${d.pRgb}, 0.25);
+    --bs-form-valid-color: ${S.success};
+    --bs-form-valid-border-color: ${S.success};
+    --bs-form-invalid-color: ${S.danger};
+    --bs-form-invalid-border-color: ${S.danger};
 }
 
 
@@ -3347,8 +4028,8 @@ tbody#userlist {
 }
 
 @keyframes troll-glow {
-    from { background-color: red; !important}
-    to   { background-color: yellow; !important}
+    from { background-color: ${S.alertRed}; !important}
+    to   { background-color: ${S.alertYellow}; !important}
 }
 
 .mod-crown.userlistIcon{
@@ -3383,30 +4064,30 @@ tbody#userlist > tr.myself{
 }
 /* Zexium mod menu ("mods" dialog) on the D palette */
 .dialog[name="mods"] .main-content{
-    background-color: #2c3e50 !important;
-    color: #ecf0f1 !important;
+    background-color: ${d.s6} !important;
+    color: ${d.t} !important;
 }
 .dialog[name="mods"] #undoContainer,
 .dialog[name="mods"] #tweaksContainer,
 .dialog[name="mods"] #messengerContainer,
 .dialog[name="mods"] #ipStatsContainer{
-    background-color: #17232f !important;
-    color: #ecf0f1 !important;
+    background-color: ${d.sd2} !important;
+    color: ${d.t} !important;
 }
 .dialog[name="mods"] .sidebar,
 .dialog[name="mods"] .tab-buttons,
 .dialog[name="mods"] #ipStatsButtons,
 .dialog[name="mods"] .trackers-settings .tracker-toggle{
-    background-color: #1a2631 !important;
-    border-color: #212e3b !important;
+    background-color: ${d.sd3} !important;
+    border-color: ${d.sd5} !important;
 }
 .dialog[name="mods"] .subcontentOption,
 .dialog[name="mods"] .action-button,
 .dialog[name="mods"] #ipStatsButtons button,
 .dialog[name="mods"] #tweaksButtons button{
-    background-color: #34495e !important;
-    color: #ecf0f1 !important;
-    border-color: #212e3b !important;
+    background-color: ${d.s} !important;
+    color: ${d.t} !important;
+    border-color: ${d.sd5} !important;
 }
 .dialog[name="mods"] .subcontentOption:hover,
 .dialog[name="mods"] .action-button:hover,
@@ -3415,14 +4096,14 @@ tbody#userlist > tr.myself{
 .dialog[name="mods"] .subcontentOption.active,
 .dialog[name="mods"] .subcontentOption.selected{
     background-color: var(--bs-primary) !important;
-    color: #fff !important;
+    color: ${d.onP} !important;
 }
 .dialog[name="mods"] .tab-button{
-    color: #95a5a6 !important;
+    color: ${d.muted} !important;
 }
 .dialog[name="mods"] .tab-button:hover:not(.active){
-    background-color: #34495e !important;
-    color: #ecf0f1 !important;
+    background-color: ${d.s} !important;
+    color: ${d.t} !important;
 }
 .dialog[name="mods"] .tab-button.active{
     color: var(--bs-primary) !important;
@@ -3433,13 +4114,13 @@ tbody#userlist > tr.myself{
 .dialog[name="mods"] input[type="text"],
 .dialog[name="mods"] input[type="number"],
 .dialog[name="mods"] select{
-    background-color: #1e2c39 !important;
-    color: #ecf0f1 !important;
-    border: 1px solid #212e3b !important;
+    background-color: ${d.sd4} !important;
+    color: ${d.t} !important;
+    border: 1px solid ${d.sd5} !important;
 }
 .dialog[name="mods"] .styled-checkbox{
-    background-color: #1e2c39 !important;
-    border-color: #212e3b !important;
+    background-color: ${d.sd4} !important;
+    border-color: ${d.sd5} !important;
 }
 .dialog[name="mods"] .styled-checkbox:checked{
     background-color: var(--bs-primary) !important;
@@ -3457,7 +4138,7 @@ tbody#userlist > tr.myself{
     content: "" !important;
     width: 5px;
     height: 10px;
-    border: solid #fff;
+    border: solid ${d.onP};
     border-width: 0 2px 2px 0;
     background: none !important;
     font-size: 0 !important;
@@ -3499,11 +4180,11 @@ tbody#userlist > tr.myself{
 }
 .dialog[name="mods"] label,
 .dialog[name="mods"] .trackers-settings .tracker-toggle-label{
-    color: #ecf0f1 !important;
+    color: ${d.t} !important;
 }
 .dialog[name="mods"] p,
 .dialog[name="mods"] .trackers-settings .tracker-description{
-    color: #95a5a6 !important;
+    color: ${d.muted} !important;
 }
 .dialog[name="mods"] h2,
 .dialog[name="mods"] h3,
@@ -3511,23 +4192,23 @@ tbody#userlist > tr.myself{
     color: var(--bs-primary) !important;
 }
 .dialog[name="mods"] .section-header{
-    border-color: #212e3b !important;
+    border-color: ${d.sd5} !important;
 }
 .dialog[name="mods"] .trackers-settings .tracker-section{
-    background-color: #1a2631 !important;
+    background-color: ${d.sd3} !important;
 }
 .dialog[name="mods"] .trackers-settings .slider{
-    background-color: #34495e !important;
+    background-color: ${d.s} !important;
 }
 .dialog[name="mods"] .trackers-settings input:checked + .slider,
 .dialog[name="mods"] .trackers-settings .reload-button{
     background-color: var(--bs-primary) !important;
 }
 .dialog[name="mods"] ::-webkit-scrollbar-track{
-    background: #17232f !important;
+    background: ${d.sd2} !important;
 }
 .dialog[name="mods"] ::-webkit-scrollbar-thumb{
-    background: #34495e !important;
+    background: ${d.s} !important;
 }
 .dialog[name="mods"] ::-webkit-scrollbar-thumb:hover{
     background: var(--bs-primary) !important;
@@ -3535,22 +4216,22 @@ tbody#userlist > tr.myself{
 
 /* gallery tag buttons (13.5.7); colours from FlockMod's dark theme */
 .badge-gallerytag{
-    background-color: #44454a;
-    color: #fff;
+    background-color: ${d.gtBg};
+    color: ${d.gtFg};
 }
 .badge-galleryuser{
-    background-color: #aaafb2;
-    color: #000;
+    background-color: ${d.guBg};
+    color: ${d.guFg};
 }
 .badge-galleryspecial{
-    background-color: #c1af7d;
-    color: #000;
+    background-color: ${d.gsBg};
+    color: ${d.gsFg};
 }
 .navbar-brand{
     color:var(--bs-primary) !important;
 }
 .navbar-version{
-    color: red !important;
+    color: ${S.alertRed} !important;
 }
 /* colour only: the 13.4.0-era absolute positioning made the 13.5.7 splash title jump onto
    the loading text the moment this theme loaded */
@@ -3560,6 +4241,17 @@ tbody#userlist > tr.myself{
     transition: color 0.8s;
 }
 
+.blockwelcome:before {
+    content: "v${MOD_VERSION}";
+    position: absolute;
+    right: 14px;
+    bottom: 10px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
 .blockwelcome:after {
     content: "flockmoD";
     font-size: 300%;
@@ -3589,49 +4281,49 @@ tr.myself > td {
 .notifyMSG_room>span.rankUU,
 tr > td.rankUU,
 .chatBlock > .msgUsername.rankUU{
-    color: #bdbdbdff !important;
+    color: ${d.rank.UU} !important;
 }
 .notifyMSG_room>span.rankRU,
 tr > td.rankRU,
 .chatBlock > .msgUsername.rankRU{
-    color: #FFF !important;
+    color: ${d.emph} !important;
 }
 .notifyMSG_room>span.rankTU,
 tr > td.rankTU,
 .chatBlock > .msgUsername.rankTU{
-    color: #ffda35ff !important;
+    color: ${d.rank.TU} !important;
 }
 
 .notifyMSG_room>span.rankRM,
 tr > td.rankRM,
 .chatBlock > .msgUsername.rankRM{
-    color: #1db924ff !important;
+    color: ${d.rank.RM} !important;
 }
 .notifyMSG_room>span.rankFM,
 tr > td.rankFM,
 .chatBlock > .msgUsername.rankFM{
-    color: #2bd3e6ff !important;
+    color: ${d.rank.FM} !important;
 }
 
 .notifyMSG_room>span.rankLM,
 tr > td.rankLM,
 .chatBlock > .msgUsername.rankLM{
-    color: #3981c4ff !important;
+    color: ${d.rank.LM} !important;
 }
 .notifyMSG_room>span.rankRO,
 tr > td.rankRO,
 .chatBlock > .msgUsername.rankRO{
-    color: #ff8725ff !important;
+    color: ${d.rank.RO} !important;
 }
 .notifyMSG_room>span.rankGM,
 tr > td.rankGM,
 .chatBlock > .msgUsername.rankGM{
-    color: #ff20daff !important;
+    color: ${d.rank.GM} !important;
 }
 
 
 .channelTypeUser:not(.selected) {
-    border-color: #e7d18f;
+    border-color: ${d.chanUser};
 }
 .channelTypeUser.selected {
     border-color: var(--bs-primary);
@@ -3656,13 +4348,13 @@ div[data-type='room']{
   background-color: var(--bs-tertiary-bg);
 }
 div[data-type='room'].selected{
-    background-color: #50667d;
+    background-color: ${d.sl};
 }
 div[data-type='user']{
   background-color: var(--bs-tertiary-bg);
 }
 div[data-type='user'].selected{
-    background-color: #50667d;
+    background-color: ${d.sl};
 }
 
 
@@ -3710,7 +4402,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .topNavbar {
     border-bottom: 2px solid var(--bs-border-color);
-    color: var(--bs-white);
+    color: ${d.emph};
 }
 
 .topNavbar > .container {
@@ -4106,7 +4798,7 @@ h1, h2, h3, h4, h5, h6 {
 /* Color and Preset Bubbles */
 .presetBubble {
     background-color: var(--bs-tertiary-bg);
-    color: #555 !important;
+    color: ${d.bubbleFg} !important;
 }
 
 .colorBubble {
@@ -4341,15 +5033,15 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Scrollbars */
 .os-theme-light > .os-scrollbar > .os-scrollbar-track > .os-scrollbar-handle {
-    background: rgba(255, 140, 66, 1);
+    background: rgba(${d.pRgb}, 1);
 }
 
 .os-theme-light > .os-scrollbar > .os-scrollbar-track > .os-scrollbar-handle:hover {
-    background: rgba(255, 140, 66, 1);
+    background: rgba(${d.pRgb}, 1);
 }
 
 .os-theme-light > .os-scrollbar > .os-scrollbar-track > .os-scrollbar-handle:active {
-    background: rgba(255, 140, 66, 1);
+    background: rgba(${d.pRgb}, 1);
 }
 
 ::-webkit-scrollbar {
@@ -4357,9 +5049,9 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(255, 140, 66, 1);
+    background: rgba(${d.pRgb}, 1);
     -webkit-border-radius: 1ex;
-    -webkit-box-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+    -webkit-box-shadow: 0 1px 2px rgba(${rgb(S.black)}, 0.75);
     cursor: grab;
 }
 
@@ -4383,7 +5075,8 @@ fieldset {
     background-color: var(--bs-gray-900);
     color: var(--bs-body-color);
     border-color: var(--bs-border-color);
-}`
+}${d.extra}`;
+}
 
 
 let customSoundString = `data:audio/mpeg;base64,SUQzAwAAAABHS1RZRVIAAAAGAAAAMjAyNQBUREFUAAAABgAAADA0MDIAVElNRQAAAAYAAAAwOTEz
@@ -5429,8 +6122,8 @@ AAAAAAAAAAAAAAAAAAAAAAAAAAAyMDI1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
 
 let customSound = new Audio(customSoundString);
 
-// D's own UI (menu switch buttons, crown animation, login window extras). Always loaded, with
-// fixed colours, so it looks the same whether or not the default theme override is on.
+// D's own UI (menu switch buttons, crown animation, login window extras). Always loaded. Its colours
+// come from the --fm-* palette variables, so it looks the same whether or not the theme override is on.
 const dUiCss = `
 /* switch between the Zexium menu and the D menu, pinned to the bottom of each sidebar */
 .dialog[name="mods"] .sidebar,
@@ -5445,8 +6138,8 @@ const dUiCss = `
     padding: 8px 10px;
     border: none;
     border-radius: 4px;
-    background-color: #ff8c42;
-    color: #fff;
+    background-color: var(--fm-accent);
+    color: var(--fm-on-accent);
     font-size: 13px;
     font-weight: normal;
     text-align: left;
@@ -5470,9 +6163,9 @@ const dUiCss = `
 
 /* crown (D mod settings) button: bob + glow, and a hint bubble */
 @keyframes dCrownBob{
-    0%, 100%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 0 rgba(255, 140, 66, 0)); }
+    0%, 100%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 0 rgba(var(--fm-accent-rgb), 0)); }
     25%{ transform: translateY(-3px) rotate(-8deg); }
-    50%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 6px rgba(255, 140, 66, 0.9)); }
+    50%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 6px rgba(var(--fm-accent-rgb), 0.9)); }
     75%{ transform: translateY(-2px) rotate(8deg); }
 }
 @keyframes dCrownWiggle{
@@ -5503,11 +6196,11 @@ const dUiCss = `
     white-space: nowrap;
     padding: 6px 10px;
     border-radius: 6px;
-    background-color: #ff8c42;
-    color: #fff;
+    background-color: var(--fm-accent);
+    color: var(--fm-on-accent);
     font-size: 0.8rem;
     font-weight: 600;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 4px 12px rgba(var(--fm-black-rgb), 0.4);
     pointer-events: none;
     animation: dCrownHintIn 0.35s ease-out;
     transition: opacity 0.6s ease;
@@ -5519,7 +6212,7 @@ const dUiCss = `
     left: 50%;
     transform: translateX(-50%);
     border: 6px solid transparent;
-    border-bottom-color: #ff8c42;
+    border-bottom-color: var(--fm-accent);
 }
 .dCrownHint.dCrownHintOut{
     opacity: 0;
@@ -5537,14 +6230,14 @@ const dUiCss = `
     width: 150px;
     padding: 10px 12px;
     border-radius: 6px;
-    background-color: #1a2631;
-    border: 1px solid #212e3b;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    background-color: var(--fm-panel);
+    border: 1px solid var(--fm-panel-border);
+    box-shadow: 0 4px 12px rgba(var(--fm-black-rgb), 0.35);
     font-size: 0.8rem;
 }
 .dRankLegendTitle{
     font-size: 0.75rem;
-    color: #95a5a6;
+    color: var(--fm-muted);
     margin-bottom: 6px;
 }
 .dRankItem{
@@ -5560,14 +6253,14 @@ const dUiCss = `
     border-radius: 50%;
     background-color: currentColor;
 }
-.dRankItem.dRankUU{ color: #bdbdbd; }
-.dRankItem.dRankRU{ color: #fff; }
-.dRankItem.dRankTU{ color: #ffda35; }
-.dRankItem.dRankRM{ color: #1db924; }
-.dRankItem.dRankFM{ color: #2bd3e6; }
-.dRankItem.dRankLM{ color: #3981c4; }
-.dRankItem.dRankRO{ color: #ff8725; }
-.dRankItem.dRankGM{ color: #ff20da; }
+.dRankItem.dRankUU{ color: var(--fm-rank-UU); }
+.dRankItem.dRankRU{ color: var(--fm-emph); }
+.dRankItem.dRankTU{ color: var(--fm-rank-TU); }
+.dRankItem.dRankRM{ color: var(--fm-rank-RM); }
+.dRankItem.dRankFM{ color: var(--fm-rank-FM); }
+.dRankItem.dRankLM{ color: var(--fm-rank-LM); }
+.dRankItem.dRankRO{ color: var(--fm-rank-RO); }
+.dRankItem.dRankGM{ color: var(--fm-rank-GM); }
 .dThemeHint{
     pointer-events: auto;
     position: fixed;
@@ -5575,15 +6268,15 @@ const dUiCss = `
     width: 220px;
     padding: 10px 28px 10px 12px;
     border-radius: 6px;
-    background-color: #1a2631;
-    border: 1px solid #ff8c42;
-    color: #ecf0f1;
+    background-color: var(--fm-panel);
+    border: 1px solid var(--fm-accent);
+    color: var(--fm-text);
     font-size: 0.8rem;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 4px 12px rgba(var(--fm-black-rgb), 0.35);
 }
 .dThemeHint a{
     cursor: pointer !important;
-    color: #ff8c42;
+    color: var(--fm-accent);
     text-decoration: underline;
 }
 .dThemeHintClose{
@@ -5592,13 +6285,13 @@ const dUiCss = `
     right: 6px;
     border: none;
     background: none;
-    color: #95a5a6;
+    color: var(--fm-muted);
     font-size: 1rem;
     line-height: 1;
     cursor: pointer !important;
 }
 .dThemeHintClose:hover{
-    color: #fff;
+    color: var(--fm-emph);
 }
 
 .dNote{
@@ -5609,10 +6302,10 @@ const dUiCss = `
     overflow-y: auto;
     padding: 12px 14px;
     border-radius: 6px;
-    background-color: #1a2631;
-    border: 1px solid #212e3b;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-    color: #ecf0f1;
+    background-color: var(--fm-panel);
+    border: 1px solid var(--fm-panel-border);
+    box-shadow: 0 4px 12px rgba(var(--fm-black-rgb), 0.35);
+    color: var(--fm-text);
     font-size: 0.78rem;
     line-height: 1.45;
 }
@@ -5624,11 +6317,11 @@ const dUiCss = `
     user-select: none;
 }
 .dNoteTitle{
-    color: #ff8c42;
+    color: var(--fm-accent);
     font-weight: 600;
 }
 .dNoteCaret{
-    color: #ff8c42;
+    color: var(--fm-accent);
     font-size: 0.7rem;
     transition: transform 0.2s ease;
 }
@@ -5638,7 +6331,7 @@ const dUiCss = `
 .dNoteBody{
     margin-top: 10px;
     padding-top: 10px;
-    border-top: 1px solid #212e3b;
+    border-top: 1px solid var(--fm-panel-border);
 }
 .dNote.collapsed .dNoteBody{
     display: none;
@@ -5650,8 +6343,10 @@ const dUiCss = `
     margin-bottom: 0;
 }
 .dNote::-webkit-scrollbar{ width: 6px; }
-.dNote::-webkit-scrollbar-thumb{ background: #34495e; border-radius: 3px; }
+.dNote::-webkit-scrollbar-thumb{ background: var(--fm-secondary); border-radius: 3px; }
 `;
+// the --fm-* palette variables, from the saved palette (settings update them on preview and apply)
+try { const ls = loadSettings(); applyPaletteVars(ls.palette, ls.customDefaultStyles !== false); } catch (e) { console.error("Palette variables:", e); }
 (function injectDUiCss() {
     const style = document.createElement("style");
     style.id = "dUiCss";
@@ -5667,7 +6362,7 @@ const dUiCss = `
         .fmdWordmark { font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
         .navbar-brand .fmdWordmark { font-size: 1.25rem; vertical-align: -0.05em; }
         .fmdWordmark.splash { display: block; text-align: center; font-size: 4rem; }
-        .fmdWordmark .fmdMo { color: #7D8E96; }
+        .fmdWordmark .fmdMo { color: var(--fm-wordmark); }
         .fmdWordmark .fmdD { color: var(--bs-primary); }
     `;
     (document.head || document.documentElement).appendChild(style);

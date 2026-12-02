@@ -51,6 +51,14 @@ if (fs.existsSync(manifestPath)) {
 }
 
 
+const injectedPath = path.join(__dirname, 'extension', 'injected.js');
+if (fs.existsSync(injectedPath)) {
+  let injected = fs.readFileSync(injectedPath, 'utf8');
+  injected = injected.replace(/const MOD_VERSION = "[^"]*";/, `const MOD_VERSION = "${newVersion}";`);
+  fs.writeFileSync(injectedPath, injected);
+  console.log('Updated extension/injected.js');
+}
+
 const tauriConfPath = path.join(__dirname, 'src-tauri', 'tauri.conf.json');
 if (fs.existsSync(tauriConfPath)) {
   const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));

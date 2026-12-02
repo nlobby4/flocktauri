@@ -8,6 +8,7 @@ Kyle wants the obfuscated originals compared directly, not a full deobfuscation.
 2. `fmdiff.py` resolves the string table in Python (no FlockMod code runs), prettifies twice, and renames `_0x` names to `v1`, `v2_3`... per function. A real update comes out at a few thousand diff lines. `summary.txt` lists the changed methods.
 3. Read `changes.diff` and port each hunk by hand into `extension/flockmod.js`. Property names and strings are real; to find which helper a junk name is, look at its definition in the resolved source (`work-13.5.11/lookup.py` and `freeids.py` show how).
 4. Mirror handshake changes exactly (see Rules). Then run `node --check`, `loadtest.js`, `strict.js` and `injcheck.js` on the file.
+5. Private branch: 3-way merge with `git merge-file -p new-main.js old-main.js private-wip.js`.
 
 13.5.11 was done this way; see `CHANGES-13.5.11.md`. `fmdiff.py diff OLD.orig.js NEW.orig.js OUTDIR` runs the diff on two files directly.
 

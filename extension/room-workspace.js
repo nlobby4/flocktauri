@@ -113,18 +113,28 @@
   }
 
   // The area after dragging one of its handles by dx, dy, kept on the board.
+  // Resizing mirrors itself: the opposite edge moves the other way, so the centre stays put.
   function resizeArea(start, handle, dx, dy, width, height) {
     const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
     let { x, y, w, h } = start;
     if (handle === "move") {
       return { x: clamp(x + dx, 0, Math.max(0, width - w)), y: clamp(y + dy, 0, Math.max(0, height - h)), w, h };
     }
-    let right = x + w, bottom = y + h;
-    if (handle.includes("w")) x = clamp(x + dx, 0, right - MIN_AREA);
-    if (handle.includes("e")) right = clamp(right + dx, x + MIN_AREA, width);
-    if (handle.includes("n")) y = clamp(y + dy, 0, bottom - MIN_AREA);
-    if (handle.includes("s")) bottom = clamp(bottom + dy, y + MIN_AREA, height);
-    return { x, y, w: right - x, h: bottom - y };
+    // Half a side after its dragged edge moves outward, with both edges still on the board.
+    const half = (centre, size, outward, limit) => {
+      const most = Math.min(centre, limit - centre);
+      return clamp(size / 2 + outward, Math.min(MIN_AREA / 2, most), most);
+    };
+    const cx = x + w / 2, cy = y + h / 2;
+    if (/[ew]/.test(handle)) {
+      w = 2 * half(cx, w, handle.includes("e") ? dx : -dx, width);
+      x = cx - w / 2;
+    }
+    if (/[ns]/.test(handle)) {
+      h = 2 * half(cy, h, handle.includes("s") ? dy : -dy, height);
+      y = cy - h / 2;
+    }
+    return { x, y, w, h };
   }
 
   class MirrorControl {
@@ -198,8 +208,15 @@
         else if (this.areaFor(this.workspace.active)) this.start(this.workspace.active);
         else this.fromSelection(this.workspace.active);
       });
+      // Move carries the area's pixels along; Save sends them to the gallery.
+      this.moveButton = element("button", "btn btn-sm btn-secondary", "Move");
+      this.moveButton.name = "mirror-move";
+      this.moveButton.addEventListener("click", () => this.move());
+      this.saveButton = element("button", "btn btn-sm btn-secondary", "Save");
+      this.saveButton.name = "mirror-save";
+      this.saveButton.addEventListener("click", () => this.save());
       const actions = element("div", "flock-room-dropdown-actions flock-mirror-actions");
-      actions.append(this.board, this.area, this.power, this.toggle);
+      actions.append(this.board, this.area, this.moveButton, this.saveButton, this.power, this.toggle);
       this.menu.append(header, this.status, this.direction, actions, this.advanced);
       document.body.append(this.menu);
       document.addEventListener("pointerdown", event => {
@@ -402,6 +419,55 @@
       this.render();
     }
 
+    // Picks up the area's pixels with the room's own selection Move. When you
+    // confirm, the area follows to where they landed (see noteMove).
+    move() {
+      const source = this.slot?.source || this.workspace.active;
+      const area = this.areaFor(source);
+      if (!source?.connected || !area || this.wholeBoard || this.moving) return;
+      const [x, y] = [Math.round(area.x), Math.round(area.y)];
+      const rect = { x, y, w: Math.round(area.x + area.w) - x, h: Math.round(area.y + area.h) - y };
+      this.moving = { source, rect, images: new window.FlockMirrorImages.SelectionTransfer() };
+      if (!source.client.moveAreaSelection(rect)) {
+        this.moving = null;
+        this.showHint("Couldn’t pick up the area. Finish any open image move and try again.");
+        return;
+      }
+      this.show(false);
+    }
+
+    // The room's selection transfer for a move you confirmed. A same-size
+    // upload is the area moving: the area follows it, and the mirror must not
+    // copy those pixels, which already carry both halves.
+    noteMove(source, packet) {
+      const moving = this.moving;
+      if (!moving || moving.source !== source || packet?.command !== "IMG") return;
+      const transfer = moving.images.accept(packet);
+      if (!transfer) return;
+      setTimeout(() => { if (this.moving === moving) this.moving = null; }, 0);
+      const { rect } = moving;
+      const layer = transfer.layers[0];
+      if (!layer || !transfer.layers.every(item => !item.rotation &&
+          Math.abs(item.width - rect.w) < 1.5 && Math.abs(item.height - rect.h) < 1.5)) return;
+      moving.matched = true;
+      const board = source.client.room.board;
+      source.mirrorArea = resizeArea(rect, "move", layer.x - rect.x, layer.y - rect.y, board.canvasWidth, board.canvasHeight);
+      this.reconfigure();
+    }
+
+    // Cancel or Delete in the move toolbar ends the wait.
+    endMove(source) {
+      if (this.moving?.source === source) this.moving = null;
+    }
+
+    save() {
+      const source = this.slot?.source || this.workspace.active;
+      const area = this.areaFor(source);
+      if (!source?.connected || !area) return;
+      if (!source.client.saveRegion(area)) this.showHint("Couldn’t open the save dialog for this area.");
+      else this.show(false);
+    }
+
     // Waits for you to finish a selection in the source room, then uses it.
     arm(source) {
       if (!source?.connected || (this.slot && this.slot.source !== source)) return;
@@ -496,6 +562,11 @@
       this.area.textContent = slot ? "New area" : "Select area";
       this.area.hidden = armed || (!slot && ready && this.wholeBoard);
       this.area.disabled = Boolean(slot && slot.source !== active);
+      const hasArea = Boolean(this.areaFor(slot?.source || active)) && !this.wholeBoard;
+      this.moveButton.hidden = !hasArea;
+      this.moveButton.disabled = Boolean(slot && slot.source !== active) || Boolean(this.moving);
+      this.saveButton.hidden = !this.areaFor(slot?.source || active);
+      this.saveButton.disabled = Boolean(slot && slot.source !== active);
       this.board.hidden = Boolean(slot) || this.wholeBoard;
       const copying = this.sourceUser ? `, copying ${this.sourceUser}` : "";
       this.status.textContent = this.hint
@@ -814,6 +885,7 @@
     // Your own BC sent straight to the server, outside FlockMod's frame
     // buffer. Everything from the frame buffer was copied when it was queued.
     outgoing(source, payload) {
+      this.noteMove(source, payload);
       if (source.ownFrame) return;
       const own = this.own(source, payload);
       if (own) this.send(own.slot, own.packets);
@@ -844,6 +916,7 @@
     }
 
     image(slot, packet) {
+      if (this.moving?.matched && this.moving.source === slot.source) return;
       const transfer = slot.images.accept(packet);
       if (!transfer) return;
       // Your own Cancel is reported just after its pixels go back, so a
@@ -2352,9 +2425,13 @@
         const toolbar = this.ui.uploader?.selectionToolbar;
         if (!toolbar || toolbar.flockMirrorBound) return;
         toolbar.flockMirrorBound = true;
+        // A move that closes without an upload (a dropped connection) must not wait forever.
+        this.$(this.ui.uploader).on("uploaderClosed.flockMirror", () => setTimeout(
+          () => guard(() => client.workspace.mirror.endMove(client.slot)), 5000));
         // Bound after FlockMod's own handler, so Cancel has already sent its pixels back.
         this.$(toolbar).on("optionSelected.flockMirror", event => {
           if (event.option === "cancel" || event.option === "delete") {
+            guard(() => client.workspace.mirror.endMove(client.slot));
             guard(() => client.workspace.mirror.uploaderAction(client.slot, event.option));
           }
         });
@@ -2413,6 +2490,46 @@
       const w = Math.min(this.room.board.canvasWidth, bounds.right) - x;
       const h = Math.min(this.room.board.canvasHeight, bounds.bottom) - y;
       return w > 0 && h > 0 ? { x, y, w, h } : null;
+    }
+
+    // Selects the rectangle the way a drag would, then presses the selection
+    // toolbar's Move, which opens the room's own image move.
+    moveAreaSelection({ x, y, w, h }) {
+      const surface = this.room.myself?.surface;
+      if (!surface || !this.ui.selectionToolbar || this.ui.uploader?.isVisible?.()) return false;
+      if (surface.getCurrentBrush() !== "selection") this.ui.sidebar?.toolbar?.select("selection");
+      if (surface.getCurrentBrush() !== "selection") return false;
+      surface.setBrushOption("selectionmode", false);
+      surface.setBrushOption("selectiontype", false);
+      // Expanding would make the picked-up pixels bigger than the area.
+      const expand = surface.getBrushOption("expand");
+      if (expand) surface.setBrushOption("expand", 0);
+      surface.penDown(x, y);
+      surface.penMove(x + w, y + h);
+      surface.penUp(x + w, y + h);
+      if (expand) surface.setBrushOption("expand", expand);
+      if (!surface.brushHandler.brush.isUsingSlate()) return false;
+      this.ui.showSelectionToolbar();
+      this.$(this.ui.selectionToolbar).triggerHandler(this.$.Event("optionSelected", { option: "move" }));
+      return true;
+    }
+
+    // Opens the gallery save dialog on the visible layers inside the area.
+    saveRegion({ x, y, w, h }) {
+      const { board } = this.room;
+      const left = Math.max(0, Math.floor(x)), top = Math.max(0, Math.floor(y));
+      const width = Math.min(board.canvasWidth, Math.ceil(x + w)) - left;
+      const height = Math.min(board.canvasHeight, Math.ceil(y + h)) - top;
+      if (width < 1 || height < 1 || !this.ui.saveDialog) return false;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      for (let layer = 0; layer < board.nLayers; layer++) {
+        if (this.ui.layerIsVisible(layer)) context.drawImage(board.getContext(layer).canvas, left, top, width, height, 0, 0, width, height);
+      }
+      this.ui.saveDialog.show("custom", [context.getImageData(0, 0, width, height)]);
+      return true;
     }
 
     clearMirrorSelection() {

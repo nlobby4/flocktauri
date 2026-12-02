@@ -60,7 +60,7 @@ const pen = (action, x, y) => bc(action, { x, y });
     bc("Cch", { color: "#123456" }), bc("La", { layer: 2 }),
     bc("Mfd", { code: 16 }), bc("Mfu", { code: 16 })
   ]) {
-    assert.deepEqual(relay.relay({ ...packet, from: "Alice", time: 10 }), [packet]);
+    assert.deepEqual(relay.relay({ ...packet, from: "Kyle", time: 10 }), [packet]);
   }
   const sample = bc("Brp", { brush: "blend", parameters: { type: "plot", color: "#123456", x: 25, y: 30 } });
   assert.deepEqual(relay.relay(sample), [{ ...sample, parameters: { ...sample.parameters, x: 55, y: 50 } }]);

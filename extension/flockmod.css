@@ -1,9 +1,9 @@
 .flock-room-workspace {
-  --room-chrome: #252a30;
-  --room-border: #454e57;
-  --room-text: #eef2f5;
-  --room-muted: #c0cbd4;
-  --room-accent: #81b5d7;
+  --room-chrome: var(--fm-room-chrome, var(--bs-tertiary-bg));
+  --room-border: var(--fm-room-border, var(--bs-border-color));
+  --room-text: var(--fm-room-text, var(--bs-body-color));
+  --room-muted: var(--fm-room-muted, var(--bs-secondary-color));
+  --room-accent: var(--fm-room-accent, var(--bs-primary));
   position: fixed;
   z-index: 1100013;
   inset: 0;
@@ -93,7 +93,7 @@
 
 .flock-room-button:hover,
 .flock-room-tab[aria-selected="true"] {
-  background: #38434e;
+  background: var(--room-hover, var(--fm-room-hover, var(--bs-secondary-bg)));
 }
 
 .flock-room-button:focus-visible {
@@ -228,7 +228,7 @@
   z-index: 1001;
   box-sizing: border-box;
   overflow: hidden;
-  background-color: var(--bs-body-bg, #252a30);
+  background-color: var(--bs-body-bg);
 }
 
 .flock-room-users-docked > .containerContent {
@@ -272,8 +272,8 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
-  background: var(--bs-body-bg, #252a30);
-  color: var(--bs-body-color, #eef2f5);
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
 }
 .flock-room-native-tabs[hidden] {
   display: none !important;
@@ -293,10 +293,10 @@
   width: 100%;
   text-align: left;
   font-weight: 600;
-  color: var(--bs-body-color, #eef2f5);
+  color: var(--bs-body-color);
 }
 .flock-room-user-heading[aria-pressed="true"] {
-  color: #81b5d7;
+  color: var(--room-accent);
 }
 .flock-room-user-section table {
   width: 100%;
@@ -313,7 +313,7 @@
 /* Thin, sparse orange dashes that keep their on-screen size at any zoom
    (--flock-px is a screen pixel in board pixels). */
 .flock-mirror-outline {
-  --flock-line: var(--bs-orange, #ff8c42);
+  --flock-line: var(--bs-orange);
   --flock-px: 1px;
   --flock-dash: calc(16 * var(--flock-px));
   position: absolute;
@@ -347,9 +347,15 @@
   transform: translateY(var(--flock-axis-dy, 0px));
 }
 /* The mirror line gets out of the way while you draw in the area. */
+.flock-mirror-axis-x,
+.flock-mirror-axis-y {
+  opacity: 1;
+  transition: opacity 1.2s ease-in 0.5s;
+}
 .flock-mirror-outline[data-drawing] .flock-mirror-axis-x,
 .flock-mirror-outline[data-drawing] .flock-mirror-axis-y {
-  visibility: hidden;
+  opacity: 0;
+  transition: none;
 }
 .flock-mirror-outline[data-state="paused"] {
   opacity: 0.4;
@@ -388,14 +394,14 @@
   top: 50%;
   width: calc(16 * var(--flock-px));
   height: calc(16 * var(--flock-px));
-  background: rgba(255, 140, 66, 0.25);
+  background: color-mix(in srgb, var(--bs-primary) 25%, transparent);
   border: var(--flock-px) solid var(--flock-line);
   border-radius: 50%;
   cursor: move;
 }
 /* Joining: the dashes march until the guest is in, then it glows once. */
 .flock-mirror-outline[data-state="joining"] {
-  background-color: rgba(255, 140, 66, 0.08);
+  background-color: color-mix(in srgb, var(--bs-primary) 8%, transparent);
 }
 .flock-mirror-outline[data-state="joining"] .flock-mirror-edge {
   animation: flock-mirror-ants 0.9s linear infinite;
@@ -406,8 +412,8 @@
   left: 6px;
   padding: 2px 8px;
   border-radius: 4px;
-  background: rgba(31, 26, 22, 0.85);
-  color: #ffbd8a;
+  background: color-mix(in srgb, var(--bs-body-bg) 85%, transparent);
+  color: var(--bs-primary-text-emphasis);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
@@ -421,22 +427,22 @@
   to { stroke-dashoffset: calc(-1 * var(--flock-dash)); }
 }
 @keyframes flock-mirror-ready {
-  from { box-shadow: 0 0 0 4px rgba(255, 140, 66, 0.7); }
-  to { box-shadow: 0 0 0 16px rgba(255, 140, 66, 0); }
+  from { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bs-primary) 70%, transparent); }
+  to { box-shadow: 0 0 0 16px color-mix(in srgb, var(--bs-primary) 0%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
   .flock-mirror-outline[data-state="joining"] .flock-mirror-edge,
   .flock-mirror-outline[data-state="on"] { animation: none; }
 }
 .flock-room-dropdown.flock-mirror-menu {
-  --room-border: #454e57;
-  --room-muted: #c0cbd4;
-  --room-accent: #81b5d7;
+  --room-border: var(--fm-room-border, var(--bs-border-color));
+  --room-muted: var(--fm-room-muted, var(--bs-secondary-color));
+  --room-accent: var(--fm-room-accent, var(--bs-primary));
   z-index: 1100014;
   width: min(300px, 90vw);
   padding: 12px;
-  border-color: var(--bs-border-color, #454e57);
-  border-top: 2px solid var(--bs-orange, #ff8c42);
+  border-color: var(--bs-border-color);
+  border-top: 2px solid var(--bs-orange);
 }
 .flock-mirror-header {
   display: flex;
@@ -448,15 +454,15 @@
 .flock-mirror-title {
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #ffbd8a;
+  color: var(--bs-primary-text-emphasis);
 }
 .flock-mirror-menu[data-state="on"] .flock-mirror-title::after {
   content: " · on";
-  color: var(--bs-orange, #ff8c42);
+  color: var(--bs-orange);
 }
 .flock-mirror-menu[data-state="paused"] .flock-mirror-title::after {
   content: " · paused";
-  color: var(--room-muted, #aab4be);
+  color: var(--room-muted);
 }
 .flock-mirror-close {
   flex: none;
@@ -464,16 +470,16 @@
 }
 .flock-mirror-status {
   margin-bottom: 10px;
-  color: var(--room-muted, #aab4be);
+  color: var(--room-muted);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 /* Waiting for a box: the instruction is the thing to read. */
 .flock-mirror-menu[data-state="armed"] .flock-mirror-status {
   padding: 7px 9px;
-  border-left: 3px solid var(--bs-orange, #ff8c42);
-  background: rgba(255, 140, 66, 0.1);
-  color: #ffd8b8;
+  border-left: 3px solid var(--bs-orange);
+  background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
+  color: var(--bs-primary-text-emphasis);
 }
 .flock-mirror-mode {
   margin-bottom: 10px;
@@ -494,11 +500,11 @@
 .flock-mirror-advanced {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid var(--room-border, #454e57);
+  border-top: 1px solid var(--room-border);
 }
 .flock-mirror-advanced > summary {
   margin-bottom: 8px;
-  color: var(--room-muted, #aab4be);
+  color: var(--room-muted);
   font-size: 0.9em;
   cursor: pointer;
 }
@@ -519,10 +525,10 @@
   position: fixed;
   width: min(360px, 90vw);
   padding: 10px;
-  background: var(--bs-body-bg, #252a30);
+  background: var(--bs-body-bg);
   border: 1px solid var(--room-border);
   border-radius: 3px;
-  box-shadow: 0 4px 12px #0008;
+  box-shadow: 0 4px 12px rgba(var(--bs-black-rgb), 0.53);
   pointer-events: auto;
 }
 .flock-room-dropdown[hidden] { display: none; }
@@ -542,8 +548,8 @@
   cursor: pointer;
 }
 .flock-room-choice:hover,
-.flock-room-choice:focus-visible { background: #38434e; }
-.flock-room-choice[aria-selected="true"] { background: #38434e; color: var(--room-accent); }
+.flock-room-choice:focus-visible { background: var(--room-hover, var(--fm-room-hover, var(--bs-secondary-bg))); }
+.flock-room-choice[aria-selected="true"] { background: var(--room-hover, var(--fm-room-hover, var(--bs-secondary-bg))); color: var(--room-accent); }
 .flock-room-preview {
   margin: 8px 0;
   padding: 7px;
@@ -554,7 +560,7 @@
   position: relative;
   height: 110px;
   overflow: hidden;
-  background: #1a1e22;
+  background: var(--fm-room-preview, var(--bs-dark-bg-subtle));
 }
 .flock-room-preview-images img {
   position: absolute;
@@ -586,11 +592,11 @@
    in FlockMod's screen: above the board canvases (25) and below its dropdown
    menus (99), top bar and sidebar (997 and up). */
 .flock-room-boards {
-  --room-chrome: #252a30;
-  --room-border: #454e57;
-  --room-text: #eef2f5;
-  --room-muted: #c0cbd4;
-  --room-accent: #81b5d7;
+  --room-chrome: var(--fm-room-chrome, var(--bs-tertiary-bg));
+  --room-border: var(--fm-room-border, var(--bs-border-color));
+  --room-text: var(--fm-room-text, var(--bs-body-color));
+  --room-muted: var(--fm-room-muted, var(--bs-secondary-color));
+  --room-accent: var(--fm-room-accent, var(--bs-primary));
   display: block;
   z-index: 30;
   overflow: hidden;
@@ -645,20 +651,32 @@
 /* Chat opens as a modal; drop the 50% black .dialogModal tint FlockMod's site CSS puts over the board. */
 .dialogHolder.dialogModal:has(> .dialog[name="chat"]) { background-color: transparent !important; }
 
+/* Chat's channel list at half of FlockMod's col-3 / col-2 width; messages take the rest. */
+.dialog[name="chat"] .row > .sidebar { flex: 0 0 12.5%; width: 12.5%; min-width: 80px; }
+.dialog[name="chat"] .row > .sidebar.col-2 { flex-basis: 8.3333%; width: 8.3333%; }
+.dialog[name="chat"] .row > .dynamicDialogArea { flex: 1 1 0%; width: auto; min-width: 0; }
+.dialog[name="chat"] .sidebarElements .channelTitle { border-left-width: 4px; padding-right: 2px; }
+.dialog[name="chat"] .sidebarElements .channelCaption { padding-left: 4px; padding-right: 2px; white-space: nowrap; max-width: calc(100% - 20px); }
+.dialog[name="chat"] .sidebarElements .channelIcons i { padding-right: 0; }
+.dialog[name="chat"] .sidebarElements .channelClose { width: 18px; }
+.dialog[name="chat"] .chatText2 { margin-left: 6px !important; margin-right: 6px !important; }
+.dialog[name="chat"] .chatText2 .btn { padding-left: 2px; padding-right: 2px; }
+.dialog[name="chat"] .chatText2 .btn > span { display: none !important; }
+
 /* Holding Space pans the whole workspace: one move cursor, no native cursor, no room cursors. */
 body.flock-room-space-pan, body.flock-room-space-pan * { cursor: none !important; }
 body.flock-room-space-pan .virtualCursor { display: none !important; }
 .flock-room-pan-cursor {
   position: fixed; z-index: 2147483000; pointer-events: none;
-  transform: translate(-50%, -50%); color: #fff;
-  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
+  transform: translate(-50%, -50%); color: var(--bs-white);
+  text-shadow: 0 0 2px var(--bs-black), 0 0 2px var(--bs-black), 0 0 3px var(--bs-black);
 }
 .flock-room-pan-cursor[hidden] { display: none; }
 
 .flock-room-tab { white-space: nowrap; }
 .flock-room-tab-badge {
   display: inline-block; min-width: 16px; margin-left: 5px; padding: 0 5px;
-  border-radius: 8px; background: #dc3545; color: #fff;
+  border-radius: 8px; background: var(--bs-danger); color: var(--bs-white);
   font-size: 11px; line-height: 16px; text-align: center; vertical-align: middle;
 }
 
@@ -677,7 +695,7 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
   gap: 1px;
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  border-top: 1px solid color-mix(in srgb, var(--bs-body-color) 15%, transparent);
 }
 .flock-room-pm {
   width: 100%;
@@ -699,13 +717,13 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
    button colours with !important, so these must too. */
 .btn.flock-room-entry,
 .btn.flock-mirror-entry {
-  --flock-orange: var(--bs-orange, #ff8c42);
+  --flock-orange: var(--bs-orange);
   margin-right: 6px;
   padding: 2px 10px;
   border: 1px solid var(--flock-orange) !important;
   border-radius: 4px;
-  background: rgba(255, 140, 66, 0.1) !important;
-  color: #ffbd8a !important;
+  background: color-mix(in srgb, var(--bs-primary) 10%, transparent) !important;
+  color: var(--bs-primary-text-emphasis) !important;
   font-weight: 600;
   letter-spacing: 0.01em;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
@@ -714,18 +732,18 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
 .btn.flock-mirror-entry:hover,
 .btn.flock-room-entry:focus-visible,
 .btn.flock-mirror-entry:focus-visible {
-  background: rgba(255, 140, 66, 0.26) !important;
-  color: #ffd8b8 !important;
+  background: color-mix(in srgb, var(--bs-primary) 26%, transparent) !important;
+  color: var(--bs-primary-text-emphasis) !important;
 }
 .btn.flock-room-entry:disabled {
-  border-color: rgba(255, 140, 66, 0.4) !important;
+  border-color: color-mix(in srgb, var(--bs-primary) 40%, transparent) !important;
   background: transparent !important;
-  color: rgba(255, 189, 138, 0.5) !important;
+  color: color-mix(in srgb, var(--bs-primary-text-emphasis) 50%, transparent) !important;
 }
 .btn.flock-mirror-entry[data-state="on"],
 .btn.flock-mirror-entry[data-state="on"]:hover {
   background: var(--flock-orange) !important;
-  color: #1f1a16 !important;
+  color: var(--fm-on-accent-strong, var(--bs-body-bg)) !important;
 }
 .btn.flock-mirror-entry[data-state="on"]:hover {
   filter: brightness(1.08);
@@ -737,7 +755,7 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
   height: 7px;
   margin-right: 6px;
   border-radius: 50%;
-  background: #1f1a16;
+  background: var(--fm-on-accent-strong, var(--bs-body-bg));
   vertical-align: 1px;
 }
 .btn.flock-mirror-entry[data-state="joining"] {
@@ -745,11 +763,11 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
 }
 .btn.flock-mirror-entry[data-state="paused"] {
   border-style: dashed !important;
-  border-color: var(--bs-orange, #ff8c42) !important;
-  color: #ffbd8a !important;
+  border-color: var(--bs-orange) !important;
+  color: var(--bs-primary-text-emphasis) !important;
 }
 .btn.flock-mirror-entry[data-state="failed"] {
-  border-color: #e74c3c !important;
-  background: rgba(231, 76, 60, 0.14) !important;
-  color: #ffa3a3 !important;
+  border-color: var(--bs-danger) !important;
+  background: rgba(var(--bs-danger-rgb), 0.14) !important;
+  color: var(--bs-danger-text-emphasis) !important;
 }

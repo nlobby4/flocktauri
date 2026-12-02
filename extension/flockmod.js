@@ -5517,6 +5517,7 @@ class BrushBlendModded extends BrushStub {
     this.lastY;
     this.options = {};
     this.options.size = new SizeOption();
+    this.options.pressure = new PressureOption([true, 1]);
     this.options.alpha = new AlphaOption();
     this.options.blur = new BlurOption();
     this.options.blendmode = new BlendModeOption();
@@ -5527,6 +5528,10 @@ class BrushBlendModded extends BrushStub {
     this.strokeLayer = null;
     this.oldData = null;
     this.blendBBox = null;
+  }
+  getEffectiveSize() {
+    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
+    return Math.max(this.getOption("size") * value, 1);
   }
   brushStart() {
     this.surface.cursor.changePointer(this.getOption("cursor"));
@@ -5542,7 +5547,7 @@ class BrushBlendModded extends BrushStub {
     this.strokeLayer = this.surface.currentLayer;
 
     // Initialize bounding box for blend stroke
-    const brushSize = Math.max(this.getOption("size"), 1);
+    const brushSize = this.getEffectiveSize();
     this.blendBBox = {
       minX: x - brushSize,
       minY: y - brushSize,
@@ -5561,14 +5566,14 @@ class BrushBlendModded extends BrushStub {
   }
   drawStep(point, point2, drawColor) {
     // Update bounding box with brush size for accurate undo region
-    const brushSize = Math.max(this.getOption("size"), 1);
+    const brushSize = this.getEffectiveSize();
     if (this.blendBBox) {
       this.blendBBox.minX = Math.min(this.blendBBox.minX, point.x - brushSize);
       this.blendBBox.minY = Math.min(this.blendBBox.minY, point.y - brushSize);
       this.blendBBox.maxX = Math.max(this.blendBBox.maxX, point.x + brushSize);
       this.blendBBox.maxY = Math.max(this.blendBBox.maxY, point.y + brushSize);
     }
-    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.getOption("size") / 4) {
+    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.getEffectiveSize() / 4) {
       this.plotCircle(point.x, point.y);
       this.lastX = point.x;
       this.lastY = point.y;
@@ -5580,7 +5585,7 @@ class BrushBlendModded extends BrushStub {
     } // Safety check
 
     // Update bounding box with final position
-    const brushSize = Math.max(this.getOption("size"), 1);
+    const brushSize = this.getEffectiveSize();
     if (this.blendBBox) {
       this.blendBBox.minX = Math.min(this.blendBBox.minX, x - brushSize);
       this.blendBBox.minY = Math.min(this.blendBBox.minY, y - brushSize);
@@ -5633,7 +5638,7 @@ class BrushBlendModded extends BrushStub {
       room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
         linejoin: "round",
         linecap: "round",
-        linewidth: this.getOption("size"),
+        linewidth: this.getEffectiveSize(),
         strokestyle: value.color,
         alpha: this.getOption("alpha"),
         blendmode: this.getOption("blendmode") || "normal",
@@ -5648,7 +5653,7 @@ class BrushBlendModded extends BrushStub {
   }
   plotCircle(x, y) {
     if (this.surface.isMyself) {
-      var radialAvg = getRadialAvg(room.board.getImageData(this.surface.currentLayer), x, y, Math.max(this.getOption("size") / 2, 1), room.board.backgroundColor);
+      var radialAvg = getRadialAvg(room.board.getImageData(this.surface.currentLayer), x, y, Math.max(this.getEffectiveSize() / 2, 1), room.board.backgroundColor);
       if (!isNaN(radialAvg[0])) {
         radialAvg = rgba2rgb(radialAvg[0], radialAvg[1], radialAvg[2], radialAvg[3] / 255);
         var hex = rgb2hex("rgb(" + radialAvg.r + "," + radialAvg.g + "," + radialAvg.b + ")");
@@ -48059,6 +48064,7 @@ class PenSurface {
     if (this.brushHandler.brush.drawingTool) {
       this.penPressed = true;
       this.stepFrom = new Point(x, y);
+      this.dotStart = new Point(x, y);
       this.brushHandler.brush.drawStart(x, y, this.drawColor);
       this.lastPenDown = parseInt(new Date().getTime() / 1000);
       if (this.user) {
@@ -48325,6 +48331,9 @@ class PenSurface {
     }
     var point = new Point(x, y);
     if (this.penPressed) {
+      if (this.dotStart && (x !== this.dotStart.x || y !== this.dotStart.y)) {
+        this.dotStart = null;
+      }
       if (!this.stepFrom || !isFinite(this.stepFrom.x) || !isFinite(this.stepFrom.y)) {
         this.stepFrom = point;
       }
@@ -48422,6 +48431,11 @@ class PenSurface {
     if (this.penPressed) {
       const drawerInfo = this.getDrawerInfo();
       const userType = drawerInfo.isMyself ? "🖌️ ME" : "👥 OTHER USER";
+    }
+
+    // A zero-length line paints nothing, so a click without movement needs a tiny move to leave a dot
+    if (this.isMyself && this.penPressed && !this.isReplaying && (currentBrush === "pen" || currentBrush === "eraser") && this.dotStart && x === this.dotStart.x && y === this.dotStart.y) {
+      this.penMove(x + 0.01, y);
     }
 
     // Execute original penUp behavior
@@ -49547,6 +49561,11 @@ class PenSurface {
       }
       this.brushHandler.setOption(option, pressure);
       $(this).triggerHandler(new brushOptionChangedEvent(option, pressure).getEvent());
+      // The eraser drops its buffered points on an option change. Send the last point again so
+      // the next segment still has a start, here and on every other client.
+      if (this.isMyself && this.penPressed && !this.isReplaying && this.getCurrentBrush() === "eraser") {
+        this.penMove(this.stepFrom.x, this.stepFrom.y);
+      }
     }
   }
   setColor(drawColor) {
@@ -52026,7 +52045,11 @@ class Socket {
                 // mod: same flashing .troll row as D's detector (was changeRank("WU"))
                 UserStateManager.setTrollFlag(userObj, true);
                 const trollSound = localStorage.getItem(config.localStorageKeys.trollSound) || "nosound";
-                UI?.soundSystem?.play(trollSound);
+                // mod: no ping in rooms where nobody is a moderator (setting in Mod Settings)
+                const hasMod = Object.values(room.users).some(u => ["RM", "FM", "LM", "RO", "GM"].includes(u.rank));
+                if (hasMod || (window.modSettings && window.modSettings.trollQuietNoMods === false)) {
+                  UI?.soundSystem?.play(trollSound);
+                }
               }
             }
             if (UserStateManager.originalRanks.has(user)) {
@@ -55018,6 +55041,10 @@ class UserInterface {
       pointerType = "touch";
     }
     room.myself.changeInputDevice(pointerType);
+    // A mouse click without movement would otherwise keep the pressure a tablet pen last left
+    if (pointerType == "mouse") {
+      this.updatePressure(1);
+    }
   }
   updatePressure(value) {
     if (room && room.myself) {
@@ -58030,6 +58057,8 @@ window.installFlockBoardInputBridge = function (parentDocument, board) {
   };
   const move = event => {
     const busy = dialogBusy() || uiPointers.has(event.pointerId);
+    // A dialog another room is moving or resizing keeps the pointer, even over this board.
+    if (!busy && workspace.rooms.some(slot => slot.client.ui.dialogHandler.draggingDialog() || slot.client.ui.dialogHandler.resizingDialog())) return;
     if (!busy && !pointers.has(event.pointerId) && !board.contains(event.target)) return;
     if (!busy && !pointers.has(event.pointerId) && workspace.active?.client?.ui !== UI) return;
     workspace.bridgedInputEvents.add(event);
@@ -61197,4 +61226,4 @@ y3//////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////9UQUcAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 AAAAAAAAAAAAAAAAAAAAAAAAAAAyMDI1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
-`;
+`;

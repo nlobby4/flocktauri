@@ -167,7 +167,9 @@
   PenSurface = standIn(PenSurface, function (isMyself = false) {
     this.isMyself = isMyself;
     this.user = null;
+    // colour-literals-allowed: begin (the guest pen starts with black ink, like FlockMod)
     this.drawColor = "#000000";
+    // colour-literals-allowed: end
     this.currentLayer = 0;
     this.penPressed = false;
     this.uploadMode = false;

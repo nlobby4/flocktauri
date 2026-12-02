@@ -17,8 +17,9 @@ function grabClass(name) {
 const classes = grabClass("BroadcastHandler") + "\n" + grabClass("TrollMonitor");
 
 // Fresh monitor + room per scenario
-function setup({ settings = {}, store = {}, mirror = null } = {}) {
+function setup({ settings = {}, store = {}, mirror = null, myRank = "RM" } = {}) {
     let now = 0;
+    let plays = 0;
     const flagged = new Set();
     class PenSurface {
         constructor() { this.isMyself = false; this.cursor = {}; this.brushHandler = { currentBrush: "pen", brush: { options: { size: { value: 5 } } } }; }
@@ -26,6 +27,7 @@ function setup({ settings = {}, store = {}, mirror = null } = {}) {
     }
     const makeUser = (username, rank) => ({ username, rank, troll: false, surface: new PenSurface() });
     const room = { users: { fast: makeUser("fast", "UU"), slow: makeUser("slow", "UU"), mod: makeUser("mod", "RM"), surf: makeUser("surf", "UU") } };
+    if (myRank) room.myself = { username: "me", rank: myRank };  // the user running the mod, not in the drawing set
     // jQuery stub: one <tr name=username> per user; supports $("tr").filter(fn) and $("tr[name='x']")
     const rows = (names) => ({
         addClass: () => names.forEach(n => flagged.add(n)),
@@ -42,7 +44,7 @@ function setup({ settings = {}, store = {}, mirror = null } = {}) {
     const localStorage = { getItem: (k) => (k in store ? store[k] : null) };
     const factory = new Function("room", "$", "messagehandler", "customSound", "window", "Date", "setInterval", "clearInterval", "PenSurface", "localStorage",
         classes + "\nconst broadcasthandler = new BroadcastHandler(); const tm = new TrollMonitor(); return {broadcasthandler, tm};");
-    const { broadcasthandler, tm } = factory(room, $, { register() {} }, { play() {} }, window, { now: () => now }, () => 1, () => {}, PenSurface, localStorage);
+    const { broadcasthandler, tm } = factory(room, $, { register() {} }, { play() { plays++; } }, window, { now: () => now }, () => 1, () => {}, PenSurface, localStorage);
     tm.getUsers();
     const send = (from, action, x, y) => broadcasthandler.handle({ command: "BC", action, from, x, y });
     // 2s of drawing, polled every 40ms like the real interval
@@ -61,7 +63,7 @@ function setup({ settings = {}, store = {}, mirror = null } = {}) {
     };
     const idle = (ms) => { send("fast", "Pu", 0, 500); for (let t = 0; t < ms / 40; t++) { now += 40; tm.pollAllPositions(); } };
     const tick = () => { now += 40; tm.pollAllPositions(); };
-    return { flagged, window, store, scribble, idle, room, tick };
+    return { flagged, window, store, pings: () => plays, scribble, idle, room, tick };
 }
 
 let fails = 0;
@@ -113,6 +115,18 @@ console.log = log;
     check(!s.flagged.has("fast"), "mirror guest: fast scribbler is not flagged");
     check(s.flagged.has("surf"), "mirror guest: a different fast scribbler is still flagged");
     check(s.room.users.fast.troll === false, "mirror guest: user.troll stays false");
+}
+{
+    // the ping is muted when the user is not a mod, the row still flags; the setting turns that off
+    const a = setup(); a.scribble();
+    check(a.pings() > 0, "I am a mod: the troll ping plays");
+    const b = setup({ myRank: "UU" }); b.scribble();
+    check(b.pings() === 0, "I am not a mod: no ping");
+    check(b.flagged.has("fast"), "I am not a mod: the row still flags");
+    const c = setup({ myRank: "UU", settings: { trollQuietNotMod: false } }); c.scribble();
+    check(c.pings() > 0, "I am not a mod, setting off: the ping plays");
+    const d = setup({ myRank: null }); d.scribble();
+    check(d.pings() > 0, "room.myself missing: the ping plays");
 }
 
 console.log = quiet;

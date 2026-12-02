@@ -15,8 +15,10 @@ const draw = /\n    drawOutline\(slot, \{ x, y, w, h \}\) \{[\s\S]*?\n    \}\n/.
 const element = /\n  function element\([\s\S]*?\n  \}\n/.exec(source)[0];
 const lines = /\n  function outlineLines\([\s\S]*?\n  \}\n/.exec(source)[0];
 
+// flockmod.css takes its colours from the page theme; stand in for FlockMod's --bs-* variables
 const html = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff;overflow:hidden}
-#board{position:absolute;left:0;top:0;transform-origin:0 0}#cursors{position:absolute;transform:translateZ(0)}${css}</style>
+#board{position:absolute;left:0;top:0;transform-origin:0 0}#cursors{position:absolute;transform:translateZ(0)}
+:root{--bs-orange:#ff8c42;--bs-primary:#ff8c42}${css}</style>
 <div id="board"><div id="cursors"></div></div><script>
 ${element}${lines}
 const panel = { mode: "both", syncHandles() {}, ${draw} };
