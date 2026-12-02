@@ -1072,6 +1072,23 @@ async function check() {
     return out;
   })()`);
   assert.deepEqual(sectionOrder, { first: true, moved: true }, 'active room users come first');
+  // A flagged troll in another room puts that room's users above the active room's, so they can be muted fast.
+  const trollOrder = await evaluate(`(() => {
+    const w = flockRoomWorkspace, heads = () => [...w.mountedSidebar.client.userSections.querySelectorAll('.flock-room-user-heading')].map(n => n.textContent);
+    const other = w.rooms.find(s => s !== w.active);
+    const body = other.client.userTable.querySelector('tbody') || other.client.userTable;
+    const row = document.createElement('tr');
+    row.className = 'someoneelse troll';
+    row.setAttribute('name', 'griefer');
+    body.append(row);
+    w.renderUserSections();
+    const out = { trollFirst: heads()[0] === '#' + other.name, activeSecond: heads()[1] === '#' + w.active.name };
+    row.remove();
+    w.renderUserSections();
+    out.restored = heads()[0] === '#' + w.active.name;
+    return out;
+  })()`);
+  assert.deepEqual(trollOrder, { trollFirst: true, activeSecond: true, restored: true }, 'a room with a troll is listed first');
   // A room that is still loading ignores its own delayed fit and center until it has been laid out, however long that takes.
   const loadingFit = await evaluate(`(async () => {
     const w = flockRoomWorkspace, slot = w.rooms[1], node = slot.client.ui.boardContainer[0];

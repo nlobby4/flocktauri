@@ -243,7 +243,7 @@ function applyPaletteVars(palette, themeOn) {
 
 
 // Kept in step with package.json by bump-version.js
-const MOD_VERSION = "1.9.3";
+const MOD_VERSION = "1.9.2";
 
 const STORAGE_KEY = 'mod_settings';
 
@@ -2237,7 +2237,8 @@ class TrollMonitor{
 
         this.GRIEF_SPEED_THRESHOLD = 3000; // pixels per second
         this.SAFE_SPEED_THRESHOLD = 2000;
-        this.IDLE_TIMEOUT = 10000;      
+        this.IDLE_TIMEOUT = 10000;
+        this.PEN_SILENCE = 1500;        // ms with no pen message before a pen counts as up      
 
         // Logging setup
         this.logs = [];
@@ -2337,6 +2338,7 @@ class TrollMonitor{
         const y = Number(message.y);
         if(Number.isFinite(x) && Number.isFinite(y)){
             user.netPosition = {x: x, y: y};
+            user.lastNetTime = Date.now();
         }
     }
     handleBrushChange(message){
@@ -2397,6 +2399,10 @@ class TrollMonitor{
     updatePosition(username, x, y){
         const user = this.users.get(username);
         if(!user || this.isMirrorGuest(username)) return;
+        // A lost pen up (erase, clear, lag) must not leave the pen "down" and the row flagged for good
+        if(user.penDown && user.lastNetTime && Date.now() - user.lastNetTime > this.PEN_SILENCE){
+            user.penDown = false;
+        }
         
         const currentTime = Date.now();
         
@@ -2411,7 +2417,10 @@ class TrollMonitor{
             // Only calculate speed if time has passed and there's movement
             if(timeDiff > 0){
                 // Hover moves (pen up) count as 0, so cursor travel before a click isn't scored as drawing
-                const speed = user.penDown ? distance / timeDiff : 0; // pixels per second
+                // One sample is capped at twice the limit, so a single network burst or lag spike can't flag
+                // anyone on its own; sustained fast drawing still averages above the limit.
+                const cap = 2 * (Number((window.modSettings || {}).trollSpeedLimit) > 0 ? Number(window.modSettings.trollSpeedLimit) : this.GRIEF_SPEED_THRESHOLD);
+                const speed = user.penDown ? Math.min(distance / timeDiff, cap) : 0; // pixels per second
                 user.speedSamples.push(speed);
                 
                 // Keep only last 20 speed samples
@@ -2496,7 +2505,7 @@ class TrollMonitor{
                 userObj.troll = false;
                 user.dFlagged = false;
             }
-        } else if(user.penDown && user.averageSpeed > griefSpeed && (user.tool != "selection") && (!user.isRanked)){
+        } else if(user.penDown && user.speedSamples.length >= 15 && user.averageSpeed > griefSpeed && (user.tool != "selection") && (!user.isRanked)){
             //Troll threshhold
             if(!user.dFlagged){
                 console.log("TROLL DETECTED: ", username);

@@ -63,7 +63,7 @@ function setup({ settings = {}, store = {}, mirror = null, myRank = "RM" } = {})
     };
     const idle = (ms) => { send("fast", "Pu", 0, 500); for (let t = 0; t < ms / 40; t++) { now += 40; tm.pollAllPositions(); } };
     const tick = () => { now += 40; tm.pollAllPositions(); };
-    return { flagged, window, store, pings: () => plays, scribble, idle, room, tick };
+    return { flagged, window, store, pings: () => plays, scribble, idle, room, tick, send };
 }
 
 let fails = 0;
@@ -127,6 +127,26 @@ console.log = log;
     check(c.pings() > 0, "I am not a mod, setting off: the ping plays");
     const d = setup({ myRank: null }); d.scribble();
     check(d.pings() > 0, "room.myself missing: the ping plays");
+}
+
+{
+    // normal drawing with one network burst: 2500px delivered in a single poll is not a troll
+    const s = setup();
+    s.send("slow", "Pd", 0, 0);
+    for (let t = 1; t <= 40; t++) { s.tick(); s.send("slow", "Pm", t * 2, 0); }
+    s.tick(); s.send("slow", "Pm", 80 + 2500, 0);
+    for (let t = 1; t <= 20; t++) { s.tick(); s.send("slow", "Pm", 2580 + t * 2, 0); }
+    check(!s.flagged.has("slow"), "one lag burst while drawing normally does not flag");
+    // the same burst repeated every other poll is real fast drawing
+    const f = setup(); f.scribble();
+    check(f.flagged.has("fast"), "sustained fast drawing still flags");
+}
+{
+    // the pen up never arrives (erase, clear, lag): the flag still clears and does not stick
+    const s = setup(); s.scribble();
+    check(s.flagged.has("fast"), "stuck pen: flagged while scribbling");
+    for (let t = 0; t < 12000 / 40; t++) s.tick();
+    check(!s.flagged.has("fast"), "stuck pen: flag clears without a pen up message");
 }
 
 console.log = quiet;

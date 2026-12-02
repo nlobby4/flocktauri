@@ -1370,8 +1370,11 @@
         client.userSections.hidden = !this.multi;
         if (!this.multi) continue;
         // The active room's users come first; the rest keep their join order.
-        const ordered = this.active && this.rooms.includes(this.active)
+        // A room with a flagged troll goes above the others so its users can be muted quickly.
+        const base = this.active && this.rooms.includes(this.active)
           ? [this.active, ...this.rooms.filter(room => room !== this.active)] : this.rooms;
+        const hasTroll = room => !!room.client.userTable?.querySelector("tr.troll:not(.flock-mirror-guest)");
+        const ordered = [...base.filter(hasTroll), ...base.filter(room => !hasTroll(room))];
         for (const room of ordered) {
           const section = client.userSections.ownerDocument.createElement("section");
           section.className = "flock-room-user-section";

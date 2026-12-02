@@ -1,6 +1,6 @@
 [package]
 name = "flockmoD"
-version = "1.9.3"
+version = "1.9.2"
 description = "Flockmod built with Tauri"
 authors = ["you"]
 edition = "2021"
