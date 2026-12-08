@@ -26,6 +26,8 @@ const observer = new MutationObserver((mutations) => {
         injectScript(mirrorFrame ? 'chatonly.js' : 'mirror-strokes.js', 'text/javascript');
         injectScript('mirror-images.js', 'text/javascript');
         injectScript('room-workspace.js', 'text/javascript');
+        injectScript('bridge-view.js', 'text/javascript');
+        injectScript('old-art.js', 'text/javascript');
         if (!mirrorFrame) {
           injectScript('homography.js', 'module');
           injectScript('injected.js', 'text/javascript');

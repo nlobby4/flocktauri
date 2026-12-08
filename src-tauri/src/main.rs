@@ -1,10 +1,14 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod discord;
+
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn main() {
     tauri::Builder::default()
+        .manage(discord::start())
+        .invoke_handler(tauri::generate_handler![discord::discord_status])
         .setup(|app| {
             
             #[cfg(debug_assertions)]
@@ -19,7 +23,10 @@ fn main() {
             let mirror_images_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/mirror-images.js"));
             let injected_mod_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/injected.js"));
             let room_workspace_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/room-workspace.js"));
+            let bridge_view_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/bridge-view.js"));
+            let old_art_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/old-art.js"));
             let css_override_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/flockmod.css"));
+            let discord_status_code = include_str!("discord-status.js");
 
             //Build the combined script with safety checks
             let full_init_script = format!(
@@ -39,7 +46,10 @@ fn main() {
                     const MIRROR_IMAGES_JS = {mirror_images_js:?};
                     const INJECTED_JS = {inj_js:?};
                     const ROOM_WORKSPACE_JS = {workspace_js:?};
+                    const BRIDGE_VIEW_JS = {bridge_js:?};
+                    const OLD_ART_JS = {old_art_js:?};
                     const OVERRIDE_CSS = {css:?};
+                    const DISCORD_STATUS_JS = {discord_js:?};
 
                     function startInterception() {{
                         // Inject CSS immediately if possible
@@ -56,8 +66,9 @@ fn main() {
                                             node.parentNode.removeChild(node);
                                         }}
                                         
-                                        const scripts = [OVERRIDE_JS, mirrorFrame ? CHAT_ONLY_JS : MIRROR_STROKES_JS, MIRROR_IMAGES_JS, ROOM_WORKSPACE_JS];
+                                        const scripts = [OVERRIDE_JS, mirrorFrame ? CHAT_ONLY_JS : MIRROR_STROKES_JS, MIRROR_IMAGES_JS, ROOM_WORKSPACE_JS, BRIDGE_VIEW_JS, OLD_ART_JS];
                                         if (!mirrorFrame) scripts.push(INJECTED_JS);
+                                        if (window === window.top) scripts.push(DISCORD_STATUS_JS);
                                         for (const code of scripts) {{
                                             const replacement = document.createElement('script');
                                             replacement.textContent = code;
@@ -96,7 +107,10 @@ fn main() {
                 mirror_images_js = mirror_images_code,
                 inj_js = injected_mod_code,
                 workspace_js = room_workspace_code,
-                css = css_override_code
+                bridge_js = bridge_view_code,
+                old_art_js = old_art_code,
+                css = css_override_code,
+                discord_js = discord_status_code
             );
 
             // 3. Create the window

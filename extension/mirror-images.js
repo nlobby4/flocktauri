@@ -42,6 +42,7 @@
         rotation: packet.rotation || 0, max: packet.max
       });
       if (packet.compressed !== undefined) layer.compressed = packet.compressed;
+      if (packet.format !== undefined) layer.format = packet.format;
       layer.chunks.push(packet.chunk);
       const layers = [...transfer.layers.values()];
       if (layers.length < transfer.layerCount || layers.some(item => item.chunks.length !== item.max)) return null;
@@ -64,8 +65,10 @@
   }
 
   // A transfer layer carries base64 of the PNG data URL. When FlockMod could
-  // compress it, it is base64 of the gzipped data URL instead.
+  // compress it, it is base64 of the gzipped data URL instead. Since 13.5.12 a
+  // layer with format "url" carries the data URL itself.
   async function decodeLayer(layer) {
+    if (layer.format === "url") return layer.data;
     if (!layer.compressed) return atob(layer.data);
     const bytes = await gunzip(fromBase64(layer.data));
     let text = "";

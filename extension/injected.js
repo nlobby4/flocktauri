@@ -243,20 +243,21 @@ function applyPaletteVars(palette, themeOn) {
 
 
 // Kept in step with package.json by bump-version.js
-const MOD_VERSION = "1.9.2";
+const MOD_VERSION = "1.10.0";
 
 const STORAGE_KEY = 'mod_settings';
 
 const DEFAULT_SETTINGS = {
     serverConnection: false,
+    modAsked: false,      // the first-run "use the mod server?" question has been answered
     customDefaultStyles: true,
     customCssEnabled: true,
     customCss: "",
     palette: { ...DEFAULT_PALETTE },
-    syncPriorityList: [],
     dTrollDetection: true,   // D's TrollMonitor (with its sound); wins over Zexium's "Detect Trolling" if both are on
     trollSpeedLimit: 3000,   // px/s for D's detector
-    trollQuietNotMod: true   // no troll ping while the user's own rank is below Moderator
+    trollQuietNotMod: true,  // no troll ping while the user's own rank is below Trusted User (name kept so saved settings carry over)
+    discordStatus: true      // app only: show the current room on Discord (src-tauri/src/discord-status.js)
 };
 
 function loadSettings() {
@@ -279,6 +280,10 @@ function loadSettings() {
 
 function saveSettings(settings) {
     try {
+        // A room frame that loaded its settings before the first-run question was answered must not undo the answer.
+        try {
+            if (JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}").modAsked) settings.modAsked = true;
+        } catch (e) { /* keep what we have */ }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
         console.log("Settings saved to localStorage");
     } catch (e) {
@@ -286,8 +291,273 @@ function saveSettings(settings) {
     }
 }
 
+// Data the "flockbridge" bot publishes through the mod server. Every frame with a ModSocket keeps its own copy;
+// window.flockBridge reads from the top window's socket when it has one. Nothing here connects on its own.
+const bridgeLocal = {
+    connected: false,
+    rooms: new Map(),
+    syncers: new Map(),   // "name\naccount" or "name\nguest" -> KB/s, from flockbridge's sync speed tests
+    socket: null,
+    pending: new Map(),
+    listeners: new Set()
+};
+
+function bridgeEmit(type) {
+    for (const fn of [...bridgeLocal.listeners]) {
+        try { fn(type); } catch (e) { console.error("flockBridge listener failed:", e); }
+    }
+    try {
+        window.dispatchEvent(new CustomEvent('flockbridge', { detail: { type } }));
+    } catch (e) { /* no window events here */ }
+}
+
+function bridgeDecodeMinutes(base64) {
+    const text = atob(String(base64 || ""));
+    const out = new Uint16Array(text.length >> 1);
+    for (let i = 0; i < out.length; i++) {
+        out[i] = text.charCodeAt(i * 2) | (text.charCodeAt(i * 2 + 1) << 8);
+    }
+    return out;
+}
+
+function bridgeSettle(key, value) {
+    const entry = bridgeLocal.pending.get(key);
+    if (!entry) return;
+    bridgeLocal.pending.delete(key);
+    clearTimeout(entry.timer);
+    entry.resolve(value);
+}
+
+function bridgeReset() {
+    const wasConnected = bridgeLocal.connected;
+    bridgeLocal.connected = false;
+    bridgeLocal.rooms = new Map();
+    for (const key of [...bridgeLocal.pending.keys()]) bridgeSettle(key, null);
+    if (wasConnected) bridgeEmit('bridge');
+}
+
+// Guests reuse names, so a guest and an account with the same name are separate entries.
+// The ranking changes slowly, so the last one is kept on this computer. It is there for the first sync after
+// start-up and in private rooms, where the mod server is not connected.
+const SYNCERS_CACHE_KEY = 'flockbridge_syncers';
+const SYNCERS_CACHE_MS = 3 * 24 * 60 * 60 * 1000;
+function bridgeCacheSyncers(list) {
+    try { localStorage.setItem(SYNCERS_CACHE_KEY, JSON.stringify({ at: Date.now(), list })); } catch (e) { /* storage full or blocked */ }
+}
+function bridgeLoadSyncers() {
+    try {
+        const cached = JSON.parse(localStorage.getItem(SYNCERS_CACHE_KEY) || 'null');
+        if (!cached || !Array.isArray(cached.list) || !(Date.now() - cached.at <= SYNCERS_CACHE_MS)) return new Map();
+        return bridgeSyncMap(cached.list);
+    } catch (e) { return new Map(); }
+}
+// The first entry for a name wins.
+function bridgeSyncMap(list) {
+    const map = new Map();
+    for (const item of list) {
+        if (!item || typeof item.name !== 'string' || !item.name || typeof item.guest !== 'boolean') continue;
+        if (typeof item.kbps !== 'number' || !Number.isFinite(item.kbps) || item.kbps < 0) continue;
+        const key = bridgeSyncKey(item.name, item.guest);
+        if (!map.has(key)) map.set(key, item.kbps);
+    }
+    return map;
+}
+const bridgeSyncKey = (name, guest) => String(name).toLowerCase() + (guest ? '\nguest' : '\naccount');
+
+// Handles the bridge messages of the server protocol. Returns true when the message was one of them.
+function bridgeReceive(data) {
+    switch (data && data.type) {
+        case 'bridge':
+            bridgeLocal.connected = data.connected === true;
+            if (!bridgeLocal.connected) {
+                bridgeLocal.rooms = new Map();
+                for (const key of [...bridgeLocal.pending.keys()]) bridgeSettle(key, null);
+            }
+            bridgeEmit('bridge');
+            return true;
+        case 'rooms': {
+            if (!Array.isArray(data.rooms)) return true;
+            const rooms = new Map();
+            for (const item of data.rooms) {
+                if (!item || typeof item.room !== 'string' || !item.room) continue;
+                rooms.set(item.room.toLowerCase(), {
+                    room: item.room,
+                    users: Number(item.users) || 0,
+                    active15: Number.isFinite(item.active15) ? item.active15 : undefined
+                });
+            }
+            bridgeLocal.rooms = rooms;
+            bridgeEmit('rooms');
+            return true;
+        }
+        case 'syncers': {
+            if (!Array.isArray(data.list)) return true;
+            bridgeLocal.syncers = bridgeSyncMap(data.list);
+            bridgeCacheSyncers(data.list);
+            bridgeEmit('syncers');
+            return true;
+        }
+        case 'active':
+        case 'ages':
+        case 'thumb': {
+            if (typeof data.room !== 'string') return true;
+            let payload = data;
+            if (data.type === 'ages') {
+                try {
+                    payload = { ...data, minutes: bridgeDecodeMinutes(data.minutes) };
+                } catch (e) {
+                    payload = null;
+                }
+            }
+            bridgeSettle(data.type + '\n' + data.room.toLowerCase(), payload);
+            return true;
+        }
+        case 'none':
+            if (typeof data.what === 'string' && typeof data.room === 'string') {
+                bridgeSettle(data.what + '\n' + data.room.toLowerCase(), null);
+            }
+            return true;
+    }
+    return false;
+}
+
+// Asks this frame's own socket. Identical requests in flight share one promise; no answer in 8 s gives null.
+function bridgeRequest(what, room) {
+    const name = String(room || '');
+    if (!['active', 'ages', 'thumb'].includes(what) || !name) return Promise.resolve(null);
+    // Never name a private or password room to the mod server, even in a request.
+    if (!bridgeRoomShareable(name)) return Promise.resolve(null);
+    const key = what + '\n' + name.toLowerCase();
+    const existing = bridgeLocal.pending.get(key);
+    if (existing) return existing.promise;
+    const socket = bridgeLocal.socket;
+    if (!bridgeLocal.connected || !socket || !socket.socket || socket.socket.readyState !== WebSocket.OPEN) {
+        return Promise.resolve(null);
+    }
+    const entry = {};
+    entry.promise = new Promise(resolve => { entry.resolve = resolve; });
+    entry.timer = setTimeout(() => bridgeSettle(key, null), 8000);
+    bridgeLocal.pending.set(key, entry);
+    socket.send({ type: 'GET', what, room: name });
+    return entry.promise;
+}
+
+function bridgeTop() {
+    try {
+        if (window.top !== window && window.top.flockBridge) return window.top.flockBridge;
+    } catch (e) { /* cross-origin top */ }
+    return null;
+}
+
+function bridgeRoomFrame(room) {
+    try {
+        const key = String(room || '').toLowerCase();
+        const slots = (window.top.flockRoomWorkspace || window.flockRoomWorkspace)?.rooms || [];
+        for (const slot of slots) {
+            if (String(slot.name || '').toLowerCase() !== key) continue;
+            const api = slot.frame?.contentWindow?.flockBridge;
+            if (api && api._request) return api;
+        }
+    } catch (e) { /* frame not reachable */ }
+    return null;
+}
+
+// The ranking this window can see: the top window's when it has one, otherwise this frame's own.
+function bridgeSyncSpeeds() {
+    const top = bridgeTop();
+    if (top && top._local && top._local.syncers && top._local.syncers.size) return top._local.syncers;
+    return bridgeLocal.syncers;
+}
+
+// The order to ask for a board: an optional `priority` list (no caller passes one now), then the fastest
+// measured syncers, then modded users, then FlockMod's own order. `speedOf(name)` gives KB/s or null.
+function bridgeOrderSyncList(list, { priority = [], speedOf = () => null, isModded = () => false } = {}) {
+    const rank = (name) => {
+        if (priority.includes(name)) return 0;
+        if (speedOf(name) !== null) return 1;
+        return isModded(name) ? 2 : 3;
+    };
+    return list.map((name, index) => ({ name, index, rank: rank(name) })).sort((a, b) => {
+        if (a.rank !== b.rank) return a.rank - b.rank;
+        if (a.rank === 1) return speedOf(b.name) - speedOf(a.name) || a.index - b.index;
+        return a.index - b.index;
+    }).map((item) => item.name);
+}
+
+// The top window's bridge when it is connected, otherwise this frame's own.
+function bridgeSource() {
+    const top = bridgeTop();
+    if (top && top._local && top._local.connected) return top._local;
+    return bridgeLocal;
+}
+
+bridgeLocal.syncers = bridgeLoadSyncers();
+
+window.flockBridge = {
+    get connected() { return bridgeSource().connected === true; },
+    get rooms() { return bridgeSource().rooms; },
+    // Measured sync speed in KB/s of someone in the room, or null when flockbridge has no ranking for them.
+    syncSpeed(name, isGuest) {
+        const speed = bridgeSyncSpeeds().get(bridgeSyncKey(name, isGuest === true));
+        return speed === undefined ? null : speed;
+    },
+    get(what, room) {
+        if (what === 'active') {
+            // Only a socket that joined the room is answered, so ask the frame that is in it.
+            const api = bridgeRoomFrame(room);
+            if (api && api !== window.flockBridge) return api._request(what, room);
+            return bridgeRequest(what, room);
+        }
+        const top = bridgeTop();
+        if (top && top._local && top._local.connected && top._request) return top._request(what, room);
+        return bridgeRequest(what, room);
+    },
+    onChange(fn) {
+        if (typeof fn !== 'function') return () => {};
+        bridgeLocal.listeners.add(fn);
+        return () => bridgeLocal.listeners.delete(fn);
+    },
+    _request: bridgeRequest,
+    _local: bridgeLocal
+};
+
+// This frame's room workspace and the top window's (an added room's frame sees the top one's slots).
+function modWorkspaces() {
+    const list = [window.flockRoomWorkspace];
+    try { list.push(window.top.flockRoomWorkspace); } catch (e) { /* cross-origin top */ }
+    return list.filter((w, i) => w && list.indexOf(w) === i);
+}
+
+// Only public rooms with no password are ever shared with the mod server.
+function modRoomIsPublic(room) {
+    if (!room || room.private !== false || room.password) return false;
+    const key = String(room.name).toLowerCase();
+    for (const workspace of modWorkspaces()) {
+        if (workspace.lockedRooms?.has(key)) return false;
+        const slots = [workspace.primary, ...(workspace.rooms || [])];
+        if (slots.some(slot => slot?.password && String(slot.name || slot.client?.room?.name).toLowerCase() === key)) return false;
+        // A room being entered with a password, before workspace.joined() copies it to slot.password.
+        if (slots.some(slot => slot?.enterRequest?.roompwd && String(slot.enterRequest.room).toLowerCase() === key)) return false;
+    }
+    return true;
+}
+
+// A room name may go to the mod server only if the user is in that room and it is public.
+// An unknown name is refused, so nothing about a room is sent until we can tell what kind it is.
+function bridgeRoomShareable(name) {
+    const key = String(name || '').toLowerCase();
+    const rooms = [window.room];
+    for (const workspace of modWorkspaces()) {
+        for (const slot of [workspace.primary, ...(workspace.rooms || [])]) {
+            try { rooms.push(slot?.client?.room); } catch (e) { /* frame gone */ }
+        }
+    }
+    return modRoomIsPublic(rooms.find(room => room && String(room.name || '').toLowerCase() === key));
+}
+
 class ModSocket{
     constructor(){
+        bridgeLocal.socket = this;
         this.userId = null;
         this.users = new Map();
         this.reconnectAttempts = 0;
@@ -339,7 +609,8 @@ class ModSocket{
         this.socket.onclose = (event) => {
             console.log("D socket closed:", event.code, event.reason);
             this.isConnected = false;
-            
+            bridgeReset();
+
             // Only reconnect if setting is still enabled
             if (!window.modSettings?.serverConnection) {
                 console.log("Mod server connection disabled, not reconnecting");
@@ -360,10 +631,12 @@ class ModSocket{
         if (this.socket) {
             console.log("Disconnecting from mod server");
             this.isConnected = false;
+            this.lastJoin = null;       // never resend an old room after leaving the server
             this.socket.onclose = null; // Prevent reconnection
             this.socket.close();
             this.socket = null;
             this.users.clear();
+            bridgeReset();
             mod.modUsers = this.users;
             mod.updateUsers();
         }
@@ -401,6 +674,10 @@ class ModSocket{
                 mod.modUsers = this.users;
                 mod.updateUsers();
                 break;
+
+            default:
+                // Bridge data; anything else from older or other servers is ignored
+                bridgeReceive(data);
         }
     }
 
@@ -500,7 +777,10 @@ class ModHandler{
         wiggleCrown();
 
         // Only connect to mod socket if setting is enabled
-        if (window.modSettings?.serverConnection) {
+        if (window.modSettings?.serverConnection && !modRoomIsPublic(this.room)) {
+            // A private room is never shared; drop any earlier public room too.
+            if (modsocket) modsocket.disconnect();
+        } else if (window.modSettings?.serverConnection) {
             if (!modsocket) {
                 modsocket = new ModSocket();
             }
@@ -549,6 +829,7 @@ class ModHandler{
             }
 
             this.startReconnectWatcher();
+            setTimeout(askModServer, 2000);
             setupLoginExtras();
 
             messagehandler = new MessageHandler();
@@ -947,27 +1228,18 @@ class ModHandler{
             return;
         }
 
-        const priorityNames = window.modSettings?.syncPriorityList || [];
+        // The fastest-syncer ranking comes with the mod server; there is no separate setting for it.
+        const useRanking = window.modSettings?.serverConnection === true;
+        const users = this.room?.users;
 
-        syncList.sort((a, b) => {
-            // 1. Priority List check (Highest priority)
-            const isPriorityA = priorityNames.includes(a);
-            const isPriorityB = priorityNames.includes(b);
-
-            if (isPriorityA && !isPriorityB) return -1;
-            if (!isPriorityA && isPriorityB) return 1;
-
-            // 2. Modded status check (Secondary priority)
-            const userA = this.room?.users?.[a];
-            const userB = this.room?.users?.[b];
-            const modA = userA?.modded === true;
-            const modB = userB?.modded === true;
-
-            if (modA && !modB) return -1;
-            if (!modA && modB) return 1;
-            
-            return 0;
+        // The fastest syncers flockbridge has measured first, then modded users.
+        const ordered = bridgeOrderSyncList(syncList, {
+            speedOf: useRanking
+                ? (name) => window.flockBridge.syncSpeed(name, !(users?.[name]?.uid > 0))
+                : () => null,
+            isModded: (name) => users?.[name]?.modded === true
         });
+        syncList.splice(0, syncList.length, ...ordered);
 
         ui.firstSyncOrder = syncList;
 
@@ -1022,6 +1294,11 @@ let mod = new ModHandler();
 
 
 mod.setupInterception();
+if (window === window.top) {   // the first-run question belongs on the login screen, before any room
+    const askSoon = () => setTimeout(askModServer, 1500);
+    if (document.readyState === "complete") askSoon(); else window.addEventListener("load", askSoon, { once: true });
+}
+if (window === window.top) setTimeout(askModServer, 3000);   // first-run question; also covers pages that never get a room
 
 
 
@@ -1295,36 +1572,6 @@ function createModsDialogInjectClass() {
                       color: var(--fm-on-accent);
                     }
                     .fm-set .fm-set-btn-main:hover{ filter: brightness(1.1); }
-                    .fm-set #priority-list-container{
-                      min-height: 32px;
-                      max-height: 112px;
-                      overflow-y: auto;
-                      margin-bottom: 8px;
-                      background: var(--fm-field);
-                      border: 1px solid var(--fm-line);
-                      border-radius: 4px;
-                    }
-                    .fm-set #priority-list-container:empty::before{
-                      content: "No users added";
-                      display: block;
-                      padding: 7px 8px;
-                      font-size: 12px;
-                      color: var(--bs-tertiary-color);
-                    }
-                    .fm-set .fm-set-prio{
-                      display: flex;
-                      justify-content: space-between;
-                      align-items: center;
-                      padding: 5px 8px;
-                      border-bottom: 1px solid var(--fm-line);
-                    }
-                    .fm-set .fm-set-prio:last-child{ border-bottom: none; }
-                    .fm-set .remove-priority-user{
-                      cursor: pointer;
-                      color: var(--bs-danger);
-                      opacity: 0.8;
-                    }
-                    .fm-set .remove-priority-user:hover{ opacity: 1; }
                     .fm-set .fm-set-preset select{ flex: 1; }
                     .fm-set .fm-set-preset .fm-set-label{ margin: 0; }
                     .fm-set .fm-set-swatches{
@@ -1385,6 +1632,11 @@ function createModsDialogInjectClass() {
                       font-size: 12px;
                       color: var(--bs-secondary-color);
                     }
+                    .fm-set ul.fm-set-hint{
+                      margin: 4px 0 10px;
+                      padding-left: 20px;
+                    }
+                    .fm-set .discord-group .fm-set-hint{ margin: 2px 0 0; }
                     .fm-set textarea{
                       display: block;
                       width: 100%;
@@ -1429,11 +1681,17 @@ function createModsDialogInjectClass() {
                         <input type="checkbox" name="server-connection">
                         Connect to mod server
                       </label>
-                      <span class="fm-set-label">Priority sync list</span>
-                      <div id="priority-list-container"></div>
-                      <div class="fm-set-row">
-                        <input type="text" id="priority-user-input" placeholder="Username..." style="flex: 1;">
-                        <button id="add-priority-user" class="fm-set-btn fm-set-btn-main">Add</button>
+                      <ul class="fm-set-hint">
+                        <li>Active users listed</li>
+                        <li>👑 next to your name</li>
+                        <li>Improved sync speed</li>
+                      </ul>
+                      <div class="discord-group">
+                        <label class="fm-set-check">
+                          <input type="checkbox" name="discord-status">
+                          Show my activity on Discord
+                        </label>
+                        <p class="fm-set-hint">Does not show private room status/name.</p>
                       </div>
                     </section>
 
@@ -1450,7 +1708,7 @@ function createModsDialogInjectClass() {
                       </label>
                       <label class="troll-quiet-row fm-set-check">
                         <input type="checkbox" name="troll-quiet-not-mod">
-                        No troll ping if I'm not a mod
+                        No troll ping if I'm not trusted
                       </label>
                     </section>
                   </div>
@@ -1459,7 +1717,7 @@ function createModsDialogInjectClass() {
                     <h3 class="fm-set-title"><i class="fa fa-palette"></i> Theme and colours</h3>
                     <label class="fm-set-check">
                       <input type="checkbox" name="custom-default-styles">
-                      Enable default theme override
+                      Use the mod's theme
                     </label>
                     <div class="fm-set-row fm-set-preset">
                       <span class="fm-set-label">Preset</span>
@@ -1500,18 +1758,15 @@ function createModsDialogInjectClass() {
                       <span class="fm-set-pv-chip fm-set-pv-raised">Raised</span>
                       <span class="fm-set-pv-chip fm-set-pv-btn">Button</span>
                     </div>
-                    <p class="fm-set-hint">
-                      The whole page uses these colours while the theme override is on. With it off, only the mod's own menus and room boards use them. Custom CSS below still wins.
-                    </p>
                   </section>
 
                   <section class="fm-set-card">
                     <h3 class="fm-set-title"><i class="fa fa-code"></i> Custom CSS</h3>
                     <label class="fm-set-check">
                       <input type="checkbox" name="custom-css">
-                      Enable custom CSS
+                      Use my custom CSS
                     </label>
-                    <textarea name="custom-css-input" placeholder="Enter your custom CSS here..."></textarea>
+                    <textarea name="custom-css-input" placeholder="Paste your CSS here"></textarea>
                   </section>
 
                   <div class="fm-set-footer">
@@ -1519,45 +1774,6 @@ function createModsDialogInjectClass() {
                   </div>
                 </div>
                 `);
-
-                const renderPriorityList = () => {
-                    const listContainer = this.content.find("#priority-list-container");
-                    listContainer.empty();
-                    const list = window.modSettings.syncPriorityList || [];
-
-                    list.forEach((user, index) => {
-                        const row = $(`
-                            <div class="fm-set-prio">
-                                <span>${user}</span>
-                                <i class="fa fa-trash remove-priority-user" data-index="${index}"></i>
-                            </div>
-                        `);
-                        listContainer.append(row);
-                    });
-                };
-
-                // Initial render
-                renderPriorityList();
-
-                // "Add User" click handler
-                this.content.find("#add-priority-user").on("click", () => {
-                    const input = this.content.find("#priority-user-input");
-                    const val = input.val().trim();
-                    if (val && !window.modSettings.syncPriorityList.includes(val)) {
-                        window.modSettings.syncPriorityList.push(val);
-                        input.val("");
-                        renderPriorityList();
-                    }
-                });
-
-                // "Remove User" click handler (delegated)
-                this.content.on("click", ".remove-priority-user", (e) => {
-                    const index = $(e.currentTarget).data("index");
-                    window.modSettings.syncPriorityList.splice(index, 1);
-                    renderPriorityList();
-                });
-
-
 
                 if (window.modSettings) {
                     this.content.find("input[name='server-connection']")
@@ -1575,6 +1791,9 @@ function createModsDialogInjectClass() {
                     $detector.off("change.troll").on("change.troll", toggleSpeedRow);
                     toggleSpeedRow();
 
+                    this.content.find("input[name='discord-status']")
+                    .prop("checked", window.modSettings.discordStatus !== false);
+
                     this.content.find("input[name='custom-css']")
                     .prop("checked", !!window.modSettings.customCssEnabled);
 
@@ -1584,6 +1803,10 @@ function createModsDialogInjectClass() {
                     this.content.find("textarea[name='custom-css-input']")
                     .val(window.modSettings.customCss || "");
                 }
+
+                // Only the app has Discord. Added room frames have no Tauri object of their own.
+                this.content.find(".discord-group").toggle(!!(window.__TAURI_INTERNALS__ ||
+                    (window.flockRoomWorkspaceEmbedded && window.parent.__TAURI_INTERNALS__)));
 
                 // Colour scheme: presets, five pickers, live preview. Apply Settings saves it.
                 const paletteInputs = {};
@@ -1651,6 +1874,7 @@ function createModsDialogInjectClass() {
                     const serverConnection = this.content.find("input[name='server-connection']").prop("checked");
                     const dTrollDetection = this.content.find("input[name='d-troll-detection']").prop("checked");
                     const trollQuietNotMod = this.content.find("input[name='troll-quiet-not-mod']").prop("checked");
+                    const discordStatus = this.content.find("input[name='discord-status']").prop("checked");
                     const customCssEnabled = this.content.find("input[name='custom-css']").prop("checked");
                     const customDefaultStyles = this.content.find("input[name='custom-default-styles']").prop("checked");
                     const customCssInput = this.content.find("textarea[name='custom-css-input']").val();
@@ -1665,11 +1889,11 @@ function createModsDialogInjectClass() {
                         serverConnection,
                         dTrollDetection,
                         trollQuietNotMod,
+                        discordStatus,
                         customCssEnabled,
                         customDefaultStyles,
                         customCss: customCssInput,
                         palette: readPalette(),
-                        syncPriorityList: window.modSettings.syncPriorityList,
                         trollSpeedLimit
                     });
 
@@ -1813,12 +2037,12 @@ function createModsDialogInjectClass() {
                   <section class="fm-about-card">
                     <h3><i class="fa fa-history"></i> Recent Updates</h3>
                     <ul>
+                      <li>Works with FlockMod 13.5.12 and its new pen pressure, Stabilizer and custom brushes.</li>
+                      <li>Discord status in the desktop app, with a Join room button for public rooms.</li>
+                      <li>With the mod server on, the user list and join menu show how many people are active.</li>
+                      <li>Mirror keeps one stroke when you draw past the edge of the area, and copies pen pressure.</li>
                       <li>Multiple rooms on one shared workspace, each with its own chat tab.</li>
                       <li>Mirror mode. With the Mirror panel open, drag the mirrored area to move it or drag its handles to resize it.</li>
-                      <li>Pen pressure now has 50 steps instead of 10.</li>
-                      <li>Letting go of Tab after picking a colour takes you back to your previous tool, even after a quick tap.</li>
-                      <li>New colour scheme settings with dark and light presets.</li>
-                      <li>Flagged trolls now show at the top of the userlist.</li>
                     </ul>
                   </section>
 
@@ -1876,9 +2100,6 @@ function createModsDialogInjectClass() {
 
 // Login window extras: a rank colour legend, and a one-time "disable the theme" hint.
 const THEME_HINT_DISMISSED_KEY = "dThemeHintDismissed";
-// D's note on the login window (from rant.txt)
-const D_NOTE_TITLE = "<div class=\"dNoteTitle\">Has AI been used in the creation of this newest edition of Flockmod? Likely so...</div>";
-const D_NOTE_BODY = "<p>Hello friends, it&#x27;s D.</p><p>I must preface this with my own thoughts on AI.<br>I abhor the usage of AI for creating images or art of any kind. I feel like there is zero practical value in the generation of images/videos using AI.<br>It exists as a means to destroy human creativity and override it with garbage.<br>This being said, as a computer science guy, I am overwhelmed by the coding potential of AI.<br>I have used it myself and I think very few programmers can really ignore its influence.<br>It is an incredible thing and a depressing thing all at once.<br>I can do so much more work in one day. Yet I am torn by my own anti-AI sentiments.<br>It feels like I&#x27;m creating so many things yet understanding little of it.<br>It&#x27;s quite a depressing path that humanity is forced down, with no clear end goal.<br>Fuck, dude.</p><p>With this in mind, it&#x27;s only a matter of time before all people who code will be tempted by AI.<br>I don&#x27;t hate auto for using it. It fixed his bugs, and allowed him to get this nice new gallery update out.<br>Who knows what the future could bring?<br>This app exists to faciliate human art, and so I can give it a tentative pass on the usage of AI.<br>Am I mad that auto replaced my beautiful front page with his slop? A bit.<br>But I suppose it&#x27;s the way the world is going and it won&#x27;t slow down.<br>(I just hope auto rewrites that shitty AI text on the main page dude)</p><p>Okay that&#x27;s my rant. Hopefully auto will tone it down a bit in the future.<br>I think I&#x27;m going to try and ease off the AI myself as it is very mentally draining.</p><p>, D</p>";
 const RANK_LEGEND = [
     ["UU", "Unregistered"],
     ["RU", "Registered"],
@@ -1889,6 +2110,32 @@ const RANK_LEGEND = [
     ["RO", "Room owner"],
     ["GM", "Administrator"],
 ];
+// The welcome screen's "From the gallery" grid shows these posts instead of FlockMod's picks (both builds).
+const LOBBY_GALLERY = [
+    ["1281551", "f8/f8d2e9ffc00149aaa6afc13fc9a81b07"],
+    ["1181879", "a8/a8ea4470d2f3e106259fac91903150bc"],
+    ["1177121", "ed/edfe2dcb5e19c5d46086731ee41966f3"],
+    ["1168600", "8a/8a5aa348b4d9e46674763a6b62bd3a10"],
+    ["1156278", "cc/cc067a27617024913fa2c6eeace18df7"],
+    ["1152143", "c4/c40bb3c584fdb4022cfd224c45edb592"],
+].map(([id, hash]) => ({
+    url: "https://flockmod.com/gallery/post/view/" + id,
+    thumb: "https://img.flockmod.com/thumbs/" + hash,
+    author: "D"
+}));
+
+// Wraps the lobby backdrop's render once so every load, including a language change, uses LOBBY_GALLERY.
+function swapLobbyGallery(backdrop) {
+    if (!backdrop || typeof backdrop.render !== "function" || backdrop.render.flockGallery) return;
+    const render = backdrop.render;
+    backdrop.render = function () {
+        if (this.data && typeof this.data === "object") this.data.gallery = LOBBY_GALLERY.map(item => ({ ...item }));
+        return render.apply(this, arguments);
+    };
+    backdrop.render.flockGallery = true;
+    if (backdrop.data) backdrop.render();
+}
+
 function setupLoginExtras() {
     const $login = $('.dialog[name="login"]').first();
     if (!$login.length) {
@@ -1938,27 +2185,35 @@ function setupLoginExtras() {
         $holder.append($hint);
     }
 
-    // D's note: a scrollable window on the right, under the theme hint
-    // collapsed to its first line; the header toggles the rest open
-    if (!$(".dNote").length) {
-        const $note = $(`<div class="dNote collapsed"><div class="dNoteHeader"><i class="fas fa-chevron-down dNoteCaret"></i>${D_NOTE_TITLE}</div><div class="dNoteBody">${D_NOTE_BODY}</div></div>`);
-        $note.find(".dNoteHeader").on("click", () => $note.toggleClass("collapsed"));
-        $holder.append($note);
-    }
+    swapLobbyGallery(window.UI?.loginDialog?.backdrop);
 
     // keep them beside the login window as it moves, and hidden while it is closed
     if (setupLoginExtras.follow) return;
     const GAP = 12;
     const place = () => {
         const visible = $login.is(":visible") && !$login.hasClass("dialogInvisible");
-        const $l = $(".dRankLegend"), $h = $(".dThemeHint"), $n = $(".dNote");
+        const $l = $(".dRankLegend"), $h = $(".dThemeHint");
         if (!visible) {
             $l.hide();
             $h.hide();
-            $n.hide();
             return;
         }
-        const r = $login[0].getBoundingClientRect();
+        let r = $login[0].getBoundingClientRect();
+        // 13.5.12's gallery column (.lobbyRight) sits behind a centred login window; slide the
+        // window (and the legend with it) left to clear it, unless the user has dragged it away.
+        const side = document.querySelector(".lobbyRight");
+        const centred = Math.abs(r.left - (window.innerWidth - r.width) / 2) < 3;
+        if (side && side.offsetParent && (centred || Math.round(r.left) === place.nudged)) {
+            const s = side.getBoundingClientRect();
+            const minLeft = ($l.outerWidth() || 150) + GAP + 8;
+            const centre = (window.innerWidth - r.width) / 2;
+            const left = Math.round(Math.max(minLeft, Math.min(centre, s.left - GAP - r.width)));
+            if (left !== Math.round(r.left)) {
+                $login.css("left", left + "px");
+                place.nudged = left;
+                r = $login[0].getBoundingClientRect();
+            }
+        }
         if ($l.length) {
             const w = $l.outerWidth() || 150;
             // left of the window, or below its left edge when the screen is too narrow
@@ -1968,20 +2223,63 @@ function setupLoginExtras() {
             const w = $h.outerWidth() || 220;
             $h.css(r.right + GAP + w <= window.innerWidth - 8 ? { left: r.right + GAP, top: r.top } : { left: Math.max(8, r.right - w), top: r.bottom + GAP }).show();
         }
-        if ($n.length) {
-            const w = $n.outerWidth() || 280;
-            const hintShown = $h.length && $h.is(":visible");
-            if (r.right + GAP + w <= window.innerWidth - 8) {
-                // under the hint, ending at the bottom of the login window
-                const top = hintShown ? $h[0].getBoundingClientRect().bottom + GAP : r.top;
-                $n.css({ left: r.right + GAP, top, maxHeight: Math.max(160, r.bottom - top) }).show();
-            } else {
-                $n.hide(); // no room beside the window on small screens
-            }
-        }
     };
     place();
     setupLoginExtras.follow = setInterval(place, 300);
+}
+
+// First run: ask once whether to use the mod server (crowns and active user counts).
+// Skipped for anyone who already turned it on, and never shown in room frames or the mirror guest.
+function askModServer(force) {
+    try {
+        if (window !== window.top || window.flockMirrorGuest || document.querySelector(".dModAsk")) return;
+        // The top page of the room workspace never gets a room of its own, so read the saved settings here.
+        const settings = window.modSettings || (window.modSettings = loadSettings());
+        if (!settings || (settings.modAsked && !force)) return;
+        const wasOn = !!settings.serverConnection;
+        const card = document.createElement("div");
+        card.className = "dModAsk";
+        card.setAttribute("role", "dialog");
+        card.innerHTML = `
+            <div class="dModAskBox">
+                <h3>Use the mod server?</h3>
+                <p>Turning on the mod server lets you:</p>
+                <ul>
+                    <li>Active users listed</li>
+                    <li>👑 next to your name</li>
+                    <li>Improved sync speed</li>
+                </ul>
+                <p>To do this, flockmoD sends your username and room name to the mod server. Only public rooms are shared, never private or password rooms. Turn it off any time in Mod Settings and the active counts go away.</p>
+                <div class="dModAskButtons">
+                    <button type="button" class="dModAskNo">${wasOn ? "Turn off" : "No thanks"}</button>
+                    <button type="button" class="dModAskYes">${wasOn ? "Keep on" : "Turn on"}</button>
+                </div>
+            </div>`;
+        const answer = (on) => {
+            card.remove();
+            settings.serverConnection = on;
+            settings.modAsked = true;
+            saveSettings(settings);
+            if (!on) {
+                try { if (modsocket) modsocket.disconnect(); } catch (e) { console.error("Mod server:", e); }
+                return;
+            }
+            if (wasOn) return;
+            try {
+                if (!modsocket) modsocket = new ModSocket();
+                modsocket.connect();
+                if (window.room?.connected && modRoomIsPublic(window.room)) {
+                    modsocket.send({ type: "JOIN", id: modsocket.userId, name: window.room.myself.username, room: window.room.name });
+                }
+            } catch (e) { console.error("Mod server:", e); }
+        };
+        card.querySelector(".dModAskYes").addEventListener("click", () => answer(true));
+        card.querySelector(".dModAskNo").addEventListener("click", () => answer(false));
+        document.body.appendChild(card);
+        card.querySelector(".dModAskYes").focus();
+    } catch (e) {
+        console.error("Mod server question:", e);
+    }
 }
 
 // A short wiggle on the crown button (on joining a room).
@@ -2460,14 +2758,14 @@ class TrollMonitor{
         return $("tr").filter(function(){ return this.getAttribute("name") === username; });
     }
 
-    // No ping while the user's own rank is below Moderator and the setting is on.
+    // No ping while the user's own rank is below Trusted User and the setting (trollQuietNotMod) is on.
     // The row still flags; only the sound is muted. Unknown own rank: don't mute.
     quietRoom(){
         const settings = window.modSettings || {};
         if(settings.trollQuietNotMod === false) return false;
         const me = window.room && window.room.myself;
-        if(!me) return false;
-        return !["RM", "FM", "LM", "RO", "GM"].includes(me.rank);
+        if(!me || !me.rank) return false;
+        return !["TU", "RM", "FM", "LM", "RO", "GM"].includes(me.rank);
     }
 
     // The user's own mirror guest (see room-workspace.js) is never judged as a troll
@@ -4222,15 +4520,17 @@ tbody#userlist > tr.myself{
     transition: color 0.8s;
 }
 
+/* the version sits just after the "flockmoD" wordmark below (20px padding + ~180px of 38.4px bold Rubik) */
 .blockwelcome:before {
     content: "v${MOD_VERSION}";
     position: absolute;
-    right: 14px;
-    bottom: 10px;
-    font-size: 12px;
-    font-weight: 500;
+    left: 208px;
+    top: 49px;
+    line-height: 1;
+    font-size: 15px;
+    font-weight: 600;
     letter-spacing: 0.04em;
-    color: var(--bs-secondary-color);
+    color: var(--fm-accent);
     pointer-events: none;
 }
 .blockwelcome:after {
@@ -5010,6 +5310,60 @@ h1, h2, h3, h4, h5, h6 {
 .dropdown-item:hover {
     background: var(--bs-gray-700);
     color: var(--bs-body-color);
+}
+
+/* FlockMod 13.5.12 brush catalog, brush editor and tip gallery. Their
+   colours come from FlockMod's theme file, which this theme replaces. */
+.brushCatalogPanel {
+    background-color: var(--bs-secondary-bg);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+.brushCatalogCategories {
+    background-color: var(--bs-tertiary-bg);
+}
+.brushCatalogCategories a, .brushCatalogClose, .brushCatalogHead span {
+    color: var(--bs-secondary-color);
+}
+.brushCatalogCategories a:hover {
+    background-color: var(--bs-gray-700);
+    color: var(--bs-body-color);
+}
+.brushCatalogCategories a.selected {
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+}
+.brushCatalogCategories a.selected::before {
+    background-color: var(--bs-primary);
+}
+.brushCatalogFoot {
+    border-top: 1px solid var(--bs-border-color);
+}
+.brushCatalogTile.selected, .brushCatalogTile:hover,
+.tipGalleryTile:hover, .tipGalleryTile.selected, .brushEditorPaper.selected {
+    background-color: var(--bs-gray-700);
+}
+.brushCatalogTile.selected, .brushEditorPaper.selected, .brushEditorTipImage, .tipGalleryTile.selected,
+.brushPreviewRow.brushCatalogOpen .brushStrokePreview, .brushPreviewRow.clickable:hover .brushStrokePreview {
+    box-shadow: 0 0 0 2px var(--bs-primary);
+}
+.brushCatalogTile.favorite .brushCatalogStar {
+    color: var(--bs-warning);
+}
+.brushEditorChanged {
+    background-color: var(--bs-primary);
+}
+.brushEditorPaperSample {
+    box-shadow: 0 0 0 1px var(--bs-border-color);
+}
+.tipGalleryInfo {
+    background-color: var(--bs-tertiary-bg);
+}
+.fmList > select {
+    background-color: var(--bs-secondary-bg);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M.5.5 4 4 7.5.5' fill='none' stroke='%23${d.t.replace("#", "")}' stroke-width='1.2'/%3E%3C/svg%3E");
 }
 
 /* Scrollbars */
@@ -6272,6 +6626,61 @@ tbody#userlist {
 .dRankItem.dRankLM{ color: var(--fm-rank-LM); }
 .dRankItem.dRankRO{ color: var(--fm-rank-RO); }
 .dRankItem.dRankGM{ color: var(--fm-rank-GM); }
+.dModAsk{
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(var(--fm-black-rgb), 0.5);
+}
+.dModAskBox{
+    width: min(420px, calc(100vw - 32px));
+    padding: 18px 20px;
+    border-radius: 8px;
+    background-color: var(--fm-panel);
+    border: 1px solid var(--fm-accent);
+    color: var(--fm-text);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    box-shadow: 0 8px 24px rgba(var(--fm-black-rgb), 0.5);
+}
+.dModAskBox h3{
+    margin: 0 0 10px;
+    font-size: 1.1rem;
+    color: var(--fm-emph);
+}
+.dModAskBox p{
+    margin: 0 0 10px;
+}
+.dModAskBox ul{
+    margin: 0 0 10px;
+    padding-left: 1.3em;
+}
+.dModAskBox li{
+    margin-bottom: 4px;
+}
+.dModAskButtons{
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+}
+.dModAskButtons button{
+    padding: 7px 16px;
+    border-radius: 4px;
+    border: 1px solid var(--fm-accent);
+    background: transparent;
+    color: var(--fm-text);
+    cursor: pointer !important;
+    font-weight: 600;
+}
+.dModAskButtons .dModAskYes{
+    background-color: var(--fm-accent);
+    color: var(--fm-on-accent);
+}
+.dModAskButtons button:hover{ filter: brightness(1.12); }
 .dThemeHint{
     pointer-events: auto;
     position: fixed;
@@ -6304,57 +6713,6 @@ tbody#userlist {
 .dThemeHintClose:hover{
     color: var(--fm-emph);
 }
-
-.dNote{
-    pointer-events: auto;
-    position: fixed;
-    z-index: 100000;
-    width: 280px;
-    overflow-y: auto;
-    padding: 12px 14px;
-    border-radius: 6px;
-    background-color: var(--fm-panel);
-    border: 1px solid var(--fm-panel-border);
-    box-shadow: 0 4px 12px rgba(var(--fm-black-rgb), 0.35);
-    color: var(--fm-text);
-    font-size: 0.78rem;
-    line-height: 1.45;
-}
-.dNoteHeader{
-    display: flex;
-    gap: 8px;
-    align-items: baseline;
-    cursor: pointer;
-    user-select: none;
-}
-.dNoteTitle{
-    color: var(--fm-accent);
-    font-weight: 600;
-}
-.dNoteCaret{
-    color: var(--fm-accent);
-    font-size: 0.7rem;
-    transition: transform 0.2s ease;
-}
-.dNote.collapsed .dNoteCaret{
-    transform: rotate(-90deg);
-}
-.dNoteBody{
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--fm-panel-border);
-}
-.dNote.collapsed .dNoteBody{
-    display: none;
-}
-.dNote p{
-    margin: 0 0 8px;
-}
-.dNote p:last-child{
-    margin-bottom: 0;
-}
-.dNote::-webkit-scrollbar{ width: 6px; }
-.dNote::-webkit-scrollbar-thumb{ background: var(--fm-secondary); border-radius: 3px; }
 `;
 // the --fm-* palette variables, from the saved palette (settings update them on preview and apply)
 try { const ls = loadSettings(); applyPaletteVars(ls.palette, ls.customDefaultStyles !== false); } catch (e) { console.error("Palette variables:", e); }

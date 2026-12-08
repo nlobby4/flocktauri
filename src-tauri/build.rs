@@ -7,5 +7,11 @@ fn main() {
     });
     println!("cargo:rerun-if-changed={}", dir);
     println!("cargo:rustc-env=FLOCK_EXT_DIR={}", dir);
-    tauri_build::build()
+    // Listing app commands here generates their permissions (allow-discord-status), which
+    // capabilities/discord.json grants to the remote page.
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(&["discord_status"])),
+    )
+    .expect("failed to run tauri-build");
 }

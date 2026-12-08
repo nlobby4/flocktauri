@@ -1,6 +1,6 @@
 [package]
 name = "flockmoD"
-version = "1.9.2"
+version = "1.10.0"
 description = "Flockmod built with Tauri"
 authors = ["you"]
 edition = "2021"
@@ -17,6 +17,7 @@ tauri = { version = "2", features = ["devtools"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+discord-rich-presence = "1.1.0"
 
 [profile.release.package.wry]
 debug = true

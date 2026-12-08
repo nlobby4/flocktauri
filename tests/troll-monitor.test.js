@@ -117,7 +117,7 @@ console.log = log;
     check(s.room.users.fast.troll === false, "mirror guest: user.troll stays false");
 }
 {
-    // the ping is muted when the user is not a mod, the row still flags; the setting turns that off
+    // the ping is muted when the user is below Trusted User, the row still flags; the setting turns that off
     const a = setup(); a.scribble();
     check(a.pings() > 0, "I am a mod: the troll ping plays");
     const b = setup({ myRank: "UU" }); b.scribble();
@@ -127,6 +127,13 @@ console.log = log;
     check(c.pings() > 0, "I am not a mod, setting off: the ping plays");
     const d = setup({ myRank: null }); d.scribble();
     check(d.pings() > 0, "room.myself missing: the ping plays");
+    const tu = setup({ myRank: "TU" }); tu.scribble();
+    check(tu.pings() > 0, "I am trusted (TU): the ping plays");
+    const ru = setup({ myRank: "RU" }); ru.scribble();
+    check(ru.pings() === 0, "I am RU: no ping");
+    check(ru.flagged.has("fast"), "I am RU: the row still flags");
+    const e = setup({ myRank: "" }); e.scribble();
+    check(e.pings() > 0, "own rank unknown: the ping plays");
 }
 
 {

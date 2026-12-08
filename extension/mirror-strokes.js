@@ -111,10 +111,15 @@
       exit = Math.min(exit, Math.max(a, b));
       if (entry > exit) return null;
     }
-    const pointAt = t => clampPoint({
-      x: start.x + (end.x - start.x) * t,
-      y: start.y + (end.y - start.y) * t
-    }, area);
+    const pointAt = t => {
+      const point = clampPoint({
+        x: start.x + (end.x - start.x) * t,
+        y: start.y + (end.y - start.y) * t
+      }, area);
+      // 13.5.12 per-point pressure: an edge point gets the pressure between its neighbours.
+      if (Number.isFinite(start.p) && Number.isFinite(end.p)) point.p = start.p + (end.p - start.p) * t;
+      return point;
+    };
     return [entry === 0 ? start : pointAt(entry), exit === 1 ? end : pointAt(exit)];
   }
 
@@ -222,7 +227,9 @@
     }
 
     pen(action, point) {
-      return { command: "BC", action, ...this.point(point) };
+      const packet = { command: "BC", action, ...this.point(point) };
+      if (Number.isFinite(point.p)) packet.p = point.p;
+      return packet;
     }
 
     reset() {
@@ -442,6 +449,9 @@
       }
       if (!this.previous) return [];
 
+      // Leaving the area doesn't lift the guest's pen: it holds at the edge
+      // point where the stroke left and runs straight to where it comes back
+      // in, so one stroke stays one stroke. Only the real pen up lifts it.
       const segment = clipSegment(this.previous, point, bounds);
       const packets = [];
       if (segment) {
@@ -450,16 +460,21 @@
         if (entering) {
           this.tip = start;
           packets.push(this.pen("Pd", start));
+        } else if (!samePoint(this.tip, start)) {
+          // Coming back in after being outside.
+          packets.push(this.pen("Pm", start));
+          this.tip = start;
         }
         const exitsArea = !isInside(point, bounds);
         if ((action === "Pm" || entering || exitsArea) && !samePoint(this.tip, end)) packets.push(this.pen("Pm", end));
         this.tip = end;
-        if (action === "Pu" || exitsArea) {
-          packets.push(this.pen("Pu", end));
-          this.tip = null;
-        }
       }
-      this.previous = action === "Pu" ? null : point;
+      if (action === "Pu") {
+        if (this.tip) packets.push(this.pen("Pu", this.tip));
+        this.previous = this.tip = null;
+      } else {
+        this.previous = point;
+      }
       return packets;
     }
 

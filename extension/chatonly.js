@@ -67,6 +67,11 @@
         if (typeof d.value === "function") StandIn.prototype[k] = function () {};
       }
     }
+    // Keep static members (such as PenSurface.chooseSlateMemory) that the client's startup calls.
+    for (const k of Object.getOwnPropertyNames(Orig)) {
+      if (["length", "name", "prototype", "caller", "arguments"].includes(k)) continue;
+      Object.defineProperty(StandIn, k, Object.getOwnPropertyDescriptor(Orig, k));
+    }
     return StandIn;
   }
   const trigger = (obj, ev) => { try { $(obj).triggerHandler(ev.getEvent()); } catch (e) {} };
@@ -97,7 +102,7 @@
 
   // Drawing dialogs are never built. Chat, login, settings, PMs, friends,
   // profiles, room manager, reports and the rest stay real.
-  const NO_DIALOGS = new Set(["undo", "save", "upload", "brushdesigner", "brushgallery", "color", "animation", "imageviewer", "sync", "galleryimage", "usergallery"]);
+  const NO_DIALOGS = new Set(["undo", "save", "upload", "brushdesigner", "brushgallery", "brusheditor", "tipgallery", "color", "animation", "imageviewer", "sync", "galleryimage", "usergallery"]);
   // Drawing widgets are never built either: tool bar, tool options, colour
   // wheel and box, presets, layers, animation, picture-in-picture, the tablet
   // menu, the selection toolbar and the zoom/colour bottom bar.

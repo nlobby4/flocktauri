@@ -18,9 +18,9 @@ const pen = (action, x, y) => bc(action, { x, y });
   assert.deepEqual(relay.relay(pen("Pm", 25, 30)), [], "idle movement is ignored");
   assert.deepEqual(relay.relay(pen("Pd", 25, 30)), [pen("Pd", 55, 30)]);
   assert.deepEqual(relay.relay(pen("Pm", 45, 30)), [pen("Pm", 35, 30)]);
-  assert.deepEqual(relay.relay(pen("Pm", 85, 40)), [pen("Pm", 10, 36.25), pen("Pu", 10, 36.25)]);
+  assert.deepEqual(relay.relay(pen("Pm", 85, 40)), [pen("Pm", 10, 36.25)], "leaving the area keeps the guest's pen down at the edge");
   assert.deepEqual(relay.relay(pen("Pm", 90, 45)), []);
-  assert.deepEqual(relay.relay(pen("Pm", 50, 35)), [pen("Pd", 10, 40), pen("Pm", 30, 35)]);
+  assert.deepEqual(relay.relay(pen("Pm", 50, 35)), [pen("Pm", 10, 40), pen("Pm", 30, 35)], "coming back in runs straight from the exit to the entry point");
   assert.deepEqual(relay.relay(pen("Pu", 40, 35)), [pen("Pu", 40, 35)]);
   assert.deepEqual(relay.relay(pen("Pm", 25, 30)), []);
   assert.deepEqual(relay.reset(), []);
@@ -30,9 +30,9 @@ const pen = (action, x, y) => bc(action, { x, y });
   const relay = new StrokeRelay(area, "both");
   assert.deepEqual(relay.relay(pen("Pd", 0, 40)), []);
   assert.deepEqual(relay.relay(pen("Pm", 80, 40)), [
-    pen("Pd", 70, 40), pen("Pm", 10, 40), pen("Pu", 10, 40)
+    pen("Pd", 70, 40), pen("Pm", 10, 40)
   ], "a sampled segment can cross the area with both endpoints outside");
-  assert.deepEqual(relay.relay(pen("Pu", 80, 80)), []);
+  assert.deepEqual(relay.relay(pen("Pu", 80, 80)), [pen("Pu", 10, 40)], "pen up outside lifts at the edge where the stroke left");
   assert.deepEqual(relay.relay(pen("Pd", 0, 15)), []);
   assert.deepEqual(relay.relay(pen("Pu", 80, 15)), [], "a parallel segment outside has no intersection");
   assert.deepEqual(relay.relay(pen("Pd", 80, 30)), []);
@@ -44,6 +44,25 @@ const pen = (action, x, y) => bc(action, { x, y });
 }
 
 {
+  // A stroke that wanders out of the area and back stays one stroke on the guest: one Pd, one Pu,
+  // with per-point pressure kept, edge points included.
+  const relay = new StrokeRelay(area);
+  const press = (action, x, y, p) => bc(action, { x, y, p });
+  const out = [
+    press("Pd", 25, 30, 0.2), press("Pm", 45, 30, 0.4), press("Pm", 85, 30, 0.8),
+    press("Pm", 90, 50, 0.6), press("Pm", 50, 50, 0.2), press("Pm", 40, 40, 0.5), press("Pu", 40, 40, 0.5)
+  ].flatMap(packet => relay.relay(packet));
+  const actions = out.map(packet => packet.action);
+  assert.equal(actions.filter(a => a === "Pd").length, 1, `one pen down: ${actions}`);
+  assert.equal(actions.filter(a => a === "Pu").length, 1, `one pen up: ${actions}`);
+  assert.equal(actions.at(-1), "Pu");
+  assert.deepEqual(out.slice(0, 3), [press("Pd", 55, 30, 0.2), press("Pm", 35, 30, 0.4), press("Pm", 10, 30, 0.65)],
+    "the exit point on the edge gets the pressure between its neighbours");
+  assert.deepEqual(out[3], press("Pm", 10, 50, 0.4), "re-entry runs to the entry point with its pressure");
+  assert(out.every(packet => Number.isFinite(packet.p)), "every pen packet carries pressure");
+}
+
+{
   const relay = new StrokeRelay(area);
   relay.relay(pen("Pd", 20, 30));
   assert.deepEqual(relay.relay(bc("Pcl")), [bc("Pcl")]);
@@ -51,6 +70,24 @@ const pen = (action, x, y) => bc(action, { x, y });
   relay.relay(pen("Pd", 20, 30));
   assert.deepEqual(relay.reset(), [pen("Pu", 60, 30)]);
   assert.deepEqual(relay.relay(pen("Pu", 40, 30)), []);
+}
+
+{
+  // A stroke that leaves the area stays open, carries on when it comes back, and a Cancel removes it on the guest
+  const relay = new StrokeRelay(area);
+  assert.deepEqual(relay.relay(pen("Pd", 25, 30)), [pen("Pd", 55, 30)]);
+  assert.deepEqual(relay.relay(pen("Pm", 45, 30)), [pen("Pm", 35, 30)]);
+  assert.deepEqual(relay.relay(pen("Pm", 85, 40)), [pen("Pm", 10, 36.25)], "a stroke leaving the area stays open");
+  assert.deepEqual(relay.relay(pen("Pm", 90, 45)), []);
+  assert.deepEqual(relay.relay(pen("Pm", 50, 35)), [pen("Pm", 10, 40), pen("Pm", 30, 35)], "and carries on when it comes back");
+  assert.deepEqual(relay.relay(bc("Pcl")), [bc("Pcl")], "a cancel removes the stroke on the guest");
+  assert.deepEqual(relay.relay(pen("Pd", 25, 30)), [pen("Pd", 55, 30)]);
+  assert.deepEqual(relay.relay(bc("Bop", { option: "pressure", value: [true, 0.5] })), [bc("Bop", { option: "pressure", value: [true, 0.5] })]);
+  assert.deepEqual(relay.relay(pen("Pm", 45, 30)), [pen("Pm", 35, 30)]);
+  assert.deepEqual(relay.relay(pen("Pm", 85, 40)), [pen("Pm", 10, 36.25)]);
+  assert.deepEqual(relay.relay(pen("Pu", 90, 45)), [pen("Pu", 10, 36.25)], "the stroke is committed at pen up");
+  relay.relay(pen("Pd", 25, 30));
+  assert.deepEqual(relay.reset(), [pen("Pu", 55, 30)], "a pause or area change mid-stroke commits it");
 }
 
 {
@@ -376,3 +413,5 @@ decodeTests().then(() => console.log("Mirror stroke tests passed"), error => {
   console.error(error);
   process.exit(1);
 });
+
+console.log("mirror ok");

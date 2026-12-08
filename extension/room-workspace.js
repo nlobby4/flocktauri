@@ -107,6 +107,7 @@
     return { points, layers };
   }
 
+
   function clampPercent(value) {
     value = Math.round(Number(value));
     return Number.isFinite(value) ? Math.max(-100, Math.min(100, value)) : 0;
@@ -170,6 +171,7 @@
         value => saveModSetting("mirrorMode", value));
       this.direction = labeled("Mode", this.flip, "flock-mirror-field flock-mirror-mode");
 
+
       this.advanced = element("details", "flock-mirror-advanced");
       const summary = element("summary", "", "More options");
       this.source = this.select("mirror-source", [["", "Your strokes"]], value => saveModSetting("mirrorSource", value));
@@ -215,9 +217,12 @@
       this.saveButton = element("button", "btn btn-sm btn-secondary", "Save");
       this.saveButton.name = "mirror-save";
       this.saveButton.addEventListener("click", () => this.save());
+      // Area tools in a grid, then the main actions on their own row.
+      this.tools = element("div", "flock-mirror-tools");
+      this.tools.append(this.area, this.board, this.moveButton, this.saveButton);
       const actions = element("div", "flock-room-dropdown-actions flock-mirror-actions");
-      actions.append(this.board, this.area, this.moveButton, this.saveButton, this.power, this.toggle);
-      this.menu.append(header, this.status, this.direction, actions, this.advanced);
+      actions.append(this.power, this.toggle);
+      this.menu.append(header, this.status, this.direction, this.tools, actions, this.advanced);
       document.body.append(this.menu);
       document.addEventListener("pointerdown", event => {
         // While waiting for you to drag a box, clicks on the board are the point.
@@ -318,7 +323,14 @@
     // Resize handles show only while the panel is open.
     syncHandles() {
       const outline = this.slot?.outline;
-      if (outline) outline.toggleAttribute("data-editing", !this.menu.hidden && !this.wholeBoard && !this.arming);
+      const editing = Boolean(outline) && !this.menu.hidden && !this.wholeBoard && !this.arming;
+      if (outline) outline.toggleAttribute("data-editing", editing);
+      // FlockMod's floating toolbars (selection, upload) can sit over the area's handles; let presses through while resizing.
+      const docs = new Set([outline?.ownerDocument, document]);
+      for (const room of this.workspace.rooms || []) docs.add(room.frame?.contentDocument);
+      for (const doc of docs) {
+        doc?.querySelectorAll(".floatingToolbar").forEach(bar => bar.classList.toggle("flock-mirror-passthrough", editing));
+      }
     }
 
     select(name, options, save) {
@@ -365,6 +377,7 @@
     get wholeBoard() {
       return window.modSettings?.mirrorExtent === "board";
     }
+
 
     // Signed percentages of the mirrored area's width and height.
     get offsetPercent() {
@@ -568,11 +581,14 @@
       this.saveButton.hidden = !this.areaFor(slot?.source || active);
       this.saveButton.disabled = Boolean(slot && slot.source !== active);
       this.board.hidden = Boolean(slot) || this.wholeBoard;
+      this.tools.hidden = [...this.tools.children].every(button => button.hidden);
       const copying = this.sourceUser ? `, copying ${this.sourceUser}` : "";
+      const queued = "";
+      const notice = this.notice && Date.now() - this.notice.time < 30000 ? ` ${this.notice.text}` : "";
       this.status.textContent = this.hint
         || (slot && armed ? "Drag a box on the board to select the new area." : "")
         || (paused ? `Paused. ${slot.name} is still in #${slot.source.name}.` : "")
-        || (slot ? (slot.connected ? `Mirroring as ${slot.name} in #${slot.source.name}${copying}.` : `Joining #${slot.source.name}…`) : "")
+        || (slot ? (slot.connected ? `Mirroring as ${slot.name} in #${slot.source.name}${copying}.${queued}${notice}` : `Joining #${slot.source.name}…${notice}`) : "")
         || this.failure
         || (armed ? "Drag a box on the board to select the area. Mirror starts when you let go." : "")
         || (this.wholeBoard && ready ? `Mirrors across the whole board in #${active.name}.` : "")
@@ -688,6 +704,17 @@
       this.drawOutline(slot, area);
     }
 
+
+    toolPackets(surface) {
+      const brush = surface.getCurrentBrush();
+      return [
+        { command: "BC", action: "Bch", brush },
+        { command: "BC", action: "Cch", color: surface.drawColor },
+        { command: "BC", action: "La", layer: surface.currentLayer },
+        ...this.brushOptions(surface, brush)
+      ];
+    }
+
     drawOutline(slot, { x, y, w, h }) {
       if (!slot.outline) {
         slot.outline = element("div", "flock-mirror-outline");
@@ -782,9 +809,9 @@
         this.fail(slot, mirrorJoinErrors[event.code] || "The server refused the join.");
       };
       const failed = socket.commandRegistry.commands.FAIL;
-      failed.execute = event => this.fail(slot, mirrorJoinErrors[event.reason] || "The server refused the connection.");
+      failed.execute = event => this.dropped(slot, mirrorJoinErrors[event.reason] || "The server refused the connection.", event.reason);
       $(socket).on("socketDisconnected.flockMirror", event => {
-        if (!event.intentional) this.fail(slot, "The connection closed.");
+        if (!event.intentional) this.dropped(slot, "The connection closed.");
       });
       $(room).on("youLeft.flockMirror", () => this.fail(slot, "The mirror left the room."));
       $(room).on("roomConnected.flockMirror", () => queueMicrotask(() => {
@@ -813,13 +840,7 @@
     syncTools(slot) {
       const surface = this.sourceSurface(slot);
       if (!surface || slot.paused) return;
-      const brush = surface.getCurrentBrush();
-      const packets = [
-        { command: "BC", action: "Bch", brush },
-        { command: "BC", action: "Cch", color: surface.drawColor },
-        { command: "BC", action: "La", layer: surface.currentLayer },
-        ...this.brushOptions(surface, brush)
-      ];
+      const packets = this.toolPackets(surface);
       if (slot.syncedGeneration !== slot.generation) {
         for (const code of surface.modifiersDown || []) packets.push({ command: "BC", action: "Mfd", code });
         slot.syncedGeneration = slot.generation;
@@ -836,15 +857,15 @@
       this.send(slot, this.translate(slot, packets, surface, resolved));
     }
 
-    translate(slot, packets, surface, resolved = null) {
+    translate(slot, packets, surface, resolved = null, relay = slot.relay) {
       return packets.flatMap(packet => {
         if (packet?.command === "IMG") {
           this.image(slot, packet);
           return [];
         }
-        const relayed = slot.relay.relay(packet, packet?.action === "Brp" ? resolved : null);
+        const relayed = relay.relay(packet, packet?.action === "Brp" ? resolved : null);
         if (surface && packet?.command === "BC" && packet.action === "Bch") {
-          for (const option of this.brushOptions(surface, packet.brush)) relayed.push(...slot.relay.relay(option));
+          for (const option of this.brushOptions(surface, packet.brush)) relayed.push(...relay.relay(option));
         }
         return relayed;
       });
@@ -862,7 +883,9 @@
       const selection = source.lastSelection;
       const resolved = selection && Date.now() - selection.time < 1000 ? selection : null;
       if (packets.some(packet => packet?.action === "Brp")) source.lastSelection = null;
-      return { slot, packets: this.translate(slot, packets, source.client.room.myself?.surface, resolved) };
+      const surface = source.client.room.myself?.surface;
+      const relay = slot.relay;
+      return { slot, packets: this.translate(slot, packets, surface, resolved, relay) };
     }
 
     // Your own strokes are copied the moment FlockMod queues them, so the
@@ -966,6 +989,7 @@
           }
         }
         packets = shown;
+        slot.lastSend = Date.now();
         slot.client.socket.send(packets.map(packet => JSON.stringify(packet)).join("\t"));
         slot.client.socket.execFrame();
       }
@@ -980,6 +1004,10 @@
 
     fail(slot, reason) {
       if (this.slot === slot) this.stop(`Couldn’t mirror in #${slot.source.name}. ${reason}`);
+    }
+
+    dropped(slot, reason) {
+      this.fail(slot, reason);
     }
 
     stop(failure = "", renderWorkspace = true) {
@@ -1130,6 +1158,10 @@
         }
       }, { capture: true, passive: false });
       this.initSpacePan();
+      // Re-sort an open Add room list when the bridge connects, drops or sends new room data.
+      window.addEventListener("flockbridge", () => {
+        if (this.picker?.roomChoices && !this.dropdown.hidden) this.showRoomChoices(this.picker, this.picker.roomChoices, true);
+      });
       // Before any room sees the press, so a board gets it with chat already let go.
       window.addEventListener("pointerdown", event => {
         for (const slot of new Set([this.primary, ...this.rooms])) {
@@ -1435,7 +1467,8 @@
         const item = this.entry = element("li", "nav-item flock-room-entry-item");
         item.hidden = true;
         this.add = element("button", "btn btn-sm btn-secondary flock-room-entry", "Add room");
-        this.add.addEventListener("click", event => this.openPicker(event.currentTarget));
+        // A second press on Add room closes the list it opened.
+        this.add.addEventListener("click", event => this.picker ? this.close(this.picker) : this.openPicker(event.currentTarget));
         item.append(this.add);
         const leave = client.ui.topbar.container[0].querySelector('a[name="leaveButton"]');
         this.leaveItem = leave.closest("li");
@@ -1539,9 +1572,17 @@
       if (slot !== this.picker) return;
       if (!fromCache) clearTimeout(slot.loadTimer);
       this.status.classList.remove("flock-room-loading");
+      const bridge = window.flockBridge;
+      const bridgeRooms = bridge?.connected && bridge.rooms?.size ? bridge.rooms : null;
       const choices = (rooms || []).slice().sort((a, b) => b.usercount - a.usercount || String(a.name).localeCompare(String(b.name)));
       this.roomChoices.replaceChildren(...choices.map(room => {
         const choice = element("button", "flock-room-choice", "#" + room.name + " (" + room.usercount + ")");
+        const active = bridgeRooms?.get(String(room.name).toLowerCase())?.active15;
+        if (Number.isFinite(active)) {
+          const badge = element("span", "flock-room-active", " " + active + " active");
+          badge.style.opacity = "0.7";
+          choice.append(badge);
+        }
         choice.addEventListener("click", () => {
           this.roomInput.value = room.name;
           for (const other of this.roomChoices.children) other.setAttribute("aria-selected", String(other === choice));
@@ -1931,6 +1972,7 @@
       if (this.mountedSidebar === slot) return;
       if (this.mountedSidebar) {
         const old = this.mountedSidebar.client;
+        old.ui.brushCatalog?.hide?.();
         old.sidebarParking ||= document.createDocumentFragment();
         old.sidebarParking.append(old.ui.sidebar.container[0]);
       }
@@ -2051,7 +2093,7 @@
       // With several boards each one has its own close button, so the topbar Leave button is redundant.
       // It keeps its space so the buttons around it don't move.
       if (this.leaveItem) this.leaveItem.style.visibility = this.multi ? "hidden" : "";
-      this.add.disabled = Boolean(this.picker) || this.atRoomLimit();
+      this.add.disabled = !this.picker && this.atRoomLimit();
       this.add.title = this.atRoomLimit() ? "Room limit reached (" + this.roomLimit + ")" : "";
       if (this.picker) {
         this.joinButton.disabled = !this.picker.roomChoices || this.picker.refreshing || this.atRoomLimit();
@@ -2216,6 +2258,20 @@
       this.workspace = owner || (window.flockRoomWorkspace = new Workspace());
       this.slot = this.workspace.attach(window, this);
       if (!this.slot) return;
+      // Rooms the lobby list marks with a password, so Discord status never names them.
+      const lobby = ui.loginDialog;
+      if (lobby?.roomList) {
+        const locked = this.workspace.lockedRooms ||= new Set();
+        const roomList = lobby.roomList;
+        lobby.roomList = function (value) {
+          for (const item of value?.rooms || []) {
+            const key = String(item.name).toLowerCase();
+            if (item.password) locked.add(key);
+            else locked.delete(key);
+          }
+          return roomList.apply(this, arguments);
+        };
+      }
       // The name of your mirror guest in this room, if it is here.
       window.flockMirrorGuestName = () => {
         const mirror = this.workspace.mirror.slot;
@@ -2554,6 +2610,20 @@
         node.classList.add("flock-room-shared-dialog-container");
         host.body.append(node);
       }
+      // FlockMod opens the brush catalogue in this room's own screen, which sits
+      // under the workspace (or in a hidden frame). It is made on first open, so
+      // catch it then and open it on the shared page.
+      const ui = this.ui;
+      if (!Object.getOwnPropertyDescriptor(ui, "brushCatalog")?.set) {
+        let catalog = ui.brushCatalog;
+        Object.defineProperty(ui, "brushCatalog", {
+          configurable: true,
+          enumerable: true,
+          get: () => catalog,
+          set: value => { catalog = value; this.shareCatalog(); }
+        });
+      }
+      this.shareCatalog();
       this.originalContextSurface = this.ui.contextMenu.container;
       this.ui.contextMenu.container = this.$(host.body);
       if (this.slot.frame) {
@@ -2571,8 +2641,23 @@
       }
     }
 
+    shareCatalog() {
+      const node = this.ui.brushCatalog?.container?.[0];
+      if (!node || !this.surfaces) return;
+      node.classList.add("flock-room-shared-catalog");
+      const body = this.workspace.root.ownerDocument.body;
+      if (node.parentNode !== body) body.append(node);
+    }
+
     unmountSurfaces() {
       if (!this.surfaces) return;
+      // Detached, the catalogue puts itself back in this room's screen on next open.
+      const catalog = this.ui.brushCatalog;
+      if (catalog?.container?.[0]) {
+        catalog.hide();
+        catalog.container[0].classList.remove("flock-room-shared-catalog");
+        catalog.container[0].remove();
+      }
       this.menuBridge?.abort();
       this.ui.contextMenu.hide();
       this.ui.contextMenu.container = this.originalContextSurface;

@@ -98,5 +98,23 @@ check("override off: variables resolve to FlockMod's --bs-* values", /--fm-accen
 check("override off: no palette colour leaks in", !m.PALETTE_KEYS.some(k => off.toLowerCase().includes(m.DEFAULT_PALETTE[k].toLowerCase())));
 check("applyPaletteVars picks the --bs-* set when the override is off", /themeOn \? buildPaletteVarsCss\(palette\) : buildBootstrapVarsCss\(palette\)/.test(src));
 
+// FlockMod 13.5.12 colours its brush catalog, tip gallery and select boxes only in its theme file,
+// which the override replaces: without our own rules the catalog panel is see-through.
+for (const palette of [m.DEFAULT_PALETTE, ...Object.values(m.PALETTE_PRESETS).map(p => p.palette || p)]) {
+    const css = m.buildCustomCss(palette);
+    const varValue = name => (css.match(new RegExp(name.replace(/[-]/g, "\\-") + ":\\s*([^;]+);")) || [])[1];
+    const opaque = value => {
+        const v = (value || "").trim();
+        const ref = v.match(/^var\((--[a-z0-9-]+)\)$/);
+        if (ref) return opaque(varValue(ref[1]));
+        return /^#([0-9a-f]{6}|[0-9a-f]{6}ff)$/i.test(v);
+    };
+    for (const sel of [".brushCatalogPanel", ".brushCatalogCategories", ".tipGalleryInfo", ".fmList > select"]) {
+        const rule = css.match(new RegExp("(^|\\n)" + sel.replace(/[.>]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
+        const bg = rule && (rule[2].match(/background-color:\s*([^;]+);/) || [])[1];
+        check(`theme gives ${sel} an opaque background (${palette.primary})`, opaque(bg), bg);
+    }
+}
+
 console.log(failed ? failed + " check(s) failed" : "all checks passed");
 process.exit(failed ? 1 : 0);

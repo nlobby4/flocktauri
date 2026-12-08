@@ -345,15 +345,17 @@ tbody#userlist > tr.myself{
     transition: color 0.8s;
 }
 
+/* the version sits just after the "flockmoD" wordmark below (20px padding + ~180px of 38.4px bold Rubik) */
 .blockwelcome:before {
     content: "v@@VERSION@@";
     position: absolute;
-    right: 14px;
-    bottom: 10px;
-    font-size: 12px;
-    font-weight: 500;
+    left: 208px;
+    top: 49px;
+    line-height: 1;
+    font-size: 15px;
+    font-weight: 600;
     letter-spacing: 0.04em;
-    color: var(--bs-secondary-color);
+    color: var(--fm-accent);
     pointer-events: none;
 }
 .blockwelcome:after {
@@ -1133,6 +1135,60 @@ h1, h2, h3, h4, h5, h6 {
 .dropdown-item:hover {
     background: var(--bs-gray-700);
     color: var(--bs-body-color);
+}
+
+/* FlockMod 13.5.12 brush catalog, brush editor and tip gallery. Their
+   colours come from FlockMod's theme file, which this theme replaces. */
+.brushCatalogPanel {
+    background-color: var(--bs-secondary-bg);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+.brushCatalogCategories {
+    background-color: var(--bs-tertiary-bg);
+}
+.brushCatalogCategories a, .brushCatalogClose, .brushCatalogHead span {
+    color: var(--bs-secondary-color);
+}
+.brushCatalogCategories a:hover {
+    background-color: var(--bs-gray-700);
+    color: var(--bs-body-color);
+}
+.brushCatalogCategories a.selected {
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+}
+.brushCatalogCategories a.selected::before {
+    background-color: var(--bs-primary);
+}
+.brushCatalogFoot {
+    border-top: 1px solid var(--bs-border-color);
+}
+.brushCatalogTile.selected, .brushCatalogTile:hover,
+.tipGalleryTile:hover, .tipGalleryTile.selected, .brushEditorPaper.selected {
+    background-color: var(--bs-gray-700);
+}
+.brushCatalogTile.selected, .brushEditorPaper.selected, .brushEditorTipImage, .tipGalleryTile.selected,
+.brushPreviewRow.brushCatalogOpen .brushStrokePreview, .brushPreviewRow.clickable:hover .brushStrokePreview {
+    box-shadow: 0 0 0 2px var(--bs-primary);
+}
+.brushCatalogTile.favorite .brushCatalogStar {
+    color: var(--bs-warning);
+}
+.brushEditorChanged {
+    background-color: var(--bs-primary);
+}
+.brushEditorPaperSample {
+    box-shadow: 0 0 0 1px var(--bs-border-color);
+}
+.tipGalleryInfo {
+    background-color: var(--bs-tertiary-bg);
+}
+.fmList > select {
+    background-color: var(--bs-secondary-bg);
+    border: 1px solid var(--bs-border-color);
+    color: var(--bs-body-color);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M.5.5 4 4 7.5.5' fill='none' stroke='%23ecf0f1' stroke-width='1.2'/%3E%3C/svg%3E");
 }
 
 /* Scrollbars */

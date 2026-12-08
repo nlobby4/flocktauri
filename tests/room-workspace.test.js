@@ -42,6 +42,8 @@ function mockSockets() {
     }
   }, true);
   localStorage.setItem("quickLaunch", "true");
+  // The first-run mod server question would cover the page; these tests start as already answered.
+  if (!localStorage.getItem("mod_settings")) localStorage.setItem("mod_settings", JSON.stringify({ modAsked: true }));
   if (!localStorage.getItem("fmod.session")) {
     localStorage.setItem("fmod.session", '{"username":"Tester","token":null,"rank":"UU"}');
   }
@@ -103,7 +105,7 @@ function mockSockets() {
           command: "ENTERED", room: p.room, sessionId: p.room, capacity: 20, description: "",
           hidden: false, size: p.room === "gamma" ? "2L" : "SM", type: "N", numlayers: 1, background: "#eeeeee", lockedlayers: [],
           you: { name: this.username, rank: "UU", muted: false, silenced: false,
-            privileges: { chat: true, draw: true, pload: true, sendprivatemessages: true }, tools: {} }
+            privileges: { chat: true, draw: true, pload: true, sendprivatemessages: true }, tools: Object.fromEntries(["drag", "rotate", "picker", "selection", "pen", "eraser", "text", "line", "rect", "ellipse", "fill", "blend", "pixel", "custom", "blur"].map(t => [t, true])) }
         });
         this.emit({ command: "INTHEROOM", users: [], isquickreconnect: false });
         this.emit({ command: "JOINED", username: "user_" + p.room, rank: "UU" });
@@ -381,7 +383,7 @@ async function check() {
   await until(() => evaluate("!document.querySelector('.splashScreen')?.getBoundingClientRect().width"), "splash screen gone", 10000);
   await checkChatLeavesBoardUsable(0, 'one room');
   await checkHeldPicker(0, 'one room');
-  // Pen pressure comes through in 50 steps.
+  // Pen pressure goes out per point: FlockMod 13.5.12 puts it on each Pd/Pm packet.
   {
     const point = await evaluate(`(() => { const node = flockRoomWorkspace.rooms[0].client.ui.boardContainer[0], b = node.getBoundingClientRect();
       for (let y = Math.max(60, b.top + 10); y < Math.min(innerHeight - 60, b.bottom - 60); y += 12)
@@ -392,15 +394,12 @@ async function check() {
     const pen = (type, dx, force, buttons) => cdp('Input.dispatchMouseEvent', { type, x: point.x + dx, y: point.y,
       button: buttons || type !== 'mouseMoved' ? 'left' : 'none', buttons, clickCount: 1, pointerType: 'pen', force });
     await pen('mousePressed', 0, 0.5, 1);
-    const seen = [];
-    for (const [i, force] of [0.26, 0.34, 0.58, 0.9].entries()) {
-      await pen('mouseMoved', 6 * (i + 1), force, 1);
-      seen.push(await evaluate("room.myself.surface.getBrushOption('pressure')[1]"));
-    }
+    for (const [i, force] of [0.26, 0.34, 0.58, 0.9].entries()) await pen('mouseMoved', 6 * (i + 1), force, 1);
     await pen('mouseReleased', 24, 0, 0);
-    assert.deepEqual(seen, [0.26, 0.34, 0.58, 0.9], 'pen pressure keeps 0.02 steps');
-    assert.deepEqual(await evaluate("[room.myself.surface.brushHandler.brush.options.pressure.step, zeroToOnePercentage(0.58)]"), [0.02, 58]);
     await delay(400);
+    const pressures = await evaluate(`testSocket.packets.slice(${sentBefore})
+      .filter(p => p.command === 'BC' && (p.action === 'Pd' || p.action === 'Pm')).map(p => p.action + ':' + p.p)`);
+    assert.deepEqual(pressures, ['Pd:0.5', 'Pm:0.26', 'Pm:0.34', 'Pm:0.58', 'Pm:0.9'], 'each pen packet carries its own pressure');
     await evaluate(`testSocket.packets.length = ${sentBefore}`);
 
     // Single mouse clicks leave dots, and an eraser keeps erasing while pressure changes.
@@ -427,9 +426,12 @@ async function check() {
 
     await pen('mousePressed', 0, 0.5, 1);
     for (let i = 1; i <= 8; i++) await pen('mouseMoved', 3 * i, 0.4 + 0.05 * i, 1);
-    const during = [await alphaAt(6), await alphaAt(15)];
+    // Per-point pressure keeps a layer 0 eraser stroke on the slate until pen up, so the preview counts.
+    const slateAt = dx => evaluate(`(() => { const s = room.myself.surface.brushHandler.brush.contextSlate, at = UI.screenToBoard(${point.x + dx}, ${point.y});
+      return s ? s.getImageData(Math.floor(at.x), Math.floor(at.y), 1, 1).data[3] : 0; })()`);
+    const during = [[await alphaAt(6), await slateAt(6)], [await alphaAt(15), await slateAt(15)]];
     await pen('mouseReleased', 24, 0, 0);
-    for (const pixel of during) assert.notDeepEqual(pixel, filled, 'eraser previews or erases while pressure changes');
+    for (const [pixel, slate] of during) assert.ok(slate > 0 || JSON.stringify(pixel) !== JSON.stringify(filled), 'eraser previews or erases while pressure changes');
     for (const dx of [3, 9, 15, 21]) assert.notDeepEqual(await alphaAt(dx), filled, 'eraser stroke survives pressure changes at ' + dx);
     await delay(400);
     await evaluate(`testSocket.packets.length = ${sentBefore}`);
@@ -457,6 +459,12 @@ async function check() {
     const panel = document.querySelector('.flock-room-dropdown');
     return !panel.hidden;
   })()`), true, 'room list should open');
+  // A second press on Add room closes the list, and the button stays usable.
+  await evaluate("document.querySelector('.flock-room-entry').click()");
+  assert.deepEqual(await evaluate("({ hidden: document.querySelector('.flock-room-dropdown').hidden, disabled: flockRoomWorkspace.add.disabled, picker: flockRoomWorkspace.picker })"),
+    { hidden: true, disabled: false, picker: null }, 'Add room pressed again closes the room list');
+  await evaluate("document.querySelector('.flock-room-entry').click()");
+  assert.equal(await evaluate("!document.querySelector('.flock-room-dropdown').hidden && !flockRoomWorkspace.add.disabled"), true, 'Add room opens the list again');
   await until(() => evaluate("!!document.querySelector('.flock-room-dropdown:not([hidden]) .flock-room-choice')"), "room dropdown choices");
   const pickerBounds = await evaluate(`(() => {
     const panel = document.querySelector('.flock-room-dropdown');
@@ -1013,6 +1021,33 @@ async function check() {
   await syncAll(); await until(() => evaluate("flockRoomWorkspace.rooms.every(s => s.client.toolSurface.getCurrentBrush() === 'eraser')"), "sync clicked tool", 2000);
   await evaluate("flockRoomWorkspace.active.client.ui.sidebar.toolbar.select('pen')");
   await syncAll(); await until(() => evaluate("flockRoomWorkspace.rooms.every(s => s.client.toolSurface.getCurrentBrush() === 'pen')"), "restore clicked tool", 2000);
+  // The Tool options brush menu opens on top, for a room in a frame and for the first room.
+  for (const index of [1, 0]) {
+    await evaluate(`flockRoomWorkspace.select(flockRoomWorkspace.rooms[${index}]);
+      flockRoomWorkspace.rooms[${index}].client.ui.sidebar.toolbar.select('custom')`);
+    const rowPoint = await evaluate(`(() => {
+      const row = flockRoomWorkspace.rooms[${index}].client.ui.sidebar.container[0].querySelector('.brushPreviewRow');
+      const rect = row.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, hittable: row.contains(hit), hit: hit?.outerHTML?.slice(0, 150) };
+    })()`);
+    assert.equal(rowPoint.hittable, true, JSON.stringify(rowPoint));
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: rowPoint.x, y: rowPoint.y, button: "left", buttons: 1, clickCount: 1 });
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: rowPoint.x, y: rowPoint.y, button: "left", clickCount: 1 });
+    const catalog = `flockRoomWorkspace.rooms[${index}].client.ui.brushCatalog`;
+    await until(() => evaluate(`!!${catalog}?.isVisible()`), "brush catalog opens in room " + index, 8000);
+    const seen = await evaluate(`(() => {
+      const panel = ${catalog}.container[0].querySelector('.brushCatalogPanel');
+      const rect = panel.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { onTop: panel.contains(hit), size: rect.width > 100 && rect.height > 100, hit: hit?.outerHTML?.slice(0, 150) };
+    })()`);
+    assert.equal(seen.onTop && seen.size, true, "brush catalog visible in room " + index + ": " + JSON.stringify(seen));
+    await evaluate(`${catalog}.hide()`);
+  }
+  await evaluate("flockRoomWorkspace.select(flockRoomWorkspace.rooms[1]); flockRoomWorkspace.active.client.ui.sidebar.toolbar.select('pen')");
+  await syncAll(); await until(() => evaluate("flockRoomWorkspace.rooms.every(s => s.client.toolSurface.getCurrentBrush() === 'pen')"), "restore pen after catalog", 2000);
   await evaluate("document.activeElement?.blur()");
   await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "e", code: "KeyE", windowsVirtualKeyCode: 69 });
   await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "e", code: "KeyE", windowsVirtualKeyCode: 69 });
@@ -1714,6 +1749,98 @@ async function check() {
   })()`);
   await until(() => evaluate(`testMirrorSocket.packets.some(p => p.action === 'Pd' && Math.abs(p.x - ${betaSize.w - remoteX + offsetX}) < 0.05 && p.y === ${remoteY + offsetY})`), "user-selected strokes and signed percentage offsets", 4000);
   assert.equal(await evaluate(`testMirrorSocket.packets.some(p => p.action === 'Kp' && p.key === 71)`), false, 'text is not mirrored');
+
+  // Everyone mode: every user's strokes go through one queue. The first stroke
+  // is copied live; others wait and play whole with their own user's tools.
+  await showMirrorMenu();
+  // Copy everyone is private only: the public build has no checkbox, so it skips this block.
+  const hasEveryone = await evaluate(`!!${mirrorMenu}.querySelector('[name=mirror-everyone]')`);
+  if (extension === "extension") assert.equal(hasEveryone, true, 'the private build has Copy everyone');
+  if (hasEveryone) {
+  await setMirrorControl("mirror-offset-x", 0);
+  await setMirrorControl("mirror-offset-y", 0);
+  await evaluate(`${betaWindow}.testSocket.emit({ command: "JOINED", username: "user_two", rank: "UU" })`);
+  await until(() => evaluate(`!!${betaWindow}.room.users.user_two`), "user_two joined beta");
+  const setEveryone = on => evaluate(`(() => {
+    const box = ${mirrorMenu}.querySelector('[name=mirror-everyone]');
+    box.checked = ${on};
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await setEveryone(true);
+  await until(() => evaluate("Boolean(flockRoomWorkspace.mirror.slot?.connected && flockRoomWorkspace.mirror.slot.player)"), "Everyone mode on", 4000);
+  assert.equal(await evaluate(`${mirrorMenu}.querySelector('[name=mirror-source]').disabled && !${mirrorMenu}.querySelector('.flock-mirror-speed').hidden`), true,
+    'Everyone mode disables the single-user picker and shows the speed');
+  const overflowing = await evaluate(`(() => {
+    const menu = ${mirrorMenu};
+    menu.querySelector('.flock-mirror-advanced').open = true;
+    // Every button at once, the widest the panel can get.
+    for (const button of menu.querySelectorAll('.flock-mirror-tools .btn, .flock-mirror-actions .btn')) button.hidden = false;
+    menu.querySelector('.flock-mirror-tools').hidden = false;
+    const box = menu.getBoundingClientRect();
+    const out = [...menu.querySelectorAll('button, select, input, label')].filter(el => {
+      if (!el.offsetParent) return false;
+      const r = el.getBoundingClientRect();
+      return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5;
+    }).map(el => el.name || el.textContent.trim());
+    flockRoomWorkspace.mirror.render();
+    return out;
+  })()`);
+  assert.deepEqual(overflowing, [], 'no mirror control sticks out of the panel');
+  if (process.env.FLOCK_SHOTS) {
+    const box = await evaluate(`(() => { const r = ${mirrorMenu}.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    const { data } = await cdp("Page.captureScreenshot", { format: "png", clip: { ...box, scale: 2 } });
+    fs.writeFileSync(path.join(process.env.FLOCK_SHOTS, "mirror-menu-everyone.png"), Buffer.from(data, "base64"));
+  }
+  const everyoneStart = await evaluate("testMirrorSocket.packets.length");
+  const flipX = x => betaSize.w - x;
+  const [ax, ay, bx2, by2] = [bx(.3), by(.3), bx(.6), by(.6)];
+  await evaluate(`(() => {
+    const s = ${betaWindow}.testSocket;
+    s.emit({ command: "BC", action: "Bch", brush: "pen", from: "user_beta" });
+    s.emit({ command: "BC", action: "Bch", brush: "pen", from: "user_two" });
+    s.emit({ command: "BC", action: "Cch", color: "#ff0000", from: "user_beta" });
+    s.emit({ command: "BC", action: "Cch", color: "#00ff00", from: "user_two" });
+    s.emit({ command: "BC", action: "Bop", option: "size", value: 4, from: "user_beta" });
+    s.emit({ command: "BC", action: "Bop", option: "size", value: 12, from: "user_two" });
+    s.emit({ command: "BC", action: "Pd", x: ${ax}, y: ${ay}, from: "user_beta" });
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  await evaluate(`(() => {
+    const s = ${betaWindow}.testSocket;
+    s.emit({ command: "BC", action: "Pd", x: ${bx2}, y: ${by2}, from: "user_two" });
+    s.emit({ command: "BC", action: "Pm", x: ${ax + 5}, y: ${ay}, from: "user_beta" });
+    s.emit({ command: "BC", action: "Pm", x: ${bx2 + 5}, y: ${by2}, from: "user_two" });
+  })()`);
+  const guestStrokes = `(() => {
+    let color = null, size = null, current = null;
+    const strokes = [];
+    let downs = 0;
+    for (const p of testMirrorSocket.packets.slice(${everyoneStart})) {
+      if (p.command !== 'BC') continue;
+      if (p.action === 'Cch') color = p.color.toLowerCase();
+      else if (p.action === 'Bop' && p.option === 'size') size = Number(p.value);
+      else if (p.action === 'Pd') { current = { color, size, x: Math.round(p.x) }; downs++; }
+      else if (p.action === 'Pu' && current) { strokes.push(current); current = null; }
+      else if (p.action === 'Pcl') current = null;
+    }
+    return { strokes, downs };
+  })()`;
+  await until(async () => (await evaluate(guestStrokes)).downs === 1, "the first stroke is copied before its release", 4000);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.deepEqual(await evaluate(guestStrokes), { strokes: [], downs: 1 }, 'the second stroke waits');
+  await evaluate(`(() => {
+    const s = ${betaWindow}.testSocket;
+    s.emit({ command: "BC", action: "Pu", x: ${ax + 5}, y: ${ay}, from: "user_beta" });
+    s.emit({ command: "BC", action: "Pu", x: ${bx2 + 5}, y: ${by2}, from: "user_two" });
+  })()`);
+  await until(async () => (await evaluate(guestStrokes)).strokes.length >= 2, "both released strokes replayed", 4000);
+  const replayed = (await evaluate(guestStrokes)).strokes;
+  assert.deepEqual(replayed.map(({ color, size, x }) => [color, size, x]),
+    [["#ff0000", 4, Math.round(flipX(ax))], ["#00ff00", 12, Math.round(flipX(bx2))]], 'each whole stroke carries its own user\'s colour and size, in release order');
+  assert.equal(await evaluate("flockRoomWorkspace.mirror.slot.player.pending"), 0, 'the queue drains');
+  await setEveryone(false);
+  assert.equal(await evaluate("flockRoomWorkspace.mirror.slot.player"), null, 'Everyone mode turns off');
+  }
   await showMirrorMenu();
   await setMirrorControl("mirror-offset-x", 0);
   await setMirrorControl("mirror-offset-y", 0);
@@ -2010,13 +2137,15 @@ async function check() {
       mirror.moveButton.click();
       const rect = picked[0];
       const sentBefore = testMirrorSocket.packets.length;
+      // Move down 6, or up when the area already touches the board's bottom edge.
+      const dy = rect.y + rect.h + 6 <= source.client.room.board.canvasHeight ? 6 : -6;
       const chunk = { command: "IMG", action: "PARTIAL", ttype: "selection", timestamp: 7, firstPart: true, layerCount: 1, layer: 0,
-        position: 1, max: 1, x: rect.x + 10, y: rect.y + 6, width: rect.w, height: rect.h, rotation: 0, chunk: "AA==", compressed: false };
+        position: 1, max: 1, x: rect.x + 10, y: rect.y + dy, width: rect.w, height: rect.h, rotation: 0, chunk: "AA==", compressed: false };
       mirror.outgoing(source, chunk);
       const area = source.mirrorArea;
-      return { rect, area, moving: Boolean(mirror.moving), sent: testMirrorSocket.packets.length - sentBefore };
+      return { rect, area, dy, moving: Boolean(mirror.moving), sent: testMirrorSocket.packets.length - sentBefore };
     })()`);
-    assert.ok(Math.abs(moveResult.area.x - (moveResult.rect.x + 10)) < 0.01 && Math.abs(moveResult.area.y - (moveResult.rect.y + 6)) < 0.01 &&
+    assert.ok(Math.abs(moveResult.area.x - (moveResult.rect.x + 10)) < 0.01 && Math.abs(moveResult.area.y - (moveResult.rect.y + moveResult.dy)) < 0.01 &&
       moveResult.area.w === moveResult.rect.w && moveResult.area.h === moveResult.rect.h, "the area follows its moved pixels: " + JSON.stringify(moveResult));
     assert.equal(await evaluate("Boolean(flockRoomWorkspace.mirror.slot)"), true, "moving keeps the mirror running");
     // Save opens the gallery dialog on the area's pixels.

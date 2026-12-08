@@ -1,116 +1,365 @@
+
 class BrushStub {
-  constructor(surface) {
-    this.surface = surface;
+  constructor(v1_1) {
+    this.surface = v1_1;
     this.showPen = true;
     this.drawingTool = true;
     this.options = {};
     this.contextSlate = this.surface.slate.getContext();
+    this.scratches = {};
+  }
+  borrow(v1_1, v1_2, v1_3, v1_4 = false, v1_5 = false) {
+    var v1_6 = this.scratches[v1_1];
+    if (!v1_6) {
+      v1_6 = this.scratches[v1_1] = document.createElement("canvas");
+      v1_6.getContext("2d", {
+        willReadFrequently: v1_4
+      });
+      this[v1_1] = v1_6;
+    }
+    v1_2 = Math.ceil(v1_2);
+    v1_3 = Math.ceil(v1_3);
+    if (v1_5) {
+      v1_2 = Math.max(v1_6.width, v1_2);
+      v1_3 = Math.max(v1_6.height, v1_3);
+    }
+    if (v1_6.width != v1_2 || v1_6.height != v1_3) {
+      v1_6.width = v1_2;
+      v1_6.height = v1_3;
+    }
+    return v1_6;
+  }
+  keep(v1_1, v1_2) {
+    this.scratches[v1_1] = v1_2;
+    this[v1_1] = v1_2;
+    return v1_2;
+  }
+  releaseScratch() {
+    for (var v1_1 in this.scratches) {
+      var v1_2 = this.scratches[v1_1];
+      if (v1_2 instanceof HTMLCanvasElement) {
+        v1_2.width = v1_2.height = 0;
+      }
+      this[v1_1] = null;
+    }
+    this.scratches = {};
+  }
+  release() {
+    this.releaseScratch();
   }
   brushStart() {}
   brushStop() {}
-  drawStart(x, y, drawColor) {}
-  drawStep(point, point2, drawColor) {}
-  drawEnd(x, y, drawColor) {}
-  onKeyPress(keyCode) {}
-  onModifierDown(unused) {}
-  onModifierUp(unused) {}
-  onBrushParameter(unused) {}
-  colorChange(strokeStyle) {}
-  colorChanged(unused) {}
-  blendModeChange(unused) {}
-  cursorMove(stepFrom, point) {}
-  optionChange(unused, lineWidth) {}
-  optionChanged(unused, cursor) {}
+  drawStart(v1_1, v1_2, v1_3) {}
+  drawStep(v1_1, v1_2, v1_3) {}
+  drawEnd(v1_1, v1_2, v1_3) {}
+  onKeyPress(v1_1) {}
+  onModifierDown(v1_1) {}
+  onModifierUp(v1_1) {}
+  onBrushParameter(v1_1) {}
+  colorChange(v1_1) {}
+  colorChanged(v1_1) {}
+  blendModeChange(v1_1) {}
+  cursorMove(v1_1, v1_2) {}
+  optionChange(v1_1, v1_2) {}
+  optionChanged(v1_1, v1_2) {}
   cancel() {}
   isUsingSlate() {
     return false;
   }
-  getDistance(x, y, lastX2, lastY2) {
-    return Math.sqrt(Math.pow(lastX2 - x, 2) + Math.pow(lastY2 - y, 2));
+  uploadModeChanged(v1_1) {}
+  slateAttached() {}
+  pending() {
+    return false;
   }
-  calculateLine(x, y, str, str2) {
-    x = parseInt(x);
-    str = parseInt(str);
-    y = parseInt(y);
-    str2 = parseInt(str2);
-    var list = [];
-    var value = Math.abs(str - x);
-    var value2 = Math.abs(str2 - y);
-    var value3 = x < str ? 1 : -1;
-    var value4 = y < str2 ? 1 : -1;
-    var value5 = value - value2;
-    while (true) {
-      list.push(new Point(x, y));
-      if (x === str && y === str2) {
-        break;
-      }
-      var value6 = value5 * 2;
-      if (value6 > -value2) {
-        value5 -= value2;
-        x += value3;
-      }
-      if (value6 < value) {
-        value5 += value;
-        y += value4;
+  settle() {
+    if (PenSurface.slateInMemory) {
+      BrushStub.settleCanvas(this.contextSlate.canvas);
+    }
+  }
+  needsSettle() {
+    return false;
+  }
+  static settleCanvas(v1_1) {
+    if (!v1_1 || !v1_1.width || !v1_1.height) {
+      return;
+    }
+    var v1_2 = BrushStub.pixel || (BrushStub.pixel = document.createElement("canvas").getContext("2d"));
+    v1_2.canvas.width = v1_2.canvas.height = 1;
+    v1_2.drawImage(v1_1, 0, 0, 1, 1, 0, 0, 1, 1);
+  }
+  getDistance(v1_1, v1_2, v1_3, v1_4) {
+    return Math.sqrt(Math.pow(v1_3 - v1_1, 2) + Math.pow(v1_4 - v1_2, 2));
+  }
+  pressureRadius(v1_1) {
+    if (v1_1 === undefined || v1_1 === null) {
+      var v1_2 = this.getOption("pressure");
+      v1_1 = v1_2 && v1_2[0] ? v1_2[1] : 1;
+    }
+    return Math.max(this.getOption("size") * v1_1, 1) / 2;
+  }
+  pressureAffects(v1_1) {
+    var v1_2 = this.hasOption("pressuretarget") ? this.getOption("pressuretarget") : "size";
+    return v1_2 == v1_1 || v1_2 == "both";
+  }
+  pressureEnabled() {
+    return this.hasOption("pressure") && (this.pressureAffects("size") || this.pressureAffects("opacity"));
+  }
+  pressureDisc(v1_1) {
+    var v1_2 = v1_1.p;
+    if (v1_2 === undefined || v1_2 === null) {
+      var v1_3 = this.getOption("pressure");
+      v1_2 = v1_3 && v1_3[0] ? v1_3[1] : 1;
+    }
+    return {
+      x: v1_1.x,
+      y: v1_1.y,
+      r: this.pressureRadius(this.pressureAffects("size") ? v1_2 : 1),
+      a: this.pressureAffects("opacity") ? v1_2 : 1
+    };
+  }
+  pressureMidDisc(v1_1, v1_2) {
+    return {
+      x: (v1_1.x + v1_2.x) / 2,
+      y: (v1_1.y + v1_2.y) / 2,
+      r: (v1_1.r + v1_2.r) / 2,
+      a: (v1_1.a + v1_2.a) / 2
+    };
+  }
+  pressureCurve(v1_1, v1_2, v1_3) {
+    var v1_4 = this.getDistance(v1_1.x, v1_1.y, v1_2.x, v1_2.y) + this.getDistance(v1_2.x, v1_2.y, v1_3.x, v1_3.y);
+    var v1_5 = Math.max(1, Math.min(24, Math.ceil(v1_4 / 3)));
+    var v1_6 = [];
+    for (var v1_7 = 1; v1_7 <= v1_5; v1_7++) {
+      var v1_8 = v1_7 / v1_5;
+      var v1_9 = (1 - v1_8) * (1 - v1_8);
+      var v1_10 = (1 - v1_8) * 2 * v1_8;
+      var v1_11 = v1_8 * v1_8;
+      v1_6.push({
+        x: v1_9 * v1_1.x + v1_10 * v1_2.x + v1_11 * v1_3.x,
+        y: v1_9 * v1_1.y + v1_10 * v1_2.y + v1_11 * v1_3.y,
+        r: v1_9 * v1_1.r + v1_10 * v1_2.r + v1_11 * v1_3.r,
+        a: v1_9 * v1_1.a + v1_10 * v1_2.a + v1_11 * v1_3.a
+      });
+    }
+    return v1_6;
+  }
+  pressurePiece(v1_1, v1_2) {
+    var v1_3 = this.pressureDisc(v1_1[v1_2]);
+    var v1_4 = v1_2 == 1 ? this.pressureDisc(v1_1[0]) : this.pressureMidDisc(this.pressureDisc(v1_1[v1_2 - 1]), v1_3);
+    var v1_5 = this.pressureMidDisc(v1_3, this.pressureDisc(v1_1[v1_2 + 1]));
+    return [v1_4].concat(this.pressureCurve(v1_4, v1_3, v1_5));
+  }
+  pressureStroke(v1_1) {
+    var v1_2 = [this.pressureDisc(v1_1[0])];
+    for (var v1_3 = 1; v1_3 < v1_1.length - 1; v1_3++) {
+      var v1_4 = this.pressurePiece(v1_1, v1_3);
+      for (var v1_5 = 1; v1_5 < v1_4.length; v1_5++) {
+        v1_2.push(v1_4[v1_5]);
       }
     }
-    return list;
+    if (v1_1.length > 1) {
+      v1_2.push(this.pressureDisc(v1_1[v1_1.length - 1]));
+    }
+    return v1_2;
+  }
+  pressureTail(v1_1) {
+    var v1_2 = v1_1.length;
+    var v1_3 = [];
+    if (v1_2 == 0) {
+      return v1_3;
+    }
+    if (v1_2 >= 3) {
+      v1_3.push(this.pressurePiece(v1_1, v1_2 - 2));
+    }
+    var v1_4 = this.pressureDisc(v1_1[v1_2 - 1]);
+    var v1_5 = v1_2 <= 2 ? this.pressureDisc(v1_1[0]) : this.pressureMidDisc(this.pressureDisc(v1_1[v1_2 - 2]), v1_4);
+    v1_3.push([v1_5, v1_4]);
+    return v1_3;
+  }
+  pressureBounds(v1_1, v1_2 = null, v1_3 = 0) {
+    v1_2 = v1_2 || {
+      x0: Infinity,
+      y0: Infinity,
+      x1: -Infinity,
+      y1: -Infinity
+    };
+    for (var v1_4 = 0; v1_4 < v1_1.length; v1_4++) {
+      var v1_5 = v1_1[v1_4];
+      v1_2.x0 = Math.min(v1_2.x0, v1_5.x - v1_5.r - v1_3);
+      v1_2.y0 = Math.min(v1_2.y0, v1_5.y - v1_5.r - v1_3);
+      v1_2.x1 = Math.max(v1_2.x1, v1_5.x + v1_5.r + v1_3);
+      v1_2.y1 = Math.max(v1_2.y1, v1_5.y + v1_5.r + v1_3);
+    }
+    return v1_2;
+  }
+  pressureRect(v1_1, v1_2) {
+    if (!v1_1) {
+      return null;
+    }
+    var v1_3 = Math.max(0, Math.floor(v1_1.x0) - 2);
+    var v1_4 = Math.max(0, Math.floor(v1_1.y0) - 2);
+    var v1_5 = Math.min(v1_2.width, Math.ceil(v1_1.x1) + 2) - v1_3;
+    var v1_6 = Math.min(v1_2.height, Math.ceil(v1_1.y1) + 2) - v1_4;
+    if (v1_5 > 0 && v1_6 > 0) {
+      return {
+        x: v1_3,
+        y: v1_4,
+        width: v1_5,
+        height: v1_6
+      };
+    } else {
+      return null;
+    }
+  }
+  settleFirstPressure() {
+    if (this.firstPressureSettled || this.clicks.length == 0) {
+      return false;
+    }
+    this.firstPressureSettled = true;
+    var v1_1 = this.clicks[0];
+    var v1_2 = this.surface.pointPressure;
+    if (this.clicks.length == 1 && v1_2 !== undefined) {
+      if (v1_1.p !== undefined) {
+        v1_1.p = Math.min(v1_1.p, v1_2);
+      }
+    }
+    return true;
+  }
+  pressurePath(v1_1, v1_2 = true, v1_3 = new Path2D()) {
+    for (var v1_4 = 0; v1_4 < v1_1.length; v1_4++) {
+      var v1_5 = v1_1[v1_4];
+      v1_3.moveTo(v1_5.x + v1_5.r, v1_5.y);
+      v1_3.arc(v1_5.x, v1_5.y, v1_5.r, 0, Math.PI * 2);
+      if (v1_2) {
+        if (v1_4 > 0) {
+          this.pressureHull(v1_3, v1_1[v1_4 - 1], v1_5);
+        }
+      }
+    }
+    return v1_3;
+  }
+  pressureHull(v1_1, v1_2, v1_3) {
+    var v1_4 = v1_3.x - v1_2.x;
+    var v1_5 = v1_3.y - v1_2.y;
+    var v1_6 = Math.sqrt(v1_4 * v1_4 + v1_5 * v1_5);
+    if (v1_6 <= Math.abs(v1_2.r - v1_3.r)) {
+      return;
+    }
+    var v1_7 = Math.atan2(v1_5, v1_4);
+    var v1_8 = Math.acos((v1_2.r - v1_3.r) / v1_6);
+    var v1_9 = [[v1_2.x + v1_2.r * Math.cos(v1_7 + v1_8), v1_2.y + v1_2.r * Math.sin(v1_7 + v1_8)], [v1_3.x + v1_3.r * Math.cos(v1_7 + v1_8), v1_3.y + v1_3.r * Math.sin(v1_7 + v1_8)], [v1_3.x + v1_3.r * Math.cos(v1_7 - v1_8), v1_3.y + v1_3.r * Math.sin(v1_7 - v1_8)], [v1_2.x + v1_2.r * Math.cos(v1_7 - v1_8), v1_2.y + v1_2.r * Math.sin(v1_7 - v1_8)]];
+    var v1_10 = 0;
+    for (var v1_11 = 0; v1_11 < 4; v1_11++) {
+      var v1_12 = v1_9[v1_11];
+      var v1_13 = v1_9[(v1_11 + 1) % 4];
+      v1_10 += v1_12[0] * v1_13[1] - v1_13[0] * v1_12[1];
+    }
+    if (v1_10 < 0) {
+      v1_9.reverse();
+    }
+    v1_1.moveTo(v1_9[0][0], v1_9[0][1]);
+    for (var v1_11 = 1; v1_11 < 4; v1_11++) {
+      v1_1.lineTo(v1_9[v1_11][0], v1_9[v1_11][1]);
+    }
+  }
+  calculateLine(v1_1, v1_2, v1_3, v1_4) {
+    v1_1 = parseInt(v1_1);
+    v1_3 = parseInt(v1_3);
+    v1_2 = parseInt(v1_2);
+    v1_4 = parseInt(v1_4);
+    var v1_5 = [];
+    var v1_6 = Math.abs(v1_3 - v1_1);
+    var v1_7 = Math.abs(v1_4 - v1_2);
+    if (!isFinite(v1_6) || !isFinite(v1_7) || v1_6 > 20000 || v1_7 > 20000) {
+      return v1_5;
+    }
+    var v1_8 = v1_1 < v1_3 ? 1 : -1;
+    var v1_9 = v1_2 < v1_4 ? 1 : -1;
+    var v1_10 = v1_6 - v1_7;
+    while (true) {
+      v1_5.push(new Point(v1_1, v1_2));
+      if (v1_1 === v1_3 && v1_2 === v1_4) {
+        break;
+      }
+      var v1_11 = v1_10 * 2;
+      if (v1_11 > -v1_7) {
+        v1_10 -= v1_7;
+        v1_1 += v1_8;
+      }
+      if (v1_11 < v1_6) {
+        v1_10 += v1_6;
+        v1_2 += v1_9;
+      }
+    }
+    return v1_5;
   }
   getSync() {
     return null;
   }
   setSync() {}
-  hasOption(key) {
-    return key in this.options;
+  hasOption(v1_1) {
+    return v1_1 in this.options;
   }
-  isOptionReadOnly(key) {
-    if (key in this.options) {
-      return this.options[key].readOnly;
+  isOptionReadOnly(v1_1) {
+    if (v1_1 in this.options) {
+      return this.options[v1_1].readOnly;
     }
     return false;
   }
-  setOptionReadOnly(key, readOnly) {
-    if (key in this.options) {
-      this.options[key].readOnly = readOnly;
+  setOptionReadOnly(v1_1, v1_2) {
+    if (v1_1 in this.options) {
+      this.options[v1_1].readOnly = v1_2;
       return true;
     }
     return false;
   }
-  getOptionObject(key) {
-    if (key in this.options) {
-      return this.options[key];
+  getOptionObject(v1_1) {
+    if (v1_1 in this.options) {
+      return this.options[v1_1];
     }
     return null;
   }
-  getOption(key) {
-    if (key in this.options) {
-      return this.options[key].value;
+  getOption(v1_1) {
+    if (v1_1 in this.options) {
+      return this.options[v1_1].value;
     }
     return null;
   }
-  setOption(key, value) {
-    if (key in this.options) {
-      this.optionChange(key, value);
-      this.options[key].value = value;
-      this.optionChanged(key, value);
+  setOption(v1_1, v1_2) {
+    if (v1_1 in this.options) {
+      var v1_3 = this.options[v1_1].sanitize(v1_2);
+      if (v1_3 === undefined) {
+        console.warn("Brush option refused:", v1_1, typeof v1_2 == "string" ? v1_2.slice(0, 80) : v1_2);
+        return false;
+      }
+      v1_2 = v1_3;
+      this.optionChange(v1_1, v1_2);
+      this.options[v1_1].value = v1_2;
+      this.optionChanged(v1_1, v1_2);
+      if (v1_1 == "pressuretarget") {
+        if (v1_2 != "none") {
+          this.lastPressureTarget = v1_2;
+        }
+      }
       return true;
     }
     return false;
   }
   getOptions() {
-    var obj = {};
-    $.each(this.options, function (key, value) {
-      obj[key] = value.value;
+    var v1_1 = {};
+    $.each(this.options, function (v2_1, v2_2) {
+      v1_1[v2_1] = v2_2.value;
     });
-    return obj;
+    return v1_1;
   }
-  setOptions(value) {
-    var self = this;
-    $.each(value, function (key, value) {
-      self.options[key].value = value;
+  setOptions(v1_1) {
+    var v1_2 = this;
+    $.each(v1_1, function (v2_1, v2_2) {
+      v1_2.options[v2_1].value = v2_2;
     });
   }
 }
+
 class BrushDrag extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -124,6 +373,7 @@ class BrushDrag extends BrushStub {
     this.surface.cursor.changePointer("invisible");
   }
 }
+
 class BrushRotate extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -137,6 +387,7 @@ class BrushRotate extends BrushStub {
     this.surface.cursor.changePointer("invisible");
   }
 }
+
 class BrushPicker extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -156,18 +407,14 @@ class BrushPicker extends BrushStub {
     }
   }
 }
+
 class BrushSelection extends BrushStub {
   constructor(surface) {
     super(surface);
     this.clicks = [];
     this.start;
     this.end;
-    this.offset = 0;
-    this.animationId = null;
     this.marchingAnts = surface.isMyself;
-    this.animationFPS = 12;
-    this.lastAnimationTime = 0;
-    this.lastPosition;
     this.ended = false;
     this.moved = false;
     this.options = {};
@@ -179,9 +426,8 @@ class BrushSelection extends BrushStub {
     this.options.rightclick = new RightClickOption("selection");
     this.options.allowedlayers = new AllowedLayersOption([]);
     this.options.cursor = new CursorOption("dot");
-    this.colorLayer;
     this.maxPixels = 100000;
-    this.selectedPixels = new Set();
+    this.clearSelected();
     this.lastStartPoint = null;
     this.threshold = 55;
   }
@@ -192,7 +438,6 @@ class BrushSelection extends BrushStub {
   brushStop() {
     this.cancel();
     this.updateZIndex(false);
-    this.stopAnimation();
     this.surface.setBrushOptionReadOnly("selectiontype", false);
   }
   optionChanged(type, cursor) {
@@ -225,8 +470,7 @@ class BrushSelection extends BrushStub {
   }
   optionChangedMagicLasso(type, cursor) {
     if (type == "expand") {
-      if (this.selectedPixels.size > 0 && this.lastStartPoint) {
-        this.clearSlate();
+      if (this.selectedCount > 0 && this.lastStartPoint) {
         this.removeClicks();
         if (this.detectColorArea(this.lastStartPoint)) {
           var expand = this.getOption("expand");
@@ -234,36 +478,30 @@ class BrushSelection extends BrushStub {
             this.expandSelection(expand);
           }
           this.createSelectionPath();
-          this.redraw();
         }
+        this.updateOutline();
       }
     }
   }
   drawStart(x, y, drawColor) {
     this.ended = false;
     this.moved = false;
-    this.setupSlate();
-    this.clearSlate();
     this.removeClicks();
     if (this.getOption("selectionmode")) {
       this.drawStartMagicLasso(x, y);
     } else {
       this.drawStartManual(x, y);
     }
-    if (this.marchingAnts && this.animationId == null) {
-      this.startAnimation();
-    }
+    this.updateOutline();
   }
   drawStartManual(x, y) {
     if (this.getOption("selectiontype")) {
       this.addClick(x, y);
-      this.lastPosition = new Point(x, y);
     } else {
       this.start = new Point(x, y);
       this.originalStart = null;
       this.originalEnd = null;
     }
-    this.contextSlate.beginPath();
   }
   drawStartMagicLasso(x, y) {}
   drawStep(point, end, drawColor) {
@@ -280,21 +518,17 @@ class BrushSelection extends BrushStub {
     end.x = Math.min(Math.max(end.x, 0), room.board.canvasWidth);
     end.y = Math.min(Math.max(end.y, 0), room.board.canvasHeight);
     if (this.getOption("selectiontype")) {
-      this.addClick(end.x, end.y);
-      if (this.surface.isMyself && UI.userPreferences.getProperty("strokequality", "high") == "high") {
-        this.redraw();
-      } else if (this.getDistance(this.lastPosition.x, this.lastPosition.y, end.x, end.y) >= 12) {
-        this.contextSlate.moveTo(start.x, start.y);
-        this.contextSlate.lineTo(end.x, end.y);
-        this.contextSlate.stroke();
-        this.lastPosition = new Point(end.x, end.y);
+      if (this.clicks.length >= BrushSelection.MAX_POINTS) {
+        return;
       }
+      this.addClick(end.x, end.y);
+      this.surface.selectionOutline.addPoint(end);
     } else {
       if (!this.start) {
         this.start = start;
       }
-      this.drawRect(this.start, end);
       this.end = end;
+      this.updateOutline();
     }
   }
   drawStepMagicLasso(point, point2) {}
@@ -318,17 +552,19 @@ class BrushSelection extends BrushStub {
       if (expand !== 0) {
         this.applyExpansion(expand);
       } else {
-        this.redraw();
+        this.updateOutline();
       }
     } else {
-      x = Math.min(Math.max(x, 0), this.contextSlate.canvas.width);
-      y = Math.min(Math.max(y, 0), this.contextSlate.canvas.height);
+      x = Math.min(Math.max(x, 0), room.board.canvasWidth);
+      y = Math.min(Math.max(y, 0), room.board.canvasHeight);
       this.end = new Point(x, y);
       this.originalStart = new Point(this.start.x, this.start.y);
       this.originalEnd = new Point(this.end.x, this.end.y);
       var expand = this.getOption("expand");
       if (expand !== 0) {
         this.applyExpansionRect(expand);
+      } else {
+        this.updateOutline();
       }
     }
     if (!this.moved) {
@@ -350,7 +586,7 @@ class BrushSelection extends BrushStub {
     if (expand === 0) {
       this.start = new Point(x, y);
       this.end = new Point(x2, y2);
-      this.redraw();
+      this.updateOutline();
       return;
     }
     var value = x2 >= x ? 1 : -1;
@@ -373,7 +609,7 @@ class BrushSelection extends BrushStub {
     }
     this.start = new Point(x3, y3);
     this.end = new Point(x4, y4);
-    this.redraw();
+    this.updateOutline();
   }
   applyExpansion(expand) {
     if (expand === 0 || this.clicks.length === 0) {
@@ -409,7 +645,7 @@ class BrushSelection extends BrushStub {
         this.clicks[i].y = Math.max(0, Math.min(room.board.canvasHeight, value8));
       }
     }
-    this.redraw();
+    this.updateOutline();
   }
   drawEndMagicLasso(str, str2) {
     var point = new Point(parseInt(str), parseInt(str2));
@@ -420,7 +656,7 @@ class BrushSelection extends BrushStub {
         this.expandSelection(expand);
       }
       this.createSelectionPath();
-      this.redraw();
+      this.updateOutline();
     } else if (this.surface.isMyself) {
       UI.dialogHandler.showAlert(textManager.getString("alerts.txtAreaTooBig"));
     }
@@ -494,10 +730,7 @@ class BrushSelection extends BrushStub {
   removeClicks() {
     this.clicks = [];
     this.end = null;
-    this.selectedPixels = new Set();
-  }
-  clearSlate() {
-    this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
+    this.clearSelected();
   }
   getSync() {
     var options = {
@@ -514,142 +747,64 @@ class BrushSelection extends BrushStub {
       if (this.surface.penPressed) {
         if (syncData.clicks.length > 0) {
           this.drawStart(syncData.clicks[0].x, syncData.clicks[0].y, this.surface.drawColor);
-          for (var i = 1; i < syncData.clicks.length; i++) {
-            this.drawStep(new Point(syncData.clicks[i - 1].x, syncData.clicks[i - 1].y), new Point(syncData.clicks[i].x, syncData.clicks[i].y), this.surface.drawColor);
+          if (!this.getOption("selectionmode")) {
+            var canvasWidth = room.board.canvasWidth;
+            var canvasHeight = room.board.canvasHeight;
+            var count = Math.min(syncData.clicks.length, BrushSelection.MAX_POINTS);
+            for (var i = 1; i < count; i++) {
+              var click = syncData.clicks[i];
+              if (!click || !isFinite(click.x) || !isFinite(click.y)) {
+                continue;
+              }
+              this.addClick(Math.min(Math.max(click.x, 0), canvasWidth), Math.min(Math.max(click.y, 0), canvasHeight));
+            }
+            this.updateOutline();
           }
+          this.moved = syncData.moved;
         }
       } else {
-        this.setupSlate();
-        this.clicks = syncData.clicks.map(click => ({
+        this.clicks = syncData.clicks.slice(0, BrushSelection.MAX_POINTS + 2).map(click => ({
           x: click.x,
           y: click.y
         }));
-        this.redraw();
+        this.ended = true;
+        this.updateOutline();
       }
     } else if (this.surface.penPressed) {
       this.drawStart(syncData.start.x, syncData.start.y, this.surface.drawColor);
     } else {
-      this.setupSlate();
       this.start = syncData.start;
       this.end = syncData.end;
-      if (this.start && this.end) {
-        this.drawRect(this.start, this.end);
-      }
+      this.ended = true;
+      this.updateOutline();
     }
   }
   cancel() {
-    this.clearSlate();
     this.removeClicks();
     this.originalClicks = null;
     this.originalStart = null;
     this.originalEnd = null;
     this.lastStartPoint = null;
+    this.updateOutline();
   }
-  redraw(flag = true, value = false) {
-    this.clearSlate();
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: flag ? 2 : 1,
-      strokeStyle: "#808080",
-      alpha: 1,
-      blendmode: "normal",
-      blur: 0,
-      linedash: flag ? [5, 7] : [],
-      linedashoffset: -this.offset,
-      fillstyle: "rgba(0, 0, 255, 0.3)"
-    });
-    var callback = value ? Math.round : function (value) {
-      return value;
-    };
-    this.contextSlate.beginPath();
+  updateOutline() {
+    var outline = this.surface.selectionOutline;
     if (this.getOption("selectiontype") || this.getOption("selectionmode")) {
-      this.contextSlate.moveTo(callback(this.clicks[0].x), callback(this.clicks[0].y));
-      for (var i = 0; i < this.clicks.length; i++) {
-        this.contextSlate.lineTo(callback(this.clicks[i].x), callback(this.clicks[i].y));
-      }
+      outline.setPoints(this.clicks);
+    } else if (this.start && this.end) {
+      outline.setRect(this.start, this.end);
     } else {
-      this.contextSlate.moveTo(callback(this.start.x), callback(this.start.y));
-      this.contextSlate.lineTo(callback(this.end.x), callback(this.start.y));
-      this.contextSlate.lineTo(callback(this.end.x), callback(this.end.y));
-      this.contextSlate.lineTo(callback(this.start.x), callback(this.end.y));
-      this.contextSlate.lineTo(callback(this.start.x), callback(this.start.y));
+      outline.clear();
     }
-    if (flag) {
-      if (this.ended) {
-        this.contextSlate.fill();
-      }
-      this.contextSlate.stroke();
-    }
-  }
-  startAnimation() {
-    if (this.animationId == null) {
-      this.animate();
-    }
-  }
-  stopAnimation() {
-    if (this.animationId != null) {
-      cancelAnimationFrame(this.animationId);
-      this.animationId = null;
-    }
-  }
-  animate(now) {
-    if (!now) {
-      now = performance.now();
-    }
-    var value = now - this.lastAnimationTime;
-    var ratio = 1000 / this.animationFPS;
-    if (value >= ratio) {
-      this.lastAnimationTime = now - value % ratio;
-      this.offset++;
-      if (this.offset > 24) {
-        this.offset = 0;
-      }
-      if (this.clicks.length > 0 || this.start && this.end) {
-        this.redraw();
-      }
-    }
-    this.animationId = requestAnimationFrame(timestamp => this.animate(timestamp));
-  }
-  setupSlate() {
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: 2,
-      strokestyle: "#808080",
-      alpha: 0.6,
-      blendmode: "normal",
-      blur: 0,
-      linedash: [5, 7]
-    });
-    this.surface.slate.setCSSProperties({
-      alpha: 0.6,
-      blendmode: "normal",
-      blur: 0
-    });
-  }
-  drawRect(point, end) {
-    this.clearSlate();
-    var x = point.x;
-    var y = point.y;
-    var x2 = end.x;
-    var y2 = end.y;
-    if (this.keepRatio) {
-      var minDistance = this.getMinDistance(x2 - x, y2 - y);
-      var value = x2 - x > 0 ? 1 : -1;
-      var value2 = y2 - y > 0 ? 1 : -1;
-      this.contextSlate.strokeRect(x, y, minDistance * value, minDistance * value2);
-    } else {
-      this.contextSlate.strokeRect(x, y, x2 - x, y2 - y);
-    }
+    outline.setFilled(this.ended);
+    outline.setAnimated(this.marchingAnts);
   }
   optionChange(type, lineWidth) {
     if (type == "multilayer") {
       this.updateZIndex(lineWidth);
     } else if (type == "selectiontype") {
-      this.clearSlate();
       this.removeClicks();
-      this.contextSlate.beginPath();
+      this.updateOutline();
     }
   }
   updateZIndex(multilayer) {
@@ -695,30 +850,41 @@ class BrushSelection extends BrushStub {
     this.cancel();
   }
   getSelectedImage(layer) {
-    var list = [];
-    var self = this;
-    return new Promise(function (resolve, reject) {
-      var bounds = self.getBounds();
-      loadImage(room.board.layers[layer].getData()).then(img => {
-        self.contextSlate.save();
-        self.contextSlate.imageSmoothingEnabled = false;
-        self.redraw(false, true);
-        self.contextSlate.closePath();
-        self.contextSlate.clip();
-        self.contextSlate.drawImage(img, 0, 0);
-        self.contextSlate.restore();
-        self.surface.slate.clearCanvasProperties();
-        loadImage(self.surface.slate.getData()).then(img => {
-          loadImage(cropImage(img, Math.round(bounds.x), Math.round(bounds.y), Math.round(bounds.width - bounds.x), Math.round(bounds.height - bounds.y))).then(img => {
-            var options = {
-              position: bounds,
-              img: img,
-              layer: layer
-            };
-            resolve(options);
-          });
-        });
-      });
+    var v1_2 = this;
+    return new Promise(function (v2_1, v2_2) {
+      var v2_3 = v1_2.getBounds();
+      var v2_4 = Math.round(v2_3.x);
+      var v2_5 = Math.round(v2_3.y);
+      var v2_6 = document.createElement("canvas");
+      v2_6.width = Math.max(0, Math.round(v2_3.width - v2_3.x));
+      v2_6.height = Math.max(0, Math.round(v2_3.height - v2_3.y));
+      var v2_7 = v2_6.getContext("2d");
+      v2_7.imageSmoothingEnabled = false;
+      v2_7.translate(-v2_4, -v2_5);
+      v2_7.beginPath();
+      if (v1_2.getOption("selectiontype") || v1_2.getOption("selectionmode")) {
+        v2_7.moveTo(Math.round(v1_2.clicks[0].x), Math.round(v1_2.clicks[0].y));
+        for (var v2_8 = 0; v2_8 < v1_2.clicks.length; v2_8++) {
+          v2_7.lineTo(Math.round(v1_2.clicks[v2_8].x), Math.round(v1_2.clicks[v2_8].y));
+        }
+      } else {
+        v2_7.moveTo(Math.round(v1_2.start.x), Math.round(v1_2.start.y));
+        v2_7.lineTo(Math.round(v1_2.end.x), Math.round(v1_2.start.y));
+        v2_7.lineTo(Math.round(v1_2.end.x), Math.round(v1_2.end.y));
+        v2_7.lineTo(Math.round(v1_2.start.x), Math.round(v1_2.end.y));
+        v2_7.lineTo(Math.round(v1_2.start.x), Math.round(v1_2.start.y));
+      }
+      v2_7.closePath();
+      v2_7.clip();
+      v2_7.drawImage(room.board.layers[layer].getCanvas(), 0, 0);
+      loadImage(v2_6.toDataURL("image/png")).then(v3_1 => {
+        var v3_2 = {
+          position: v2_3,
+          img: v3_1,
+          layer: layer
+        };
+        v2_1(v3_2);
+      }, v2_2);
     });
   }
   setClicks(value) {
@@ -768,285 +934,275 @@ class BrushSelection extends BrushStub {
       return this.end;
     }
   }
+  clearSelected() {
+    this.selectedMask = null;
+    this.selectedList = null;
+    this.selectedCount = 0;
+  }
+  select(index) {
+    if (!this.selectedMask[index]) {
+      this.selectedMask[index] = 1;
+      this.selectedList[this.selectedCount++] = index;
+    }
+  }
   detectColorArea(point) {
-    var ctx = room.board.getContext(this.surface.currentLayer);
     var canvasWidth = room.board.canvasWidth;
     var canvasHeight = room.board.canvasHeight;
+    this.clearSelected();
     if (point.x < 0 || point.x >= canvasWidth || point.y < 0 || point.y >= canvasHeight) {
       return false;
     }
-    this.colorLayer = ctx.getImageData(0, 0, canvasWidth, canvasHeight);
-    this.selectedPixels = new Set();
+    var pixels = room.board.getContext(this.surface.currentLayer).getImageData(0, 0, canvasWidth, canvasHeight).data;
     var key = (point.y * canvasWidth + point.x) * 4;
-    var rgb = {
-      r: this.colorLayer.data[key],
-      g: this.colorLayer.data[key + 1],
-      b: this.colorLayer.data[key + 2],
-      a: this.colorLayer.data[key + 3]
-    };
-    var fastAdaptiveThreshold = this.calculateFastAdaptiveThreshold(rgb, point, canvasWidth, canvasHeight);
-    return this.floodFillSelect(point, rgb, fastAdaptiveThreshold, canvasWidth, canvasHeight);
+    var threshold = this.calculateFastAdaptiveThreshold(pixels, key, point, canvasWidth, canvasHeight);
+    return this.floodFillSelect(pixels, key, point, threshold, canvasWidth, canvasHeight);
   }
-  calculateFastAdaptiveThreshold(rgb, point, canvasWidth, canvasHeight) {
-    var value = 0;
-    var value2 = 2;
-    for (var value3 = -value2; value3 <= value2; value3++) {
-      for (var value4 = -value2; value4 <= value2; value4++) {
-        var value5 = Math.max(0, Math.min(canvasWidth - 1, point.x + value4));
-        var value6 = Math.max(0, Math.min(canvasHeight - 1, point.y + value3));
-        var key = (value6 * canvasWidth + value5) * 4;
-        var rgb2 = {
-          r: this.colorLayer.data[key],
-          g: this.colorLayer.data[key + 1],
-          b: this.colorLayer.data[key + 2],
-          a: this.colorLayer.data[key + 3]
-        };
-        var value7 = Math.max(Math.abs(rgb2.r - rgb.r), Math.abs(rgb2.g - rgb.g), Math.abs(rgb2.b - rgb.b), Math.abs(rgb2.a - rgb.a));
-        value = Math.max(value, value7);
+  calculateFastAdaptiveThreshold(pixels, key, point, canvasWidth, canvasHeight) {
+    var maxDiff = 0;
+    var radius = 2;
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var x = Math.max(0, Math.min(canvasWidth - 1, point.x + dx));
+        var y = Math.max(0, Math.min(canvasHeight - 1, point.y + dy));
+        var key2 = (y * canvasWidth + x) * 4;
+        maxDiff = Math.max(maxDiff, Math.abs(pixels[key2] - pixels[key]), Math.abs(pixels[key2 + 1] - pixels[key + 1]), Math.abs(pixels[key2 + 2] - pixels[key + 2]), Math.abs(pixels[key2 + 3] - pixels[key + 3]));
       }
     }
-    return Math.max(8, Math.min(40, value + 5));
+    return Math.max(8, Math.min(40, maxDiff + 5));
   }
-  floodFillSelect(point, rgb, fastAdaptiveThreshold, canvasWidth, canvasHeight) {
-    var length = canvasWidth * canvasHeight;
-    var bytes = new Uint8Array(length);
-    var list = [[point.x, point.y]];
-    var value = 0;
-    while (list.length > 0) {
-      var value2 = list.pop();
-      var value3 = value2[0];
-      var value4 = value2[1];
-      if (value3 < 0 || value3 >= canvasWidth || value4 < 0 || value4 >= canvasHeight) {
+  floodFillSelect(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6) {
+    var v1_7 = v1_5 * v1_6;
+    var v1_8 = new Uint8Array(v1_7);
+    this.selectedMask = new Uint8Array(v1_7);
+    this.selectedList = new Int32Array(Math.min(this.maxPixels, v1_7));
+    this.selectedCount = 0;
+    var v1_9 = v1_1[v1_2];
+    var v1_10 = v1_1[v1_2 + 1];
+    var v1_11 = v1_1[v1_2 + 2];
+    var v1_12 = v1_1[v1_2 + 3];
+    var v1_13 = new Int32Array(4096);
+    var v1_14 = 0;
+    v1_13[v1_14++] = v1_3.y * v1_5 + v1_3.x;
+    while (v1_14 > 0) {
+      var v1_15 = v1_13[--v1_14];
+      if (v1_8[v1_15]) {
         continue;
       }
-      var ip = value4 * canvasWidth + value3;
-      if (bytes[ip]) {
+      v1_8[v1_15] = 1;
+      var v1_16 = v1_15 * 4;
+      if (Math.abs(v1_1[v1_16] - v1_9) > v1_4 || Math.abs(v1_1[v1_16 + 1] - v1_10) > v1_4 || Math.abs(v1_1[v1_16 + 2] - v1_11) > v1_4 || Math.abs(v1_1[v1_16 + 3] - v1_12) > v1_4) {
         continue;
       }
-      bytes[ip] = 1;
-      var key = ip * 4;
-      var rgb2 = {
-        r: this.colorLayer.data[key],
-        g: this.colorLayer.data[key + 1],
-        b: this.colorLayer.data[key + 2],
-        a: this.colorLayer.data[key + 3]
-      };
-      if (this.colorMatchesPerChannel(rgb2, rgb, fastAdaptiveThreshold)) {
-        this.selectedPixels.add(ip);
-        value++;
-        if (value >= this.maxPixels) {
-          return false;
-        }
-        list.push([value3 + 1, value4]);
-        list.push([value3 - 1, value4]);
-        list.push([value3, value4 + 1]);
-        list.push([value3, value4 - 1]);
-        list.push([value3 + 1, value4 + 1]);
-        list.push([value3 - 1, value4 + 1]);
-        list.push([value3 + 1, value4 - 1]);
-        list.push([value3 - 1, value4 - 1]);
+      this.selectedMask[v1_15] = 1;
+      this.selectedList[this.selectedCount++] = v1_15;
+      if (this.selectedCount >= this.maxPixels) {
+        return false;
+      }
+      if (v1_14 + 8 > v1_13.length) {
+        var v1_17 = new Int32Array(v1_13.length * 2);
+        v1_17.set(v1_13);
+        v1_13 = v1_17;
+      }
+      var v1_18 = v1_15 % v1_5;
+      var v1_19 = (v1_15 - v1_18) / v1_5;
+      var v1_20 = v1_18 + 1 < v1_5;
+      var v1_21 = v1_18 > 0;
+      var v1_22 = v1_19 + 1 < v1_6;
+      var v1_23 = v1_19 > 0;
+      if (v1_20) {
+        v1_13[v1_14++] = v1_15 + 1;
+      }
+      if (v1_21) {
+        v1_13[v1_14++] = v1_15 - 1;
+      }
+      if (v1_22) {
+        v1_13[v1_14++] = v1_15 + v1_5;
+      }
+      if (v1_23) {
+        v1_13[v1_14++] = v1_15 - v1_5;
+      }
+      if (v1_20 && v1_22) {
+        v1_13[v1_14++] = v1_15 + v1_5 + 1;
+      }
+      if (v1_21 && v1_22) {
+        v1_13[v1_14++] = v1_15 + v1_5 - 1;
+      }
+      if (v1_20 && v1_23) {
+        v1_13[v1_14++] = v1_15 - v1_5 + 1;
+      }
+      if (v1_21 && v1_23) {
+        v1_13[v1_14++] = v1_15 - v1_5 - 1;
       }
     }
     return true;
   }
   expandSelection(dy) {
-    var canvasWidth = room.board.canvasWidth;
-    var canvasHeight = room.board.canvasHeight;
+    var v1_2 = room.board.canvasWidth;
+    var v1_3 = room.board.canvasHeight;
+    var v1_4 = this.selectedMask;
+    if (!v1_4) {
+      return;
+    }
+    var v1_5 = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
     if (dy > 0) {
-      for (var i = 0; i < dy; i++) {
-        var set = new Set();
-        var selectedPixels = this.selectedPixels;
-        this.selectedPixels.forEach(function (selectedPixel) {
-          var value = selectedPixel % canvasWidth;
-          var ratio = Math.floor(selectedPixel / canvasWidth);
-          var list = [[value - 1, ratio], [value + 1, ratio], [value, ratio - 1], [value, ratio + 1], [value - 1, ratio - 1], [value + 1, ratio - 1], [value - 1, ratio + 1], [value + 1, ratio + 1]];
-          for (var i = 0; i < list.length; i++) {
-            var value2 = list[i][0];
-            var value3 = list[i][1];
-            if (value2 >= 0 && value2 < canvasWidth && value3 >= 0 && value3 < canvasHeight) {
-              var ip = value3 * canvasWidth + value2;
-              set.add(ip);
+      var v1_6 = new Uint8Array(v1_2 * v1_3);
+      for (var v1_7 = 0; v1_7 < dy; v1_7++) {
+        var v1_8 = [];
+        if (v1_7 > 0) {
+          v1_6.fill(0);
+        }
+        for (var v1_9 = 0; v1_9 < this.selectedCount; v1_9++) {
+          var v1_10 = this.selectedList[v1_9];
+          var v1_11 = v1_10 % v1_2;
+          var v1_12 = (v1_10 - v1_11) / v1_2;
+          for (var v1_13 = 0; v1_13 < 8; v1_13++) {
+            var v1_14 = v1_11 + v1_5[v1_13][0];
+            var v1_15 = v1_12 + v1_5[v1_13][1];
+            if (v1_14 >= 0 && v1_14 < v1_2 && v1_15 >= 0 && v1_15 < v1_3) {
+              var v1_16 = v1_15 * v1_2 + v1_14;
+              if (!v1_6[v1_16]) {
+                v1_6[v1_16] = 1;
+                v1_8.push(v1_16);
+              }
             }
           }
-        });
-        if (selectedPixels.size + set.size >= this.maxPixels) {
-          var value = Math.max(0, this.maxPixels - selectedPixels.size);
-          if (value > 0) {
-            var value2 = 0;
-            for (let item of set) {
-              this.selectedPixels.add(item);
-              if (++value2 >= value) {
+        }
+        if (this.selectedCount + v1_8.length >= this.maxPixels) {
+          var v1_17 = Math.max(0, this.maxPixels - this.selectedCount);
+          for (var v1_18 = 0; v1_18 < v1_8.length && v1_18 < v1_17; v1_18++) {
+            this.select(v1_8[v1_18]);
+          }
+          return;
+        }
+        for (var v1_18 = 0; v1_18 < v1_8.length; v1_18++) {
+          this.select(v1_8[v1_18]);
+        }
+      }
+    } else {
+      if (dy < 0) {
+        for (var v1_7 = 0; v1_7 < -dy; v1_7++) {
+          var v1_19 = [];
+          for (var v1_9 = 0; v1_9 < this.selectedCount; v1_9++) {
+            var v1_10 = this.selectedList[v1_9];
+            var v1_11 = v1_10 % v1_2;
+            var v1_12 = (v1_10 - v1_11) / v1_2;
+            for (var v1_13 = 0; v1_13 < 8; v1_13++) {
+              var v1_14 = v1_11 + v1_5[v1_13][0];
+              var v1_15 = v1_12 + v1_5[v1_13][1];
+              if (v1_14 < 0 || v1_14 >= v1_2 || v1_15 < 0 || v1_15 >= v1_3 || !v1_4[v1_15 * v1_2 + v1_14]) {
+                v1_19.push(v1_10);
                 break;
               }
             }
           }
-          return;
-        }
-        set.forEach(function (ip) {
-          selectedPixels.add(ip);
-        });
-      }
-    } else if (dy < 0) {
-      var value3 = Math.abs(dy);
-      for (var i = 0; i < value3; i++) {
-        var set2 = new Set();
-        this.selectedPixels.forEach(function (ip) {
-          var value = ip % canvasWidth;
-          var ratio = Math.floor(ip / canvasWidth);
-          var list = [[value - 1, ratio], [value + 1, ratio], [value, ratio - 1], [value, ratio + 1], [value - 1, ratio - 1], [value + 1, ratio - 1], [value - 1, ratio + 1], [value + 1, ratio + 1]];
-          for (var i = 0; i < list.length; i++) {
-            var value2 = list[i][0];
-            var value3 = list[i][1];
-            var value4 = value3 * canvasWidth + value2;
-            if (value2 < 0 || value2 >= canvasWidth || value3 < 0 || value3 >= canvasHeight || !this.selectedPixels.has(value4)) {
-              set2.add(ip);
-              break;
+          for (var v1_18 = 0; v1_18 < v1_19.length; v1_18++) {
+            v1_4[v1_19[v1_18]] = 0;
+          }
+          var v1_20 = 0;
+          for (var v1_9 = 0; v1_9 < this.selectedCount; v1_9++) {
+            if (v1_4[this.selectedList[v1_9]]) {
+              this.selectedList[v1_20++] = this.selectedList[v1_9];
             }
           }
-        }.bind(this));
-        set2.forEach(function (value) {
-          this.selectedPixels.delete(value);
-        }.bind(this));
+          this.selectedCount = v1_20;
+        }
       }
     }
-  }
-  colorMatches(rgb, rgb2, value) {
-    var value2 = rgb.r - rgb2.r;
-    var value3 = rgb.g - rgb2.g;
-    var value4 = rgb.b - rgb2.b;
-    var value5 = rgb.a - rgb2.a;
-    var distance = Math.sqrt(value2 * value2 + value3 * value3 + value4 * value4 + value5 * value5);
-    return distance <= value;
-  }
-  colorMatchesPerChannel(rgb, rgb2, value) {
-    var value2 = Math.abs(rgb.r - rgb2.r);
-    var value3 = Math.abs(rgb.g - rgb2.g);
-    var b = Math.abs(rgb.b - rgb2.b);
-    var value4 = Math.abs(rgb.a - rgb2.a);
-    var value5 = Math.max(value2, value3, b, value4);
-    return value5 <= value;
   }
   createSelectionPath() {
-    if (this.selectedPixels.size == 0) {
+    if (this.selectedCount == 0) {
       return;
     }
-    var canvasWidth = room.board.canvasWidth;
-    var set = new Set();
-    this.selectedPixels.forEach(function (ip) {
-      var value = ip % canvasWidth;
-      var ratio = Math.floor(ip / canvasWidth);
-      var list = [];
-      if (value > 0) {
-        list.push(ratio * canvasWidth + (value - 1));
+    var v1_1 = room.board.canvasWidth;
+    var v1_2 = room.board.canvasHeight;
+    var v1_3 = this.selectedMask;
+    var v1_4 = new Uint8Array(v1_1 * v1_2);
+    var v1_5 = 0;
+    for (var v1_6 = 0; v1_6 < this.selectedCount; v1_6++) {
+      var v1_7 = this.selectedList[v1_6];
+      var v1_8 = v1_7 % v1_1;
+      var v1_9 = (v1_7 - v1_8) / v1_1;
+      if (v1_8 > 0 && !v1_3[v1_7 - 1] || v1_8 < v1_1 - 1 && !v1_3[v1_7 + 1] || v1_9 > 0 && !v1_3[v1_7 - v1_1] || v1_9 < v1_2 - 1 && !v1_3[v1_7 + v1_1]) {
+        v1_4[v1_7] = 1;
+        v1_5++;
       }
-      if (value < canvasWidth - 1) {
-        list.push(ratio * canvasWidth + (value + 1));
+    }
+    if (this.selectedCount === 1) {
+      var v1_10 = this.selectedList[0];
+      var v1_11 = v1_10 % v1_1;
+      var v1_12 = Math.floor(v1_10 / v1_1);
+      var v1_13 = Math.max(0, v1_11 - 1);
+      var v1_14 = Math.max(0, v1_12 - 1);
+      var v1_15 = Math.min(room.board.canvasWidth, v1_11 + 2);
+      var v1_16 = Math.min(room.board.canvasHeight, v1_12 + 2);
+      this.addClick(v1_13, v1_14);
+      this.addClick(v1_15, v1_14);
+      this.addClick(v1_15, v1_16);
+      this.addClick(v1_13, v1_16);
+      this.addClick(v1_13, v1_14);
+      return;
+    }
+    this.traceBoundary(v1_4, v1_5, v1_1);
+  }
+  traceBoundary(v1_1, v1_2, v1_3) {
+    if (v1_2 == 0) {
+      return;
+    }
+    var v1_4 = null;
+    for (var v1_5 = 0; v1_5 < this.selectedCount; v1_5++) {
+      var v1_6 = this.selectedList[v1_5];
+      if (v1_1[v1_6]) {
+        if (v1_4 === null || v1_6 < v1_4) {
+          v1_4 = v1_6;
+        }
       }
-      if (ratio > 0) {
-        list.push((ratio - 1) * canvasWidth + value);
-      }
-      if (ratio < room.board.canvasHeight - 1) {
-        list.push((ratio + 1) * canvasWidth + value);
-      }
-      var value2 = false;
-      for (var i = 0; i < list.length; i++) {
-        if (!this.selectedPixels.has(list[i])) {
-          value2 = true;
+    }
+    var v1_7 = this.traceContour(v1_4, v1_1, v1_2, v1_3);
+    var v1_8 = this.simplifyContour(v1_7, 1.5);
+    for (var v1_9 = 0; v1_9 < v1_8.length; v1_9++) {
+      this.addClick(v1_8[v1_9].x, v1_8[v1_9].y);
+    }
+    if (v1_8.length > 0) {
+      this.addClick(v1_8[0].x, v1_8[0].y);
+    }
+  }
+  traceContour(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = [];
+    var v1_6 = v1_1;
+    var v1_7 = [[-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1]];
+    var v1_8 = 0;
+    var v1_9 = v1_3 * 8;
+    var v1_10 = 0;
+    do {
+      var v1_11 = v1_6 % v1_4;
+      var v1_12 = Math.floor(v1_6 / v1_4);
+      v1_5.push({
+        x: v1_11,
+        y: v1_12
+      });
+      var v1_13 = false;
+      var v1_14 = (v1_8 + 6) % 8;
+      for (var v1_15 = 0; v1_15 < 8; v1_15++) {
+        var v1_16 = (v1_14 + v1_15) % 8;
+        var v1_17 = v1_11 + v1_7[v1_16][0];
+        var v1_18 = v1_12 + v1_7[v1_16][1];
+        if (v1_17 < 0 || v1_17 >= v1_4 || v1_18 < 0 || v1_18 >= room.board.canvasHeight) {
+          continue;
+        }
+        var v1_19 = v1_18 * v1_4 + v1_17;
+        if (v1_2[v1_19]) {
+          v1_6 = v1_19;
+          v1_8 = v1_16;
+          v1_13 = true;
           break;
         }
       }
-      if (value2) {
-        set.add(ip);
-      }
-    }.bind(this));
-    if (this.selectedPixels.size === 1) {
-      var selectedPixel = Array.from(this.selectedPixels)[0];
-      var value = selectedPixel % canvasWidth;
-      var ratio = Math.floor(selectedPixel / canvasWidth);
-      var x = Math.max(0, value - 1);
-      var y = Math.max(0, ratio - 1);
-      var x2 = Math.min(room.board.canvasWidth, value + 2);
-      var canvasHeight = Math.min(room.board.canvasHeight, ratio + 2);
-      this.addClick(x, y);
-      this.addClick(x2, y);
-      this.addClick(x2, canvasHeight);
-      this.addClick(x, canvasHeight);
-      this.addClick(x, y);
-      return;
-    }
-    this.traceBoundary(set, canvasWidth);
-  }
-  traceBoundary(set, canvasWidth) {
-    if (set.size == 0) {
-      return;
-    }
-    var value = null;
-    var infinity = Infinity;
-    var infinity2 = Infinity;
-    set.forEach(function (item) {
-      var value2 = item % canvasWidth;
-      var ratio = Math.floor(item / canvasWidth);
-      if (ratio < infinity || ratio == infinity && value2 < infinity2) {
-        infinity = ratio;
-        infinity2 = value2;
-        value = item;
-      }
-    });
-    if (value === null) {
-      return;
-    }
-    var traceContour = this.traceContour(value, set, canvasWidth);
-    var simplifyContour = this.simplifyContour(traceContour, 1.5);
-    for (var i = 0; i < simplifyContour.length; i++) {
-      this.addClick(simplifyContour[i].x, simplifyContour[i].y);
-    }
-    if (simplifyContour.length > 0) {
-      this.addClick(simplifyContour[0].x, simplifyContour[0].y);
-    }
-  }
-  traceContour(value, value2, value3) {
-    var list = [];
-    var value4 = value;
-    var value5 = value % value3;
-    var ratio = Math.floor(value / value3);
-    var value6 = [[-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1]];
-    var value7 = 0;
-    var value8 = value2.size * 8;
-    var value9 = 0;
-    do {
-      var x = value4 % value3;
-      var y = Math.floor(value4 / value3);
-      list.push({
-        x: x,
-        y: y
-      });
-      var value10 = false;
-      var value11 = (value7 + 6) % 8;
-      for (var i = 0; i < 8; i++) {
-        var key = (value11 + i) % 8;
-        var value12 = value6[key][0];
-        var value13 = value6[key][1];
-        var value14 = x + value12;
-        var value15 = y + value13;
-        if (value14 < 0 || value14 >= value3 || value15 < 0 || value15 >= room.board.canvasHeight) {
-          continue;
-        }
-        var value16 = value15 * value3 + value14;
-        if (this.selectedPixels.has(value16)) {
-          if (value2.has(value16)) {
-            value4 = value16;
-            value7 = key;
-            value10 = true;
-            break;
-          }
-        }
-      }
-      if (!value10) {
+      if (!v1_13) {
         break;
       }
-      value9++;
-    } while (value4 !== value && value9 < value8);
-    return list;
+      v1_10++;
+    } while (v1_6 !== v1_1 && v1_10 < v1_9);
+    return v1_5;
   }
   simplifyContour(list, value) {
     if (list.length < 3) {
@@ -1074,16 +1230,24 @@ class BrushSelection extends BrushStub {
     return list2;
   }
 }
+BrushSelection.MAX_POINTS = 10000;
+
 class BrushEraser extends BrushStub {
   constructor(surface) {
     super(surface);
     this.clicks = [];
+    this.targets = [];
+    this.snapshots = [];
+    this.tiles = new Map();
+    this.tilePool = [];
     this.options = {};
     this.options.size = new SizeOption();
     this.options.alpha = new AlphaOption();
     this.options.blur = new BlurOption();
+    this.options.stabilizer = new StabilizerOption();
     this.options.multilayer = new MultilayerOption();
     this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306(["none", "size"]);
     this.options.rightclick = new RightClickOption("eraser");
     this.options.allowedlayers = new AllowedLayersOption([]);
     this.options.cursor = new CursorOption("circle");
@@ -1095,66 +1259,309 @@ class BrushEraser extends BrushStub {
   brushStop() {
     this.updateZIndex(false);
   }
-  optionChanged(type, cursor) {
-    if (type == "cursor") {
-      this.surface.cursor.changePointer(cursor);
-    }
-  }
   drawStart(x, y, drawColor) {
+    this.perPointPressure = this.surface.pointPressure !== undefined;
+    this.firstPressureSettled = false;
+    this.beginStroke(x, y, this.surface.pointPressure);
+  }
+  beginStroke(x, y, pressure) {
     this.surface.slate.setCSSProperties({
       alpha: this.getOption("alpha"),
       blendmode: "normal",
       blur: this.getOption("blur")
     });
-    this.addClick(x, y);
+    this.removeClicks();
+    this.addClick(x, y, pressure);
+    this.slateBounds = null;
+    this.targets = this.targetLayers();
+    this.onSlate = this.erasesOnSlate();
+    if (this.onSlate) {
+      this.setupSlate();
+    } else {
+      this.setupSnapshots();
+    }
   }
   drawStep(point, point2, drawColor) {
-    let allowedLayers = this.getOption("allowedlayers");
-    if (this.surface.currentLayer == 0 && !this.getOption("multilayer") || this.getOption("multilayer") && allowedLayers == room.board.nLayers) {
-      this.addClick(point2.x, point2.y);
-      this.redraw();
-    } else if (this.getOption("multilayer")) {
-      for (var i = 0; i < allowedLayers.length; i++) {
-        this.compositeLine(point, point2, allowedLayers[i], allowedLayers[i] == 0 && !room.bottomTransparency ? "opaque" : "transparent");
-      }
-    } else {
-      this.compositeLine(point, point2, this.surface.currentLayer, "transparent");
+    this.settleFirstPressure();
+    this.addClick(point2.x, point2.y);
+    if (this.clicks.length >= 3) {
+      this.erasePiece(this.pressurePiece(this.clicks, this.clicks.length - 2));
     }
   }
   drawEnd(x, y, drawColor) {
-    let allowedLayers = this.getOption("allowedlayers");
-    if (this.surface.currentLayer == 0 && !this.getOption("multilayer") || this.getOption("multilayer") && allowedLayers == room.board.nLayers) {
-      this.addClick(x, y);
-      this.endStroke();
-    } else {
-      var point = new Point(x, y);
-      if (this.getOption("multilayer")) {
-        for (var i = 0; i < allowedLayers.length; i++) {
-          this.compositeLine(point, point, allowedLayers[i], allowedLayers[i] == 0 && !room.bottomTransparency ? "opaque" : "transparent");
-        }
-      } else {
-        this.compositeLine(point, point, this.surface.currentLayer, "transparent");
-      }
-    }
-    this.clearSlate();
-    this.removeClicks();
+    this.addClick(x, y);
+    this.endStroke();
     this.updatePreviews();
   }
   endStroke() {
-    if (this.getOption("multilayer")) {
-      let allowedLayers = this.getOption("allowedlayers");
-      for (var i = 0; i < allowedLayers.length; i++) {
-        this.compositeBuffer(allowedLayers[i], allowedLayers[i] == 0 && !room.bottomTransparency ? "opaque" : "transparent");
-      }
-    } else {
-      this.compositeBuffer(this.surface.currentLayer, this.surface.currentLayer == 0 && !room.bottomTransparency ? "opaque" : "transparent");
+    if (this.clicks.length == 0) {
+      return;
     }
+    this.settleFirstPressure();
+    var v1_1 = this.pressureTail(this.clicks);
+    for (var v1_2 = 0; v1_2 < v1_1.length; v1_2++) {
+      this.erasePiece(v1_1[v1_2]);
+    }
+    if (this.onSlate) {
+      var v1_3 = this.pressureRect(this.slateBounds, this.contextSlate.canvas);
+      if (v1_3) {
+        this.eraseFromSlate(this.growRect(v1_3, this.blurMargin()));
+      }
+      this.clearSlate();
+    }
+    this.removeClicks();
+    this.slateBounds = null;
+    this.targets = [];
+  }
+  targetLayers() {
+    var v1_1 = this.getOption("multilayer") ? this.getOption("allowedlayers") : [this.surface.currentLayer];
+    var v1_2 = [];
+    for (var v1_3 = 0; v1_3 < v1_1.length; v1_3++) {
+      if (room.board.layers[v1_1[v1_3]]) {
+        v1_2.push({
+          layer: v1_1[v1_3],
+          mode: v1_1[v1_3] == 0 && !room.bottomTransparency ? "opaque" : "transparent"
+        });
+      }
+    }
+    return v1_2;
+  }
+  erasesOnSlate() {
+    var v1_1 = this.getOption("allowedlayers");
+    var v1_2 = Array.isArray(v1_1) && room.board.nLayers > 0;
+    for (var v1_3 = 0; v1_2 && v1_3 < room.board.nLayers; v1_3++) {
+      v1_2 = v1_1.indexOf(v1_3) >= 0;
+    }
+    return this.surface.currentLayer == 0 && !this.getOption("multilayer") || this.getOption("multilayer") && v1_2;
+  }
+  blurMargin() {
+    return Math.ceil(this.getOption("blur") * 3);
+  }
+  erasePiece(v1_1) {
+    var v1_2 = this.pressurePath(v1_1);
+    if (this.onSlate) {
+      this.slateBounds = this.pressureBounds(v1_1, this.slateBounds);
+      this.contextSlate.fill(v1_2);
+      return;
+    }
+    if (!this.snapshots.some(v2_1 => v2_1)) {
+      this.eraseDirect(v1_2, null, null);
+      return;
+    }
+    var v1_3 = this.pressureBounds(v1_1);
+    this.fillMask(v1_2, v1_3);
+    var v1_4 = this.blurMargin();
+    var v1_5 = this.pressureRect(this.pressureBounds(v1_1, null, v1_4), {
+      width: room.board.canvasWidth,
+      height: room.board.canvasHeight
+    });
+    if (v1_5) {
+      var v1_6 = this.growRect(v1_5, v1_4);
+      this.eraseDirect(this.maskRegion(v1_6), v1_5, v1_6);
+    }
+  }
+  maskTile(v1_1, v1_2) {
+    var v1_3 = v1_1 + "," + v1_2;
+    var v1_4 = this.tiles.get(v1_3);
+    if (!v1_4) {
+      v1_4 = this.tilePool.pop() || document.createElement("canvas");
+      v1_4.width = BrushEraser.tileSize;
+      v1_4.height = BrushEraser.tileSize;
+      var v1_5 = v1_4.getContext("2d");
+      v1_5.setTransform(1, 0, 0, 1, -v1_1 * BrushEraser.tileSize, -v1_2 * BrushEraser.tileSize);
+      v1_5.fillStyle = "#000000";
+      this.tiles.set(v1_3, v1_4);
+    }
+    return v1_4;
+  }
+  fillMask(v1_1, v1_2) {
+    var v1_3 = BrushEraser.tileSize;
+    for (var v1_4 = Math.floor(Math.max(0, v1_2.x0) / v1_3); v1_4 <= Math.floor(Math.max(0, v1_2.x1) / v1_3); v1_4++) {
+      for (var v1_5 = Math.floor(Math.max(0, v1_2.y0) / v1_3); v1_5 <= Math.floor(Math.max(0, v1_2.y1) / v1_3); v1_5++) {
+        this.maskTile(v1_4, v1_5).getContext("2d").fill(v1_1);
+      }
+    }
+  }
+  maskRegion(v1_1) {
+    var v1_2 = this.borrow("regionCanvas", v1_1.width, v1_1.height, false, true);
+    var v1_3 = v1_2.getContext("2d");
+    v1_3.clearRect(0, 0, v1_2.width, v1_2.height);
+    var v1_4 = BrushEraser.tileSize;
+    for (var v1_5 = Math.floor(v1_1.x / v1_4); v1_5 <= Math.floor((v1_1.x + v1_1.width) / v1_4); v1_5++) {
+      for (var v1_6 = Math.floor(v1_1.y / v1_4); v1_6 <= Math.floor((v1_1.y + v1_1.height) / v1_4); v1_6++) {
+        var v1_7 = this.tiles.get(v1_5 + "," + v1_6);
+        if (v1_7) {
+          v1_3.drawImage(v1_7, v1_5 * v1_4 - v1_1.x, v1_6 * v1_4 - v1_1.y);
+        }
+      }
+    }
+    if (this.targets.some(v2_1 => v2_1.mode == "opaque")) {
+      v1_3.globalCompositeOperation = "source-in";
+      v1_3.fillStyle = room.board.backgroundColor;
+      v1_3.fillRect(0, 0, v1_1.width, v1_1.height);
+      v1_3.globalCompositeOperation = "source-over";
+    }
+    return v1_2;
+  }
+  eraseDirect(v1_1, v1_2, v1_3) {
+    for (var v1_4 = 0; v1_4 < this.targets.length; v1_4++) {
+      var v1_5 = this.targets[v1_4];
+      var v1_6 = room.board.layers[v1_5.layer].advCanvas;
+      var v1_7 = v1_6.getContext();
+      var v1_8 = this.snapshots[v1_4];
+      if (!v1_7) {
+        continue;
+      }
+      if (v1_2) {
+        v1_7.save();
+        v1_7.beginPath();
+        v1_7.rect(v1_2.x, v1_2.y, v1_2.width, v1_2.height);
+        v1_7.clip();
+        if (v1_8) {
+          var v1_9 = this.snapshotPieces(v1_8, v1_6.canvas[0], v1_2);
+          v1_6.setCanvasProperties({
+            blendmode: "normal",
+            alpha: 1,
+            blur: 0
+          });
+          v1_7.clearRect(v1_2.x, v1_2.y, v1_2.width, v1_2.height);
+          for (var v1_10 = 0; v1_10 < v1_9.length; v1_10++) {
+            var v1_11 = v1_9[v1_10];
+            v1_7.drawImage(v1_11.tile, v1_11.sx, v1_11.sy, v1_11.width, v1_11.height, v1_11.x, v1_11.y, v1_11.width, v1_11.height);
+          }
+        }
+      }
+      v1_6.setCanvasProperties({
+        fillstyle: room.board.backgroundColor,
+        blendmode: v1_5.mode == "opaque" ? "normal" : "destination-out",
+        alpha: this.getOption("alpha"),
+        blur: this.getOption("blur")
+      });
+      if (v1_2) {
+        v1_7.drawImage(v1_1, 0, 0, v1_3.width, v1_3.height, v1_3.x, v1_3.y, v1_3.width, v1_3.height);
+        v1_7.restore();
+        v1_6.clearCanvasProperties();
+      } else {
+        v1_7.fill(v1_1);
+      }
+    }
+  }
+  eraseFromSlate(v1_1) {
+    var v1_2 = this.contextSlate.canvas;
+    var v1_3 = this.growRect(v1_1, this.blurMargin());
+    for (var v1_4 = 0; v1_4 < this.targets.length; v1_4++) {
+      var v1_5 = this.targets[v1_4];
+      var v1_6 = room.board.layers[v1_5.layer].advCanvas;
+      var v1_7 = v1_6.getContext();
+      if (!v1_7) {
+        continue;
+      }
+      v1_6.setCanvasProperties({
+        blendmode: v1_5.mode == "opaque" ? "normal" : "destination-out",
+        alpha: this.getOption("alpha"),
+        blur: this.getOption("blur")
+      });
+      if (v1_5.mode == "opaque") {
+        v1_7.drawImage(this.tintedSlate(v1_3), 0, 0, v1_3.width, v1_3.height, v1_3.x, v1_3.y, v1_3.width, v1_3.height);
+      } else {
+        v1_7.drawImage(v1_2, v1_3.x, v1_3.y, v1_3.width, v1_3.height, v1_3.x, v1_3.y, v1_3.width, v1_3.height);
+      }
+    }
+  }
+  tintedSlate(v1_1) {
+    var v1_2 = this.borrow("tintCanvas", v1_1.width, v1_1.height, false, true);
+    var v1_3 = v1_2.getContext("2d");
+    v1_3.globalCompositeOperation = "copy";
+    v1_3.drawImage(this.contextSlate.canvas, v1_1.x, v1_1.y, v1_1.width, v1_1.height, 0, 0, v1_1.width, v1_1.height);
+    v1_3.globalCompositeOperation = "source-in";
+    v1_3.fillStyle = room.board.backgroundColor;
+    v1_3.fillRect(0, 0, v1_1.width, v1_1.height);
+    v1_3.globalCompositeOperation = "source-over";
+    return v1_2;
+  }
+  growRect(v1_1, v1_2) {
+    var v1_3 = Math.max(0, v1_1.x - v1_2);
+    var v1_4 = Math.max(0, v1_1.y - v1_2);
+    return {
+      x: v1_3,
+      y: v1_4,
+      width: Math.min(room.board.canvasWidth, v1_1.x + v1_1.width + v1_2) - v1_3,
+      height: Math.min(room.board.canvasHeight, v1_1.y + v1_1.height + v1_2) - v1_4
+    };
+  }
+  setupSlate() {
+    var v1_1 = this.surface.currentLayer == 0 && !room.bottomTransparency;
+    this.surface.slate.setCanvasProperties({
+      fillstyle: v1_1 ? room.board.backgroundColor : room.board.displayBackgroundColor,
+      alpha: 1,
+      blendmode: "normal",
+      blur: 0
+    });
+    this.clearSlate();
+  }
+  setupSnapshots() {
+    var v1_1 = this.getOption("alpha") < 1 || this.getOption("blur") > 0;
+    this.tiles.forEach(v2_1 => this.tilePool.push(v2_1));
+    this.tiles.clear();
+    this.releaseSnapshots();
+    for (var v1_2 = 0; v1_2 < this.targets.length; v1_2++) {
+      this.snapshots.push(v1_1 ? new Map() : null);
+    }
+  }
+  snapshotPieces(v1_1, v1_2, v1_3) {
+    var v1_4 = BrushEraser.tileSize;
+    var v1_5 = [];
+    for (var v1_6 = Math.floor(v1_3.y / v1_4); v1_6 <= Math.floor((v1_3.y + v1_3.height - 1) / v1_4); v1_6++) {
+      for (var v1_7 = Math.floor(v1_3.x / v1_4); v1_7 <= Math.floor((v1_3.x + v1_3.width - 1) / v1_4); v1_7++) {
+        var v1_8 = v1_7 + "," + v1_6;
+        var v1_9 = v1_1.get(v1_8);
+        if (!v1_9) {
+          v1_9 = document.createElement("canvas");
+          v1_9.width = Math.min(v1_4, v1_2.width - v1_7 * v1_4);
+          v1_9.height = Math.min(v1_4, v1_2.height - v1_6 * v1_4);
+          var v1_10 = v1_9.getContext("2d");
+          v1_10.globalCompositeOperation = "copy";
+          v1_10.drawImage(v1_2, v1_7 * v1_4, v1_6 * v1_4, v1_9.width, v1_9.height, 0, 0, v1_9.width, v1_9.height);
+          v1_10.globalCompositeOperation = "source-over";
+          v1_1.set(v1_8, v1_9);
+        }
+        var v1_11 = Math.max(v1_3.x, v1_7 * v1_4);
+        var v1_12 = Math.min(v1_3.x + v1_3.width, v1_7 * v1_4 + v1_9.width);
+        var v1_13 = Math.max(v1_3.y, v1_6 * v1_4);
+        var v1_14 = Math.min(v1_3.y + v1_3.height, v1_6 * v1_4 + v1_9.height);
+        if (v1_12 > v1_11) {
+          if (v1_14 > v1_13) {
+            v1_5.push({
+              tile: v1_9,
+              sx: v1_11 - v1_7 * v1_4,
+              sy: v1_13 - v1_6 * v1_4,
+              x: v1_11,
+              y: v1_13,
+              width: v1_12 - v1_11,
+              height: v1_14 - v1_13
+            });
+          }
+        }
+      }
+    }
+    return v1_5;
+  }
+  releaseSnapshots() {
+    var v1_1 = function (v2_1) {
+      v2_1.width = v2_1.height = 0;
+    };
+    (this.snapshots || []).forEach(v2_1 => {
+      if (v2_1) {
+        v2_1.forEach(v1_1);
+      }
+    });
+    this.snapshots = [];
   }
   updatePreviews() {
     if (this.getOption("multilayer")) {
-      for (var i = 0; i < this.getOption("allowedlayers").length; i++) {
-        if (this.getOption("allowedlayers")[i] != this.surface.currentLayer) {
-          room.board.layerChanged(this.getOption("allowedlayers")[i]);
+      for (var v1_1 = 0; v1_1 < this.getOption("allowedlayers").length; v1_1++) {
+        if (this.getOption("allowedlayers")[v1_1] != this.surface.currentLayer) {
+          room.board.layerChanged(this.getOption("allowedlayers")[v1_1]);
         }
       }
     }
@@ -1162,11 +1569,26 @@ class BrushEraser extends BrushStub {
   clearSlate() {
     this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
   }
-  addClick(x, y) {
-    this.clicks.push({
+  releaseScratch() {
+    super.releaseScratch();
+    var v1_1 = function (v2_1) {
+      v2_1.width = v2_1.height = 0;
+    };
+    this.tiles.forEach(v1_1);
+    this.tilePool.forEach(v1_1);
+    this.tiles.clear();
+    this.tilePool = [];
+    this.releaseSnapshots();
+  }
+  addClick(x, y, pressure = this.surface.pointPressure) {
+    var click = {
       x: x,
       y: y
-    });
+    };
+    if (this.perPointPressure) {
+      click.p = pressure;
+    }
+    this.clicks.push(click);
   }
   removeClicks() {
     this.clicks = [];
@@ -1174,6 +1596,7 @@ class BrushEraser extends BrushStub {
   cancel() {
     this.clearSlate();
     this.removeClicks();
+    this.targets = [];
   }
   getSync() {
     var options = {
@@ -1183,32 +1606,15 @@ class BrushEraser extends BrushStub {
   }
   setSync(syncData) {
     if (syncData.clicks.length > 0) {
+      this.surface.pointPressure = this.surface.readPressure(syncData.clicks[0].p);
       this.drawStart(syncData.clicks[0].x, syncData.clicks[0].y, this.surface.drawColor);
       for (var i = 1; i < syncData.clicks.length; i++) {
+        if (this.perPointPressure) {
+          this.surface.pointPressure = this.surface.readPressure(syncData.clicks[i].p);
+        }
         this.drawStep(new Point(syncData.clicks[i - 1].x, syncData.clicks[i - 1].y), new Point(syncData.clicks[i].x, syncData.clicks[i].y), this.surface.drawColor);
       }
     }
-  }
-  redraw() {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    var i = this.surface.currentLayer == 0 && !room.bottomTransparency;
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: Math.max(this.getOption("size") * value, 1),
-      strokestyle: i ? room.board.backgroundColor : room.board.displayBackgroundColor,
-      alpha: 1,
-      blendmode: "normal",
-      blur: 0,
-      linedash: []
-    });
-    this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
-    this.contextSlate.beginPath();
-    this.contextSlate.moveTo(this.clicks[0].x, this.clicks[0].y);
-    for (var v2_2 = 0; v2_2 < this.clicks.length; v2_2++) {
-      this.contextSlate.lineTo(this.clicks[v2_2].x, this.clicks[v2_2].y);
-    }
-    this.contextSlate.stroke();
   }
   updateZIndex(multilayer) {
     if (multilayer) {
@@ -1217,57 +1623,33 @@ class BrushEraser extends BrushStub {
       this.surface.setSlatePriority(room.board.getLayerZIndex(this.surface.currentLayer) + 1);
     }
   }
-  optionChange(type, lineWidth) {
+  optionChange(type, value) {
+    if (type == "pressure" && this.perPointPressure) {
+      return;
+    }
     var clickCount = this.clicks.length;
     if (clickCount > 0) {
+      this.resumeFrom = this.clicks[clickCount - 1];
       this.endStroke();
-      this.clearSlate();
-      this.removeClicks();
       this.updatePreviews();
     }
     if (type == "multilayer") {
-      this.updateZIndex(lineWidth);
+      this.updateZIndex(value);
     }
   }
-  compositeLine(point, point2, currentLayer, type = "transparent") {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    room.board.layers[currentLayer].advCanvas.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: Math.max(this.getOption("size") * value, 1),
-      strokestyle: room.board.backgroundColor,
-      alpha: this.getOption("alpha"),
-      blendmode: type == "transparent" ? "destination-out" : "normal",
-      blur: this.getOption("blur"),
-      linedash: []
-    });
-    var ctx = room.board.getContext(currentLayer);
-    ctx.beginPath();
-    ctx.moveTo(point.x, point.y);
-    ctx.lineTo(point2.x, point2.y);
-    ctx.stroke();
-  }
-  compositeBuffer(currentLayer, type = "transparent") {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    room.board.layers[currentLayer].advCanvas.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: Math.max(this.getOption("size") * value, 1),
-      strokestyle: room.board.backgroundColor,
-      alpha: this.getOption("alpha"),
-      blendmode: type == "transparent" ? "destination-out" : "normal",
-      blur: this.getOption("blur"),
-      linedash: []
-    });
-    var ctx = room.board.getContext(currentLayer);
-    ctx.beginPath();
-    ctx.moveTo(this.clicks[0].x, this.clicks[0].y);
-    for (var i = 0; i < this.clicks.length; i++) {
-      ctx.lineTo(this.clicks[i].x, this.clicks[i].y);
+  optionChanged(type, cursor) {
+    if (type == "cursor") {
+      this.surface.cursor.changePointer(cursor);
     }
-    ctx.stroke();
+    if (this.resumeFrom) {
+      var click = this.resumeFrom;
+      this.resumeFrom = null;
+      this.beginStroke(click.x, click.y, click.p);
+    }
   }
 }
+BrushEraser.tileSize = 256;
+
 class BrushDragModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -1281,6 +1663,7 @@ class BrushDragModded extends BrushStub {
     this.surface.cursor.changePointer("invisible");
   }
 }
+
 class BrushRotateModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -1294,6 +1677,7 @@ class BrushRotateModded extends BrushStub {
     this.surface.cursor.changePointer("invisible");
   }
 }
+
 class BrushPickerModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -1313,26 +1697,32 @@ class BrushPickerModded extends BrushStub {
     }
   }
 }
+
 class BrushSelectionModded extends BrushStub {
   constructor(surface) {
     super(surface);
     this.clicks = [];
     this.start;
     this.end;
-    this.offset = 0;
     this.tInt = null;
     this.marchingAnts = false;
-    this.lastPosition;
+    this.ended = false;
     this.moved = false;
     this.options = {};
+    this.options.selectionmode = new SelectionModeOption(false);
     this.options.size = new SizeOption(4, true);
     this.options.selectiontype = new SelectionTypeOption();
+    this.options.expand = new ExpandOption(0);
     this.options.multilayer = new MultilayerOption();
     this.options.rightclick = new RightClickOption("selection");
     this.options.allowedlayers = new AllowedLayersOption([]);
     this.options.cursor = new CursorOption("dot");
     this.options.togglewholepixels = new WholePixelOption(true);
     this.options.polygonalselection = new PolygonalSelectionOption();
+    this.maxPixels = 100000;
+    this.clearSelected();
+    this.lastStartPoint = null;
+    this.threshold = 55;
     this.undoStates = {}; // Will store original pixel data before changes
     this.transformActive = false; // Flag for active transformations
     this.pendingUndoActions = []; // Store undo actions until confirmed
@@ -1419,7 +1809,6 @@ class BrushSelectionModded extends BrushStub {
       this.undoStates = {};
     }
   }
-
   // Calculate the destination bounds after a transformation
   _calculateDestinationBounds(originalBounds, params) {
     let destBounds = {
@@ -1446,7 +1835,6 @@ class BrushSelectionModded extends BrushStub {
     }
     return destBounds;
   }
-
   // Helper method to extract a sub-region from ImageData
   _getSubImageData(imageData, x, y, width, height, fullWidth) {
     const result = new ImageData(width, height);
@@ -1464,7 +1852,6 @@ class BrushSelectionModded extends BrushStub {
     }
     return result;
   }
-
   // Find the minimum bounding rectangle of actual pixel changes
   _findChangedRegion(before, after, width, height) {
     const beforeData = before.data;
@@ -1497,7 +1884,6 @@ class BrushSelectionModded extends BrushStub {
       return null;
     }
   }
-
   // Add a helper method to calculate the complete bounding box for transformations
   _calculateTransformBoundingBox(bounds, params) {
     let captureX = Math.floor(bounds.x);
@@ -1553,7 +1939,6 @@ class BrushSelectionModded extends BrushStub {
     captureHeight = Math.min(room.board.canvasHeight - captureY, captureHeight + padding * 2);
     return [captureX, captureY, captureWidth, captureHeight];
   }
-
   // Helper method to actually perform the transformation
   // This is a placeholder - the actual implementation would depend on how
   // transformations are handled in the application
@@ -1569,7 +1954,6 @@ class BrushSelectionModded extends BrushStub {
       // Add other transformation types as needed
     }
   }
-
   // Method to apply resize transformation
   _applyResize(params, affectedLayers, bounds) {
     const {
@@ -1601,10 +1985,9 @@ class BrushSelectionModded extends BrushStub {
     if (!this.getOption("selectiontype") && this.start && this.end) {
       this.end.x = this.start.x + newWidth;
       this.end.y = this.start.y + newHeight;
-      this.redraw();
+      this.updateOutline();
     }
   }
-
   // Method to apply rotation transformation
   _applyRotation(params, affectedLayers, bounds) {
     const {
@@ -1651,73 +2034,110 @@ class BrushSelectionModded extends BrushStub {
     this.cancel();
     this.updateZIndex(false);
     clearInterval(this.tInt);
+    this.surface.setBrushOptionReadOnly("selectiontype", false);
   }
   optionChanged(type, cursor) {
     if (type == "cursor") {
       this.surface.cursor.changePointer(cursor);
+    } else if (type == "expand") {
+      var end = !this.getOption("selectiontype") && !this.getOption("selectionmode") && this.start && this.end;
+      if (this.clicks.length > 0 || end) {
+        if (this.getOption("selectionmode")) {
+          this.optionChangedMagicLasso(type, cursor);
+        } else {
+          this.optionChangedManual(type, cursor);
+        }
+      }
+    } else if (type == "selectionmode") {
+      let selectionMode = this.getOption("selectionmode");
+      this.surface.setBrushOptionReadOnly("selectiontype", selectionMode);
+      this.surface.setBrushOption("multilayer", false);
+      this.surface.setBrushOptionReadOnly("multilayer", selectionMode);
+    }
+  }
+  optionChangedManual(type, expand) {
+    if (type == "expand") {
+      if (this.getOption("selectiontype")) {
+        this.applyExpansion(expand);
+      } else {
+        this.applyExpansionRect(expand);
+      }
+    }
+  }
+  optionChangedMagicLasso(type, cursor) {
+    if (type == "expand") {
+      if (this.selectedCount > 0 && this.lastStartPoint) {
+        this.removeClicks();
+        if (this.detectColorArea(this.lastStartPoint)) {
+          var expand = this.getOption("expand");
+          if (expand !== 0) {
+            this.expandSelection(expand);
+          }
+          this.createSelectionPath();
+        }
+        this.updateOutline();
+      }
     }
   }
   drawStart(x, y, drawColor) {
+    this.ended = false;
     this.moved = false;
-    this.setupSlate();
-    this.clearSlate();
     this.removeClicks();
+    if (this.getOption("selectionmode")) {
+      this.drawStartMagicLasso(x, y);
+    } else {
+      this.drawStartManual(x, y);
+    }
+    this.updateOutline();
+  }
+  drawStartManual(x, y) {
     if (this.getOption("selectiontype")) {
       this.addClick(x, y);
-      this.lastPosition = new Point(x, y);
     } else {
       this.start = new Point(x, y);
-    }
-    this.contextSlate.beginPath();
-    if (this.marchingAnts && this.tInt == null) {
-      var self = this;
-      this.tInt = setInterval(function () {
-        self.offset++;
-        if (self.offset > 24) {
-          self.offset = 0;
-        }
-        self.redraw();
-      }, 20);
+      this.originalStart = null;
+      this.originalEnd = null;
     }
   }
+  drawStartMagicLasso(x, y) {}
   drawStep(point, end, drawColor) {
     this.moved = true;
-    point.x = Math.min(Math.max(point.x, 0), room.board.canvasWidth);
-    point.y = Math.min(Math.max(point.y, 0), room.board.canvasHeight);
+    if (this.getOption("selectionmode")) {
+      this.drawStepMagicLasso(point, end);
+    } else {
+      this.drawStepManual(point, end);
+    }
+  }
+  drawStepManual(start, end) {
+    start.x = Math.min(Math.max(start.x, 0), room.board.canvasWidth);
+    start.y = Math.min(Math.max(start.y, 0), room.board.canvasHeight);
     end.x = Math.min(Math.max(end.x, 0), room.board.canvasWidth);
     end.y = Math.min(Math.max(end.y, 0), room.board.canvasHeight);
     if (this.getOption("selectiontype")) {
-      this.addClick(end.x, end.y);
-      if (this.surface.isMyself && UI.userPreferences.getProperty("strokequality", "high") == "high") {
-        this.redraw();
-      } else if (this.getDistance(this.lastPosition.x, this.lastPosition.y, end.x, end.y) >= 12) {
-        this.contextSlate.moveTo(point.x, point.y);
-        this.contextSlate.lineTo(end.x, end.y);
-        this.contextSlate.stroke();
-        this.lastPosition = new Point(end.x, end.y);
+      if (this.clicks.length >= BrushSelection.MAX_POINTS) {
+        return;
       }
+      this.addClick(end.x, end.y);
+      this.surface.selectionOutline.addPoint(end);
     } else {
       if (!this.start) {
-        this.start = point;
+        this.start = start;
       }
-      this.drawRect(this.start, end);
       this.end = end;
+      this.updateOutline();
     }
   }
+  drawStepMagicLasso(point, point2) {}
   drawEnd(x, y, drawColor) {
-    if (this.getOption("selectiontype")) {
-      this.addClick(x, y);
-      this.addClick(this.clicks[0].x, this.clicks[0].y);
-      this.redraw();
+    this.ended = true;
+    if (this.getOption("selectionmode")) {
+      this.drawEndMagicLasso(x, y);
     } else {
-      x = Math.min(Math.max(x, 0), this.contextSlate.canvas.width);
-      y = Math.min(Math.max(y, 0), this.contextSlate.canvas.height);
-      this.end = new Point(x, y);
-    } // If this is a successful selection (not cancelled), capture original state
-    if (this.moved) {
+      this.drawEndManual(x, y);
+    }
+    // If this is a successful selection (not cancelled), capture original state
+    if (this.isUsingSlate()) {
       this.captureOriginalSelectionState();
-    } else {
-      this.cancel();
     }
   }
   captureOriginalSelectionState() {
@@ -1753,45 +2173,180 @@ class BrushSelectionModded extends BrushStub {
       };
     }
   }
-  clipSave(currentLayer) {
-    var ctx = room.board.getContext(currentLayer);
-    ctx.save();
-    ctx.beginPath();
+  drawEndManual(x, y) {
     if (this.getOption("selectiontype")) {
-      ctx.moveTo(this.clicks[0].x, this.clicks[0].y);
-      for (var i = 0; i < this.clicks.length; i++) {
-        ctx.lineTo(this.clicks[i].x, this.clicks[i].y);
+      this.addClick(x, y);
+      this.addClick(this.clicks[0].x, this.clicks[0].y);
+      this.originalClicks = this.clicks.map(click => ({
+        x: click.x,
+        y: click.y
+      }));
+      var expand = this.getOption("expand");
+      if (expand !== 0) {
+        this.applyExpansion(expand);
+      } else {
+        this.updateOutline();
       }
     } else {
-      ctx.moveTo(this.start.x, this.start.y);
-      ctx.lineTo(this.end.x, this.start.y);
-      ctx.lineTo(this.end.x, this.end.y);
-      ctx.lineTo(this.start.x, this.end.y);
+      x = Math.min(Math.max(x, 0), room.board.canvasWidth);
+      y = Math.min(Math.max(y, 0), room.board.canvasHeight);
+      this.end = new Point(x, y);
+      this.originalStart = new Point(this.start.x, this.start.y);
+      this.originalEnd = new Point(this.end.x, this.end.y);
+      var expand = this.getOption("expand");
+      if (expand !== 0) {
+        this.applyExpansionRect(expand);
+      } else {
+        this.updateOutline();
+      }
+    }
+    if (!this.moved) {
+      this.cancel();
+    }
+  }
+  applyExpansionRect(expand) {
+    if (!this.start || !this.end) {
+      return;
+    }
+    if (!this.originalStart || !this.originalEnd) {
+      this.originalStart = new Point(this.start.x, this.start.y);
+      this.originalEnd = new Point(this.end.x, this.end.y);
+    }
+    var x = this.originalStart.x;
+    var y = this.originalStart.y;
+    var x2 = this.originalEnd.x;
+    var y2 = this.originalEnd.y;
+    if (expand === 0) {
+      this.start = new Point(x, y);
+      this.end = new Point(x2, y2);
+      this.updateOutline();
+      return;
+    }
+    var value = x2 >= x ? 1 : -1;
+    var value2 = y2 >= y ? 1 : -1;
+    var canvasWidth = room.board.canvasWidth;
+    var canvasHeight = room.board.canvasHeight;
+    var x3 = Math.max(0, Math.min(canvasWidth, x - value * expand));
+    var y3 = Math.max(0, Math.min(canvasHeight, y - value2 * expand));
+    var x4 = Math.max(0, Math.min(canvasWidth, x2 + value * expand));
+    var y4 = Math.max(0, Math.min(canvasHeight, y2 + value2 * expand));
+    if ((x4 - x3) * value < 0) {
+      var value3 = (x + x2) / 2;
+      x3 = value3;
+      x4 = value3;
+    }
+    if ((y4 - y3) * value2 < 0) {
+      var value4 = (y + y2) / 2;
+      y3 = value4;
+      y4 = value4;
+    }
+    this.start = new Point(x3, y3);
+    this.end = new Point(x4, y4);
+    this.updateOutline();
+  }
+  applyExpansion(expand) {
+    if (expand === 0 || this.clicks.length === 0) {
+      return;
+    }
+    if (!this.originalClicks) {
+      this.originalClicks = this.clicks.map(click => ({
+        x: click.x,
+        y: click.y
+      }));
+    }
+    this.clicks = this.originalClicks.map(originalClick => ({
+      x: originalClick.x,
+      y: originalClick.y
+    }));
+    var value = 0;
+    var value2 = 0;
+    for (var i = 0; i < this.clicks.length; i++) {
+      value += this.clicks[i].x;
+      value2 += this.clicks[i].y;
+    }
+    var ratio = value / this.clicks.length;
+    var value3 = value2 / this.clicks.length;
+    for (var i = 0; i < this.clicks.length; i++) {
+      var value4 = this.clicks[i].x - ratio;
+      var value5 = this.clicks[i].y - value3;
+      var distance = Math.sqrt(value4 * value4 + value5 * value5);
+      if (distance > 0) {
+        var value6 = (distance + expand) / distance;
+        var value7 = ratio + value4 * value6;
+        var value8 = value3 + value5 * value6;
+        this.clicks[i].x = Math.max(0, Math.min(room.board.canvasWidth, value7));
+        this.clicks[i].y = Math.max(0, Math.min(room.board.canvasHeight, value8));
+      }
+    }
+    this.updateOutline();
+  }
+  drawEndMagicLasso(str, str2) {
+    var point = new Point(parseInt(str), parseInt(str2));
+    this.lastStartPoint = point;
+    if (this.detectColorArea(point)) {
+      var expand = this.getOption("expand");
+      if (expand !== 0) {
+        this.expandSelection(expand);
+      }
+      this.createSelectionPath();
+      this.updateOutline();
+    } else if (this.surface.isMyself) {
+      UI.dialogHandler.showAlert(textManager.getString("alerts.txtAreaTooBig"));
+    }
+  }
+  clipSave(currentLayer, flag = false) {
+    var selectionType = this.getOption("selectiontype") || this.getOption("selectionmode");
+    if (selectionType) {
+      if (!this.clicks || this.clicks.length === 0) {
+        return false;
+      }
+    } else if (!this.start || !this.end || !isFinite(this.start.x) || !isFinite(this.start.y) || !isFinite(this.end.x) || !isFinite(this.end.y)) {
+      return false;
+    }
+    var ctx = room.board.getContext(currentLayer);
+    var callback = flag ? Math.round : function (value) {
+      return value;
+    };
+    ctx.save();
+    ctx.beginPath();
+    if (selectionType) {
+      ctx.moveTo(callback(this.clicks[0].x), callback(this.clicks[0].y));
+      for (var i = 0; i < this.clicks.length; i++) {
+        ctx.lineTo(callback(this.clicks[i].x), callback(this.clicks[i].y));
+      }
+    } else {
+      ctx.moveTo(callback(this.start.x), callback(this.start.y));
+      ctx.lineTo(callback(this.end.x), callback(this.start.y));
+      ctx.lineTo(callback(this.end.x), callback(this.end.y));
+      ctx.lineTo(callback(this.start.x), callback(this.end.y));
     }
     ctx.closePath();
     ctx.clip();
+    return true;
   }
   clipClear(currentLayer) {
+    var ctx = room.board.getContext(currentLayer);
     room.board.layers[currentLayer].advCanvas.setCanvasProperties({
-      fillstyle: room.board.backgroundColor,
       alpha: 1,
       blendmode: "normal",
       blur: 0
     });
-    var ctx = room.board.getContext(currentLayer);
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "rgba(0,0,0,1)";
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.globalCompositeOperation = "source-over";
   }
   clipFill(currentLayer, fillStyle = null) {
     if (fillStyle == null) {
       fillStyle = this.surface.drawColor;
     }
+    var ctx = room.board.getContext(currentLayer);
     room.board.layers[currentLayer].advCanvas.setCanvasProperties({
       fillstyle: fillStyle,
       alpha: 1,
       blendmode: "normal",
       blur: 0
     });
-    var ctx = room.board.getContext(currentLayer);
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   }
   clipRestore(currentLayer) {
@@ -1808,9 +2363,13 @@ class BrushSelectionModded extends BrushStub {
   removeClicks() {
     this.clicks = [];
     this.end = null;
+    this.clearSelected();
   }
+  // The selection outline replaced the slate drawing; the persistent selection
+  // brushStop override still calls this to hide the selection.
   clearSlate() {
     this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
+    this.surface.selectionOutline.clear();
   }
   getSync() {
     var options = {
@@ -1827,95 +2386,64 @@ class BrushSelectionModded extends BrushStub {
       if (this.surface.penPressed) {
         if (syncData.clicks.length > 0) {
           this.drawStart(syncData.clicks[0].x, syncData.clicks[0].y, this.surface.drawColor);
-          for (var i = 1; i < syncData.clicks.length; i++) {
-            this.drawStep(new Point(syncData.clicks[i - 1].x, syncData.clicks[i - 1].y), new Point(syncData.clicks[i].x, syncData.clicks[i].y), this.surface.drawColor);
+          if (!this.getOption("selectionmode")) {
+            var canvasWidth = room.board.canvasWidth;
+            var canvasHeight = room.board.canvasHeight;
+            var count = Math.min(syncData.clicks.length, BrushSelection.MAX_POINTS);
+            for (var i = 1; i < count; i++) {
+              var click = syncData.clicks[i];
+              if (!click || !isFinite(click.x) || !isFinite(click.y)) {
+                continue;
+              }
+              this.addClick(Math.min(Math.max(click.x, 0), canvasWidth), Math.min(Math.max(click.y, 0), canvasHeight));
+            }
+            this.updateOutline();
           }
+          this.moved = syncData.moved;
         }
       } else {
-        this.setupSlate();
-        this.clicks = syncData.clicks;
-        this.redraw();
+        this.clicks = syncData.clicks.slice(0, BrushSelection.MAX_POINTS + 2).map(click => ({
+          x: click.x,
+          y: click.y
+        }));
+        this.ended = true;
+        this.updateOutline();
       }
     } else if (this.surface.penPressed) {
       this.drawStart(syncData.start.x, syncData.start.y, this.surface.drawColor);
     } else {
-      this.setupSlate();
       this.start = syncData.start;
       this.end = syncData.end;
-      if (this.start && this.end) {
-        this.drawRect(this.start, this.end);
-      }
+      this.ended = true;
+      this.updateOutline();
     }
   }
   cancel() {
-    this.clearSlate();
     this.removeClicks();
+    this.originalClicks = null;
+    this.originalStart = null;
+    this.originalEnd = null;
+    this.lastStartPoint = null;
+    this.updateOutline();
   }
-  redraw(flag = true) {
-    this.clearSlate();
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: flag ? 2 : 1,
-      strokeStyle: "#808080",
-      alpha: 1,
-      blendmode: "normal",
-      blur: 0,
-      linedash: flag ? [5, 7] : [],
-      linedashoffset: -this.offset
-    });
-    this.contextSlate.beginPath();
-    if (this.getOption("selectiontype")) {
-      this.contextSlate.moveTo(this.clicks[0].x, this.clicks[0].y);
-      for (var i = 0; i < this.clicks.length; i++) {
-        this.contextSlate.lineTo(this.clicks[i].x, this.clicks[i].y);
-      }
+  updateOutline() {
+    var outline = this.surface.selectionOutline;
+    if (this.getOption("selectiontype") || this.getOption("selectionmode")) {
+      outline.setPoints(this.clicks);
+    } else if (this.start && this.end) {
+      outline.setRect(this.start, this.end);
     } else {
-      this.contextSlate.moveTo(this.start.x, this.start.y);
-      this.contextSlate.lineTo(this.end.x, this.start.y);
-      this.contextSlate.lineTo(this.end.x, this.end.y);
-      this.contextSlate.lineTo(this.start.x, this.end.y);
-      this.contextSlate.lineTo(this.start.x, this.start.y);
+      outline.clear();
     }
-    if (flag) {
-      this.contextSlate.stroke();
-    }
-  }
-  setupSlate() {
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: 2,
-      strokestyle: "#808080",
-      alpha: 0.6,
-      blendmode: "normal",
-      blur: 0,
-      linedash: [5, 7]
-    });
-    this.surface.slate.setCSSProperties({
-      alpha: 0.6,
-      blendmode: "normal",
-      blur: 0
-    });
-  }
-  drawRect(point, end) {
-    this.clearSlate();
-    if (this.keepRatio) {
-      var minDistance = this.getMinDistance(end.x - point.x, end.y - point.y);
-      var value = end.x - point.x > 0 ? 1 : -1;
-      var value2 = end.y - point.y > 0 ? 1 : -1;
-      this.contextSlate.strokeRect(point.x, point.y, minDistance * value, minDistance * value2);
-    } else {
-      this.contextSlate.strokeRect(point.x, point.y, end.x - point.x, end.y - point.y);
-    }
+    outline.setFilled(this.ended);
+    outline.setAnimated(this.marchingAnts);
   }
   optionChange(type, lineWidth) {
     if (type == "multilayer") {
       this.updateZIndex(lineWidth);
     } else if (type == "selectiontype") {
-      this.clearSlate();
       this.removeClicks();
-      this.contextSlate.beginPath();
+      this.updateOutline();
     }
   }
   updateZIndex(multilayer) {
@@ -1924,31 +2452,6 @@ class BrushSelectionModded extends BrushStub {
     } else {
       this.surface.setSlatePriority(room.board.getLayerZIndex(this.surface.currentLayer) + 1);
     }
-  }
-  _calculateDestinationBounds(originalBounds, params) {
-    let destBounds = {
-      x: originalBounds.x,
-      y: originalBounds.y,
-      width: originalBounds.width,
-      height: originalBounds.height
-    };
-    if (params.type === "resize") {
-      destBounds.width = params.newWidth || originalBounds.width;
-      destBounds.height = params.newHeight || originalBounds.height;
-    } else if (params.type === "move") {
-      destBounds.x = originalBounds.x + (params.deltaX || 0);
-      destBounds.y = originalBounds.y + (params.deltaY || 0);
-    } else if (params.type === "rotate") {
-      // For rotation, we use a bounding circle that contains the rectangle
-      const centerX = originalBounds.x + originalBounds.width / 2;
-      const centerY = originalBounds.y + originalBounds.height / 2;
-      const radius = Math.sqrt(originalBounds.width * originalBounds.width + originalBounds.height * originalBounds.height) / 2;
-      destBounds.x = centerX - radius;
-      destBounds.y = centerY - radius;
-      destBounds.width = radius * 2;
-      destBounds.height = radius * 2;
-    }
-    return destBounds;
   }
   onBrushParameter(value) {
     var actionType = value.action;
@@ -2027,7 +2530,9 @@ class BrushSelectionModded extends BrushStub {
     var self = this;
     $.each(list, function (key, currentLayer) {
       if (actionType == "clear" || actionType == "move") {
-        self.clipSave(currentLayer);
+        if (!self.clipSave(currentLayer, actionType == "move")) {
+          return;
+        }
         if (currentLayer == 0 && !room.bottomTransparency) {
           self.clipFill(currentLayer, room.board.backgroundColor);
         } else {
@@ -2035,7 +2540,9 @@ class BrushSelectionModded extends BrushStub {
         }
         self.clipRestore(currentLayer);
       } else if (actionType == "fill") {
-        self.clipSave(currentLayer);
+        if (!self.clipSave(currentLayer, false)) {
+          return;
+        }
         self.clipFill(currentLayer);
         self.clipRestore(currentLayer);
       }
@@ -2157,7 +2664,6 @@ class BrushSelectionModded extends BrushStub {
       }
     }
   }
-
   // New method to commit or discard pending actions
   commitPendingUndoActions(commit = true, surfaceStrokeNumber = null) {
     if (!this.pendingUndoActions || !this.pendingUndoActions.length) {
@@ -2228,35 +2734,41 @@ class BrushSelectionModded extends BrushStub {
     this.currentActionType = null;
   }
   getSelectedImage(layer) {
-    var list = [];
-    var self = this;
-    return new Promise(function (resolve, reject) {
-      var bounds = self.getBounds();
-      var img = new Image();
-      img.onload = function () {
-        self.contextSlate.save();
-        self.redraw(false);
-        self.contextSlate.closePath();
-        self.contextSlate.clip();
-        self.contextSlate.drawImage(img, 0, 0);
-        self.contextSlate.restore();
-        self.surface.slate.clearCanvasProperties();
-        var img2 = new Image();
-        img2.onload = function (event) {
-          var img = new Image();
-          img.onload = function (event) {
-            var options = {
-              position: bounds,
-              img: this,
-              layer: layer
-            };
-            resolve(options);
-          };
-          img.src = cropImage(this, bounds.x, bounds.y, bounds.width - bounds.x, bounds.height - bounds.y);
+    var v1_2 = this;
+    return new Promise(function (v2_1, v2_2) {
+      var v2_3 = v1_2.getBounds();
+      var v2_4 = Math.round(v2_3.x);
+      var v2_5 = Math.round(v2_3.y);
+      var v2_6 = document.createElement("canvas");
+      v2_6.width = Math.max(0, Math.round(v2_3.width - v2_3.x));
+      v2_6.height = Math.max(0, Math.round(v2_3.height - v2_3.y));
+      var v2_7 = v2_6.getContext("2d");
+      v2_7.imageSmoothingEnabled = false;
+      v2_7.translate(-v2_4, -v2_5);
+      v2_7.beginPath();
+      if (v1_2.getOption("selectiontype") || v1_2.getOption("selectionmode")) {
+        v2_7.moveTo(Math.round(v1_2.clicks[0].x), Math.round(v1_2.clicks[0].y));
+        for (var v2_8 = 0; v2_8 < v1_2.clicks.length; v2_8++) {
+          v2_7.lineTo(Math.round(v1_2.clicks[v2_8].x), Math.round(v1_2.clicks[v2_8].y));
+        }
+      } else {
+        v2_7.moveTo(Math.round(v1_2.start.x), Math.round(v1_2.start.y));
+        v2_7.lineTo(Math.round(v1_2.end.x), Math.round(v1_2.start.y));
+        v2_7.lineTo(Math.round(v1_2.end.x), Math.round(v1_2.end.y));
+        v2_7.lineTo(Math.round(v1_2.start.x), Math.round(v1_2.end.y));
+        v2_7.lineTo(Math.round(v1_2.start.x), Math.round(v1_2.start.y));
+      }
+      v2_7.closePath();
+      v2_7.clip();
+      v2_7.drawImage(room.board.layers[layer].getCanvas(), 0, 0);
+      loadImage(v2_6.toDataURL("image/png")).then(v3_1 => {
+        var v3_2 = {
+          position: v2_3,
+          img: v3_1,
+          layer: layer
         };
-        img2.src = self.surface.slate.getData();
-      };
-      img.src = room.board.layers[layer].getData();
+        v2_1(v3_2);
+      }, v2_2);
     });
   }
   setClicks(value) {
@@ -2276,7 +2788,7 @@ class BrushSelectionModded extends BrushStub {
     return list;
   }
   getCoords(unused = null) {
-    if (this.getOption("selectiontype")) {
+    if (this.getOption("selectiontype") || this.getOption("selectionmode")) {
       return this.getClicks();
     } else {
       var list = [];
@@ -2290,33 +2802,335 @@ class BrushSelectionModded extends BrushStub {
   getBounds() {
     var limits;
     var point;
-    if (this.getOption("selectiontype")) {
+    if (this.getOption("selectiontype") || this.getOption("selectionmode")) {
       limits = getLimits(this.clicks.map(click => click.x));
       point = getLimits(this.clicks.map(click => click.y));
     } else {
       limits = getLimits(new Array(this.start.x, this.end.x));
       point = getLimits(new Array(this.start.y, this.end.y));
     }
-    return new Rect(limits.x, point.x, limits.y, point.y);
+    return new Rect(Math.round(limits.x), Math.round(point.x), Math.round(limits.y), Math.round(point.y));
   }
   isUsingSlate() {
-    if (this.getOption("selectiontype")) {
+    if (this.getOption("selectiontype") || this.getOption("selectionmode")) {
       return this.clicks.length > 0;
     } else {
       return this.end;
     }
   }
+  clearSelected() {
+    this.selectedMask = null;
+    this.selectedList = null;
+    this.selectedCount = 0;
+  }
+  select(index) {
+    if (!this.selectedMask[index]) {
+      this.selectedMask[index] = 1;
+      this.selectedList[this.selectedCount++] = index;
+    }
+  }
+  detectColorArea(point) {
+    var canvasWidth = room.board.canvasWidth;
+    var canvasHeight = room.board.canvasHeight;
+    this.clearSelected();
+    if (point.x < 0 || point.x >= canvasWidth || point.y < 0 || point.y >= canvasHeight) {
+      return false;
+    }
+    var pixels = room.board.getContext(this.surface.currentLayer).getImageData(0, 0, canvasWidth, canvasHeight).data;
+    var key = (point.y * canvasWidth + point.x) * 4;
+    var threshold = this.calculateFastAdaptiveThreshold(pixels, key, point, canvasWidth, canvasHeight);
+    return this.floodFillSelect(pixels, key, point, threshold, canvasWidth, canvasHeight);
+  }
+  calculateFastAdaptiveThreshold(pixels, key, point, canvasWidth, canvasHeight) {
+    var maxDiff = 0;
+    var radius = 2;
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var x = Math.max(0, Math.min(canvasWidth - 1, point.x + dx));
+        var y = Math.max(0, Math.min(canvasHeight - 1, point.y + dy));
+        var key2 = (y * canvasWidth + x) * 4;
+        maxDiff = Math.max(maxDiff, Math.abs(pixels[key2] - pixels[key]), Math.abs(pixels[key2 + 1] - pixels[key + 1]), Math.abs(pixels[key2 + 2] - pixels[key + 2]), Math.abs(pixels[key2 + 3] - pixels[key + 3]));
+      }
+    }
+    return Math.max(8, Math.min(40, maxDiff + 5));
+  }
+  floodFillSelect(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6) {
+    var v1_7 = v1_5 * v1_6;
+    var v1_8 = new Uint8Array(v1_7);
+    this.selectedMask = new Uint8Array(v1_7);
+    this.selectedList = new Int32Array(Math.min(this.maxPixels, v1_7));
+    this.selectedCount = 0;
+    var v1_9 = v1_1[v1_2];
+    var v1_10 = v1_1[v1_2 + 1];
+    var v1_11 = v1_1[v1_2 + 2];
+    var v1_12 = v1_1[v1_2 + 3];
+    var v1_13 = new Int32Array(4096);
+    var v1_14 = 0;
+    v1_13[v1_14++] = v1_3.y * v1_5 + v1_3.x;
+    while (v1_14 > 0) {
+      var v1_15 = v1_13[--v1_14];
+      if (v1_8[v1_15]) {
+        continue;
+      }
+      v1_8[v1_15] = 1;
+      var v1_16 = v1_15 * 4;
+      if (Math.abs(v1_1[v1_16] - v1_9) > v1_4 || Math.abs(v1_1[v1_16 + 1] - v1_10) > v1_4 || Math.abs(v1_1[v1_16 + 2] - v1_11) > v1_4 || Math.abs(v1_1[v1_16 + 3] - v1_12) > v1_4) {
+        continue;
+      }
+      this.selectedMask[v1_15] = 1;
+      this.selectedList[this.selectedCount++] = v1_15;
+      if (this.selectedCount >= this.maxPixels) {
+        return false;
+      }
+      if (v1_14 + 8 > v1_13.length) {
+        var v1_17 = new Int32Array(v1_13.length * 2);
+        v1_17.set(v1_13);
+        v1_13 = v1_17;
+      }
+      var v1_18 = v1_15 % v1_5;
+      var v1_19 = (v1_15 - v1_18) / v1_5;
+      var v1_20 = v1_18 + 1 < v1_5;
+      var v1_21 = v1_18 > 0;
+      var v1_22 = v1_19 + 1 < v1_6;
+      var v1_23 = v1_19 > 0;
+      if (v1_20) {
+        v1_13[v1_14++] = v1_15 + 1;
+      }
+      if (v1_21) {
+        v1_13[v1_14++] = v1_15 - 1;
+      }
+      if (v1_22) {
+        v1_13[v1_14++] = v1_15 + v1_5;
+      }
+      if (v1_23) {
+        v1_13[v1_14++] = v1_15 - v1_5;
+      }
+      if (v1_20 && v1_22) {
+        v1_13[v1_14++] = v1_15 + v1_5 + 1;
+      }
+      if (v1_21 && v1_22) {
+        v1_13[v1_14++] = v1_15 + v1_5 - 1;
+      }
+      if (v1_20 && v1_23) {
+        v1_13[v1_14++] = v1_15 - v1_5 + 1;
+      }
+      if (v1_21 && v1_23) {
+        v1_13[v1_14++] = v1_15 - v1_5 - 1;
+      }
+    }
+    return true;
+  }
+  expandSelection(dy) {
+    var v1_2 = room.board.canvasWidth;
+    var v1_3 = room.board.canvasHeight;
+    var v1_4 = this.selectedMask;
+    if (!v1_4) {
+      return;
+    }
+    var v1_5 = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+    if (dy > 0) {
+      var v1_6 = new Uint8Array(v1_2 * v1_3);
+      for (var v1_7 = 0; v1_7 < dy; v1_7++) {
+        var v1_8 = [];
+        if (v1_7 > 0) {
+          v1_6.fill(0);
+        }
+        for (var v1_9 = 0; v1_9 < this.selectedCount; v1_9++) {
+          var v1_10 = this.selectedList[v1_9];
+          var v1_11 = v1_10 % v1_2;
+          var v1_12 = (v1_10 - v1_11) / v1_2;
+          for (var v1_13 = 0; v1_13 < 8; v1_13++) {
+            var v1_14 = v1_11 + v1_5[v1_13][0];
+            var v1_15 = v1_12 + v1_5[v1_13][1];
+            if (v1_14 >= 0 && v1_14 < v1_2 && v1_15 >= 0 && v1_15 < v1_3) {
+              var v1_16 = v1_15 * v1_2 + v1_14;
+              if (!v1_6[v1_16]) {
+                v1_6[v1_16] = 1;
+                v1_8.push(v1_16);
+              }
+            }
+          }
+        }
+        if (this.selectedCount + v1_8.length >= this.maxPixels) {
+          var v1_17 = Math.max(0, this.maxPixels - this.selectedCount);
+          for (var v1_18 = 0; v1_18 < v1_8.length && v1_18 < v1_17; v1_18++) {
+            this.select(v1_8[v1_18]);
+          }
+          return;
+        }
+        for (var v1_18 = 0; v1_18 < v1_8.length; v1_18++) {
+          this.select(v1_8[v1_18]);
+        }
+      }
+    } else {
+      if (dy < 0) {
+        for (var v1_7 = 0; v1_7 < -dy; v1_7++) {
+          var v1_19 = [];
+          for (var v1_9 = 0; v1_9 < this.selectedCount; v1_9++) {
+            var v1_10 = this.selectedList[v1_9];
+            var v1_11 = v1_10 % v1_2;
+            var v1_12 = (v1_10 - v1_11) / v1_2;
+            for (var v1_13 = 0; v1_13 < 8; v1_13++) {
+              var v1_14 = v1_11 + v1_5[v1_13][0];
+              var v1_15 = v1_12 + v1_5[v1_13][1];
+              if (v1_14 < 0 || v1_14 >= v1_2 || v1_15 < 0 || v1_15 >= v1_3 || !v1_4[v1_15 * v1_2 + v1_14]) {
+                v1_19.push(v1_10);
+                break;
+              }
+            }
+          }
+          for (var v1_18 = 0; v1_18 < v1_19.length; v1_18++) {
+            v1_4[v1_19[v1_18]] = 0;
+          }
+          var v1_20 = 0;
+          for (var v1_9 = 0; v1_9 < this.selectedCount; v1_9++) {
+            if (v1_4[this.selectedList[v1_9]]) {
+              this.selectedList[v1_20++] = this.selectedList[v1_9];
+            }
+          }
+          this.selectedCount = v1_20;
+        }
+      }
+    }
+  }
+  createSelectionPath() {
+    if (this.selectedCount == 0) {
+      return;
+    }
+    var v1_1 = room.board.canvasWidth;
+    var v1_2 = room.board.canvasHeight;
+    var v1_3 = this.selectedMask;
+    var v1_4 = new Uint8Array(v1_1 * v1_2);
+    var v1_5 = 0;
+    for (var v1_6 = 0; v1_6 < this.selectedCount; v1_6++) {
+      var v1_7 = this.selectedList[v1_6];
+      var v1_8 = v1_7 % v1_1;
+      var v1_9 = (v1_7 - v1_8) / v1_1;
+      if (v1_8 > 0 && !v1_3[v1_7 - 1] || v1_8 < v1_1 - 1 && !v1_3[v1_7 + 1] || v1_9 > 0 && !v1_3[v1_7 - v1_1] || v1_9 < v1_2 - 1 && !v1_3[v1_7 + v1_1]) {
+        v1_4[v1_7] = 1;
+        v1_5++;
+      }
+    }
+    if (this.selectedCount === 1) {
+      var v1_10 = this.selectedList[0];
+      var v1_11 = v1_10 % v1_1;
+      var v1_12 = Math.floor(v1_10 / v1_1);
+      var v1_13 = Math.max(0, v1_11 - 1);
+      var v1_14 = Math.max(0, v1_12 - 1);
+      var v1_15 = Math.min(room.board.canvasWidth, v1_11 + 2);
+      var v1_16 = Math.min(room.board.canvasHeight, v1_12 + 2);
+      this.addClick(v1_13, v1_14);
+      this.addClick(v1_15, v1_14);
+      this.addClick(v1_15, v1_16);
+      this.addClick(v1_13, v1_16);
+      this.addClick(v1_13, v1_14);
+      return;
+    }
+    this.traceBoundary(v1_4, v1_5, v1_1);
+  }
+  traceBoundary(v1_1, v1_2, v1_3) {
+    if (v1_2 == 0) {
+      return;
+    }
+    var v1_4 = null;
+    for (var v1_5 = 0; v1_5 < this.selectedCount; v1_5++) {
+      var v1_6 = this.selectedList[v1_5];
+      if (v1_1[v1_6]) {
+        if (v1_4 === null || v1_6 < v1_4) {
+          v1_4 = v1_6;
+        }
+      }
+    }
+    var v1_7 = this.traceContour(v1_4, v1_1, v1_2, v1_3);
+    var v1_8 = this.simplifyContour(v1_7, 1.5);
+    for (var v1_9 = 0; v1_9 < v1_8.length; v1_9++) {
+      this.addClick(v1_8[v1_9].x, v1_8[v1_9].y);
+    }
+    if (v1_8.length > 0) {
+      this.addClick(v1_8[0].x, v1_8[0].y);
+    }
+  }
+  traceContour(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = [];
+    var v1_6 = v1_1;
+    var v1_7 = [[-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1]];
+    var v1_8 = 0;
+    var v1_9 = v1_3 * 8;
+    var v1_10 = 0;
+    do {
+      var v1_11 = v1_6 % v1_4;
+      var v1_12 = Math.floor(v1_6 / v1_4);
+      v1_5.push({
+        x: v1_11,
+        y: v1_12
+      });
+      var v1_13 = false;
+      var v1_14 = (v1_8 + 6) % 8;
+      for (var v1_15 = 0; v1_15 < 8; v1_15++) {
+        var v1_16 = (v1_14 + v1_15) % 8;
+        var v1_17 = v1_11 + v1_7[v1_16][0];
+        var v1_18 = v1_12 + v1_7[v1_16][1];
+        if (v1_17 < 0 || v1_17 >= v1_4 || v1_18 < 0 || v1_18 >= room.board.canvasHeight) {
+          continue;
+        }
+        var v1_19 = v1_18 * v1_4 + v1_17;
+        if (v1_2[v1_19]) {
+          v1_6 = v1_19;
+          v1_8 = v1_16;
+          v1_13 = true;
+          break;
+        }
+      }
+      if (!v1_13) {
+        break;
+      }
+      v1_10++;
+    } while (v1_6 !== v1_1 && v1_10 < v1_9);
+    return v1_5;
+  }
+  simplifyContour(list, value) {
+    if (list.length < 3) {
+      return list;
+    }
+    var list2 = [list[0]];
+    for (var i = 1; i < list.length - 1; i++) {
+      var point = list2[list2.length - 1];
+      var item = list[i];
+      var point2 = list[i + 1];
+      var dx = point2.x - point.x;
+      var dy = point2.y - point.y;
+      var distance = Math.sqrt(dx * dx + dy * dy);
+      var infinity;
+      if (distance === 0) {
+        infinity = Infinity;
+      } else {
+        infinity = Math.abs(dy * item.x - dx * item.y + point2.x * point.y - point2.y * point.x) / distance;
+      }
+      if (infinity > value || i % 3 == 0) {
+        list2.push(item);
+      }
+    }
+    list2.push(list[list.length - 1]);
+    return list2;
+  }
 }
+
 class BrushEraserModded extends BrushStub {
   constructor(surface) {
     super(surface);
     this.clicks = [];
+    this.targets = [];
+    this.snapshots = [];
+    this.tiles = new Map();
+    this.tilePool = [];
     this.options = {};
     this.options.size = new SizeOption();
     this.options.alpha = new AlphaOption();
     this.options.blur = new BlurOption();
+    this.options.stabilizer = new StabilizerOption();
     this.options.multilayer = new MultilayerOption();
     this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306(["none", "size"]);
     this.options.rightclick = new RightClickOption("eraser");
     this.options.allowedlayers = new AllowedLayersOption([]);
     this.options.cursor = new CursorOption("circle"); // Add state variables for undo support
@@ -2337,11 +3151,6 @@ class BrushEraserModded extends BrushStub {
   brushStop() {
     this.updateZIndex(false);
   }
-  optionChanged(type, cursor) {
-    if (type == "cursor") {
-      this.surface.cursor.changePointer(cursor);
-    }
-  }
   drawStart(x, y, drawColor) {
     // Mark that we're starting a stroke
     this.inStroke = true;
@@ -2356,8 +3165,8 @@ class BrushEraserModded extends BrushStub {
     // ADDED: Track initial pressure for later comparison
     this._initialPressure = this.getOption("pressure") ? this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1 : 1;
 
-    // Initialize bounding box for eraser stroke
-    const brushSize = Math.max(this.getOption("size"), 1);
+    // Initialize bounding box for eraser stroke (blur spreads the erase past the brush edge)
+    const brushSize = Math.max(this.getOption("size"), 1) + this.blurMargin();
     this.eraserBBox = {
       minX: x - brushSize,
       minY: y - brushSize,
@@ -2375,12 +3184,26 @@ class BrushEraserModded extends BrushStub {
         this.oldData[layerId] = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
       }
     }
+    this.perPointPressure = this.surface.pointPressure !== undefined;
+    this.firstPressureSettled = false;
+    this.beginStroke(x, y, this.surface.pointPressure);
+  }
+  beginStroke(x, y, pressure) {
     this.surface.slate.setCSSProperties({
       alpha: this.getOption("alpha"),
       blendmode: "normal",
       blur: this.getOption("blur")
     });
-    this.addClick(x, y);
+    this.removeClicks();
+    this.addClick(x, y, pressure);
+    this.slateBounds = null;
+    this.targets = this.targetLayers();
+    this.onSlate = this.erasesOnSlate();
+    if (this.onSlate) {
+      this.setupSlate();
+    } else {
+      this.setupSnapshots();
+    }
   }
   drawStep(point, point2, drawColor) {
     // On first pen movement, mark that we've started moving
@@ -2392,23 +3215,17 @@ class BrushEraserModded extends BrushStub {
       // this._lastOptionChanges = {};               // REMOVED
     }
     // Update bounding box with brush size for accurate undo region
-    const brushSize = Math.max(this.getOption("size"), 1);
+    const brushSize = Math.max(this.getOption("size"), 1) + this.blurMargin();
     if (this.eraserBBox) {
       this.eraserBBox.minX = Math.min(this.eraserBBox.minX, point2.x - brushSize);
       this.eraserBBox.minY = Math.min(this.eraserBBox.minY, point2.y - brushSize);
       this.eraserBBox.maxX = Math.max(this.eraserBBox.maxX, point2.x + brushSize);
       this.eraserBBox.maxY = Math.max(this.eraserBBox.maxY, point2.y + brushSize);
     }
-    let allowedLayers = this.getOption("allowedlayers");
-    if (this.surface.currentLayer == 0 && !this.getOption("multilayer") || this.getOption("multilayer") && allowedLayers == room.board.nLayers) {
-      this.addClick(point2.x, point2.y);
-      this.redraw();
-    } else if (this.getOption("multilayer")) {
-      for (var i = 0; i < allowedLayers.length; i++) {
-        this.compositeLine(point, point2, allowedLayers[i], allowedLayers[i] == 0 && !room.bottomTransparency ? "opaque" : "transparent");
-      }
-    } else {
-      this.compositeLine(point, point2, this.surface.currentLayer, "transparent");
+    this.settleFirstPressure();
+    this.addClick(point2.x, point2.y);
+    if (this.clicks.length >= 3) {
+      this.erasePiece(this.pressurePiece(this.clicks, this.clicks.length - 2));
     }
   }
   drawEnd(x, y, drawColor) {
@@ -2417,7 +3234,7 @@ class BrushEraserModded extends BrushStub {
     } // Safety check
 
     // Update bounding box with final position
-    const brushSize = Math.max(this.getOption("size"), 1);
+    const brushSize = Math.max(this.getOption("size"), 1) + this.blurMargin();
     if (this.eraserBBox) {
       this.eraserBBox.minX = Math.min(this.eraserBBox.minX, x - brushSize);
       this.eraserBBox.minY = Math.min(this.eraserBBox.minY, y - brushSize);
@@ -2425,21 +3242,9 @@ class BrushEraserModded extends BrushStub {
       this.eraserBBox.maxY = Math.max(this.eraserBBox.maxY, y + brushSize);
     }
 
-    // Handle final line or point
-    let allowedLayers = this.getOption("allowedlayers");
-    if (this.surface.currentLayer == 0 && !this.getOption("multilayer") || this.getOption("multilayer") && allowedLayers == room.board.nLayers) {
-      this.addClick(x, y);
-      this.endStroke();
-    } else {
-      var point = new Point(x, y);
-      if (this.getOption("multilayer")) {
-        for (var i = 0; i < allowedLayers.length; i++) {
-          this.compositeLine(point, point, allowedLayers[i], allowedLayers[i] == 0 && !room.bottomTransparency ? "opaque" : "transparent");
-        }
-      } else {
-        this.compositeLine(point, point, this.surface.currentLayer, "transparent");
-      }
-    }
+    // Handle final piece of the stroke
+    this.addClick(x, y);
+    this.endStroke();
 
     // After completing the stroke, collect all layer changes for undo
     // ONLY if this is the local user's drawing
@@ -2499,25 +3304,277 @@ class BrushEraserModded extends BrushStub {
     this.strokeLayers = [];
     this.oldData = {};
     this.eraserBBox = null;
-    this.clearSlate();
-    this.removeClicks();
     this.updatePreviews();
   }
   endStroke() {
-    if (this.getOption("multilayer")) {
-      let allowedLayers = this.getOption("allowedlayers");
-      for (var i = 0; i < allowedLayers.length; i++) {
-        this.compositeBuffer(allowedLayers[i], allowedLayers[i] == 0 && !room.bottomTransparency ? "opaque" : "transparent");
-      }
-    } else {
-      this.compositeBuffer(this.surface.currentLayer, this.surface.currentLayer == 0 && !room.bottomTransparency ? "opaque" : "transparent");
+    if (this.clicks.length == 0) {
+      return;
     }
+    this.settleFirstPressure();
+    var v1_1 = this.pressureTail(this.clicks);
+    for (var v1_2 = 0; v1_2 < v1_1.length; v1_2++) {
+      this.erasePiece(v1_1[v1_2]);
+    }
+    if (this.onSlate) {
+      var v1_3 = this.pressureRect(this.slateBounds, this.contextSlate.canvas);
+      if (v1_3) {
+        this.eraseFromSlate(this.growRect(v1_3, this.blurMargin()));
+      }
+      this.clearSlate();
+    }
+    this.removeClicks();
+    this.slateBounds = null;
+    this.targets = [];
+  }
+  targetLayers() {
+    var v1_1 = this.getOption("multilayer") ? this.getOption("allowedlayers") : [this.surface.currentLayer];
+    var v1_2 = [];
+    for (var v1_3 = 0; v1_3 < v1_1.length; v1_3++) {
+      if (room.board.layers[v1_1[v1_3]]) {
+        v1_2.push({
+          layer: v1_1[v1_3],
+          mode: v1_1[v1_3] == 0 && !room.bottomTransparency ? "opaque" : "transparent"
+        });
+      }
+    }
+    return v1_2;
+  }
+  erasesOnSlate() {
+    var v1_1 = this.getOption("allowedlayers");
+    var v1_2 = Array.isArray(v1_1) && room.board.nLayers > 0;
+    for (var v1_3 = 0; v1_2 && v1_3 < room.board.nLayers; v1_3++) {
+      v1_2 = v1_1.indexOf(v1_3) >= 0;
+    }
+    return this.surface.currentLayer == 0 && !this.getOption("multilayer") || this.getOption("multilayer") && v1_2;
+  }
+  blurMargin() {
+    return Math.ceil(this.getOption("blur") * 3);
+  }
+  erasePiece(v1_1) {
+    var v1_2 = this.pressurePath(v1_1);
+    if (this.onSlate) {
+      this.slateBounds = this.pressureBounds(v1_1, this.slateBounds);
+      this.contextSlate.fill(v1_2);
+      return;
+    }
+    if (!this.snapshots.some(v2_1 => v2_1)) {
+      this.eraseDirect(v1_2, null, null);
+      return;
+    }
+    var v1_3 = this.pressureBounds(v1_1);
+    this.fillMask(v1_2, v1_3);
+    var v1_4 = this.blurMargin();
+    var v1_5 = this.pressureRect(this.pressureBounds(v1_1, null, v1_4), {
+      width: room.board.canvasWidth,
+      height: room.board.canvasHeight
+    });
+    if (v1_5) {
+      var v1_6 = this.growRect(v1_5, v1_4);
+      this.eraseDirect(this.maskRegion(v1_6), v1_5, v1_6);
+    }
+  }
+  maskTile(v1_1, v1_2) {
+    var v1_3 = v1_1 + "," + v1_2;
+    var v1_4 = this.tiles.get(v1_3);
+    if (!v1_4) {
+      v1_4 = this.tilePool.pop() || document.createElement("canvas");
+      v1_4.width = BrushEraserModded.tileSize;
+      v1_4.height = BrushEraserModded.tileSize;
+      var v1_5 = v1_4.getContext("2d");
+      v1_5.setTransform(1, 0, 0, 1, -v1_1 * BrushEraserModded.tileSize, -v1_2 * BrushEraserModded.tileSize);
+      v1_5.fillStyle = "#000000";
+      this.tiles.set(v1_3, v1_4);
+    }
+    return v1_4;
+  }
+  fillMask(v1_1, v1_2) {
+    var v1_3 = BrushEraserModded.tileSize;
+    for (var v1_4 = Math.floor(Math.max(0, v1_2.x0) / v1_3); v1_4 <= Math.floor(Math.max(0, v1_2.x1) / v1_3); v1_4++) {
+      for (var v1_5 = Math.floor(Math.max(0, v1_2.y0) / v1_3); v1_5 <= Math.floor(Math.max(0, v1_2.y1) / v1_3); v1_5++) {
+        this.maskTile(v1_4, v1_5).getContext("2d").fill(v1_1);
+      }
+    }
+  }
+  maskRegion(v1_1) {
+    var v1_2 = this.borrow("regionCanvas", v1_1.width, v1_1.height, false, true);
+    var v1_3 = v1_2.getContext("2d");
+    v1_3.clearRect(0, 0, v1_2.width, v1_2.height);
+    var v1_4 = BrushEraserModded.tileSize;
+    for (var v1_5 = Math.floor(v1_1.x / v1_4); v1_5 <= Math.floor((v1_1.x + v1_1.width) / v1_4); v1_5++) {
+      for (var v1_6 = Math.floor(v1_1.y / v1_4); v1_6 <= Math.floor((v1_1.y + v1_1.height) / v1_4); v1_6++) {
+        var v1_7 = this.tiles.get(v1_5 + "," + v1_6);
+        if (v1_7) {
+          v1_3.drawImage(v1_7, v1_5 * v1_4 - v1_1.x, v1_6 * v1_4 - v1_1.y);
+        }
+      }
+    }
+    if (this.targets.some(v2_1 => v2_1.mode == "opaque")) {
+      v1_3.globalCompositeOperation = "source-in";
+      v1_3.fillStyle = room.board.backgroundColor;
+      v1_3.fillRect(0, 0, v1_1.width, v1_1.height);
+      v1_3.globalCompositeOperation = "source-over";
+    }
+    return v1_2;
+  }
+  eraseDirect(v1_1, v1_2, v1_3) {
+    for (var v1_4 = 0; v1_4 < this.targets.length; v1_4++) {
+      var v1_5 = this.targets[v1_4];
+      var v1_6 = room.board.layers[v1_5.layer].advCanvas;
+      var v1_7 = v1_6.getContext();
+      var v1_8 = this.snapshots[v1_4];
+      if (!v1_7) {
+        continue;
+      }
+      if (v1_2) {
+        v1_7.save();
+        v1_7.beginPath();
+        v1_7.rect(v1_2.x, v1_2.y, v1_2.width, v1_2.height);
+        v1_7.clip();
+        if (v1_8) {
+          var v1_9 = this.snapshotPieces(v1_8, v1_6.canvas[0], v1_2);
+          v1_6.setCanvasProperties({
+            blendmode: "normal",
+            alpha: 1,
+            blur: 0
+          });
+          v1_7.clearRect(v1_2.x, v1_2.y, v1_2.width, v1_2.height);
+          for (var v1_10 = 0; v1_10 < v1_9.length; v1_10++) {
+            var v1_11 = v1_9[v1_10];
+            v1_7.drawImage(v1_11.tile, v1_11.sx, v1_11.sy, v1_11.width, v1_11.height, v1_11.x, v1_11.y, v1_11.width, v1_11.height);
+          }
+        }
+      }
+      v1_6.setCanvasProperties({
+        fillstyle: room.board.backgroundColor,
+        blendmode: v1_5.mode == "opaque" ? "normal" : "destination-out",
+        alpha: this.getOption("alpha"),
+        blur: this.getOption("blur")
+      });
+      if (v1_2) {
+        v1_7.drawImage(v1_1, 0, 0, v1_3.width, v1_3.height, v1_3.x, v1_3.y, v1_3.width, v1_3.height);
+        v1_7.restore();
+        v1_6.clearCanvasProperties();
+      } else {
+        v1_7.fill(v1_1);
+      }
+    }
+  }
+  eraseFromSlate(v1_1) {
+    var v1_2 = this.contextSlate.canvas;
+    var v1_3 = this.growRect(v1_1, this.blurMargin());
+    for (var v1_4 = 0; v1_4 < this.targets.length; v1_4++) {
+      var v1_5 = this.targets[v1_4];
+      var v1_6 = room.board.layers[v1_5.layer].advCanvas;
+      var v1_7 = v1_6.getContext();
+      if (!v1_7) {
+        continue;
+      }
+      v1_6.setCanvasProperties({
+        blendmode: v1_5.mode == "opaque" ? "normal" : "destination-out",
+        alpha: this.getOption("alpha"),
+        blur: this.getOption("blur")
+      });
+      if (v1_5.mode == "opaque") {
+        v1_7.drawImage(this.tintedSlate(v1_3), 0, 0, v1_3.width, v1_3.height, v1_3.x, v1_3.y, v1_3.width, v1_3.height);
+      } else {
+        v1_7.drawImage(v1_2, v1_3.x, v1_3.y, v1_3.width, v1_3.height, v1_3.x, v1_3.y, v1_3.width, v1_3.height);
+      }
+    }
+  }
+  tintedSlate(v1_1) {
+    var v1_2 = this.borrow("tintCanvas", v1_1.width, v1_1.height, false, true);
+    var v1_3 = v1_2.getContext("2d");
+    v1_3.globalCompositeOperation = "copy";
+    v1_3.drawImage(this.contextSlate.canvas, v1_1.x, v1_1.y, v1_1.width, v1_1.height, 0, 0, v1_1.width, v1_1.height);
+    v1_3.globalCompositeOperation = "source-in";
+    v1_3.fillStyle = room.board.backgroundColor;
+    v1_3.fillRect(0, 0, v1_1.width, v1_1.height);
+    v1_3.globalCompositeOperation = "source-over";
+    return v1_2;
+  }
+  growRect(v1_1, v1_2) {
+    var v1_3 = Math.max(0, v1_1.x - v1_2);
+    var v1_4 = Math.max(0, v1_1.y - v1_2);
+    return {
+      x: v1_3,
+      y: v1_4,
+      width: Math.min(room.board.canvasWidth, v1_1.x + v1_1.width + v1_2) - v1_3,
+      height: Math.min(room.board.canvasHeight, v1_1.y + v1_1.height + v1_2) - v1_4
+    };
+  }
+  setupSlate() {
+    var v1_1 = this.surface.currentLayer == 0 && !room.bottomTransparency;
+    this.surface.slate.setCanvasProperties({
+      fillstyle: v1_1 ? room.board.backgroundColor : room.board.displayBackgroundColor,
+      alpha: 1,
+      blendmode: "normal",
+      blur: 0
+    });
+    this.clearSlate();
+  }
+  setupSnapshots() {
+    var v1_1 = this.getOption("alpha") < 1 || this.getOption("blur") > 0;
+    this.tiles.forEach(v2_1 => this.tilePool.push(v2_1));
+    this.tiles.clear();
+    this.releaseSnapshots();
+    for (var v1_2 = 0; v1_2 < this.targets.length; v1_2++) {
+      this.snapshots.push(v1_1 ? new Map() : null);
+    }
+  }
+  snapshotPieces(v1_1, v1_2, v1_3) {
+    var v1_4 = BrushEraserModded.tileSize;
+    var v1_5 = [];
+    for (var v1_6 = Math.floor(v1_3.y / v1_4); v1_6 <= Math.floor((v1_3.y + v1_3.height - 1) / v1_4); v1_6++) {
+      for (var v1_7 = Math.floor(v1_3.x / v1_4); v1_7 <= Math.floor((v1_3.x + v1_3.width - 1) / v1_4); v1_7++) {
+        var v1_8 = v1_7 + "," + v1_6;
+        var v1_9 = v1_1.get(v1_8);
+        if (!v1_9) {
+          v1_9 = document.createElement("canvas");
+          v1_9.width = Math.min(v1_4, v1_2.width - v1_7 * v1_4);
+          v1_9.height = Math.min(v1_4, v1_2.height - v1_6 * v1_4);
+          var v1_10 = v1_9.getContext("2d");
+          v1_10.globalCompositeOperation = "copy";
+          v1_10.drawImage(v1_2, v1_7 * v1_4, v1_6 * v1_4, v1_9.width, v1_9.height, 0, 0, v1_9.width, v1_9.height);
+          v1_10.globalCompositeOperation = "source-over";
+          v1_1.set(v1_8, v1_9);
+        }
+        var v1_11 = Math.max(v1_3.x, v1_7 * v1_4);
+        var v1_12 = Math.min(v1_3.x + v1_3.width, v1_7 * v1_4 + v1_9.width);
+        var v1_13 = Math.max(v1_3.y, v1_6 * v1_4);
+        var v1_14 = Math.min(v1_3.y + v1_3.height, v1_6 * v1_4 + v1_9.height);
+        if (v1_12 > v1_11) {
+          if (v1_14 > v1_13) {
+            v1_5.push({
+              tile: v1_9,
+              sx: v1_11 - v1_7 * v1_4,
+              sy: v1_13 - v1_6 * v1_4,
+              x: v1_11,
+              y: v1_13,
+              width: v1_12 - v1_11,
+              height: v1_14 - v1_13
+            });
+          }
+        }
+      }
+    }
+    return v1_5;
+  }
+  releaseSnapshots() {
+    var v1_1 = function (v2_1) {
+      v2_1.width = v2_1.height = 0;
+    };
+    (this.snapshots || []).forEach(v2_1 => {
+      if (v2_1) {
+        v2_1.forEach(v1_1);
+      }
+    });
+    this.snapshots = [];
   }
   updatePreviews() {
     if (this.getOption("multilayer")) {
-      for (var i = 0; i < this.getOption("allowedlayers").length; i++) {
-        if (this.getOption("allowedlayers")[i] != this.surface.currentLayer) {
-          room.board.layerChanged(this.getOption("allowedlayers")[i]);
+      for (var v1_1 = 0; v1_1 < this.getOption("allowedlayers").length; v1_1++) {
+        if (this.getOption("allowedlayers")[v1_1] != this.surface.currentLayer) {
+          room.board.layerChanged(this.getOption("allowedlayers")[v1_1]);
         }
       }
     }
@@ -2525,11 +3582,26 @@ class BrushEraserModded extends BrushStub {
   clearSlate() {
     this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
   }
-  addClick(x, y) {
-    this.clicks.push({
+  releaseScratch() {
+    super.releaseScratch();
+    var v1_1 = function (v2_1) {
+      v2_1.width = v2_1.height = 0;
+    };
+    this.tiles.forEach(v1_1);
+    this.tilePool.forEach(v1_1);
+    this.tiles.clear();
+    this.tilePool = [];
+    this.releaseSnapshots();
+  }
+  addClick(x, y, pressure = this.surface.pointPressure) {
+    var click = {
       x: x,
       y: y
-    });
+    };
+    if (this.perPointPressure) {
+      click.p = pressure;
+    }
+    this.clicks.push(click);
   }
   removeClicks() {
     this.clicks = [];
@@ -2640,6 +3712,7 @@ class BrushEraserModded extends BrushStub {
     // Always clear slate and remove clicks
     this.clearSlate();
     this.removeClicks();
+    this.targets = [];
 
     // Reset stroke tracking
     if (this.inStroke) {
@@ -2661,31 +3734,15 @@ class BrushEraserModded extends BrushStub {
   }
   setSync(syncData) {
     if (syncData.clicks.length > 0) {
+      this.surface.pointPressure = this.surface.readPressure(syncData.clicks[0].p);
       this.drawStart(syncData.clicks[0].x, syncData.clicks[0].y, this.surface.drawColor);
       for (var i = 1; i < syncData.clicks.length; i++) {
+        if (this.perPointPressure) {
+          this.surface.pointPressure = this.surface.readPressure(syncData.clicks[i].p);
+        }
         this.drawStep(new Point(syncData.clicks[i - 1].x, syncData.clicks[i - 1].y), new Point(syncData.clicks[i].x, syncData.clicks[i].y), this.surface.drawColor);
       }
     }
-  }
-  redraw() {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: Math.max(this.getOption("size") * value, 1),
-      strokestyle: room.board.backgroundColor,
-      alpha: 1,
-      blendmode: "normal",
-      blur: 0,
-      linedash: []
-    });
-    this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
-    this.contextSlate.beginPath();
-    this.contextSlate.moveTo(this.clicks[0].x, this.clicks[0].y);
-    for (var i = 0; i < this.clicks.length; i++) {
-      this.contextSlate.lineTo(this.clicks[i].x, this.clicks[i].y);
-    }
-    this.contextSlate.stroke();
   }
   updateZIndex(multilayer) {
     if (multilayer) {
@@ -2695,6 +3752,10 @@ class BrushEraserModded extends BrushStub {
     }
   }
   optionChange(lastOptionChangeKey, lineWidth) {
+    // Pen pressure inside a per point pressure stroke changes nothing that was drawn
+    if (lastOptionChangeKey == "pressure" && this.perPointPressure) {
+      return;
+    }
     // FIXED: Track option changes as soon as we're in a stroke - even before moving
     if (this.inStroke) {
       this.hasOptionChangedDuringStroke = true;
@@ -2709,54 +3770,27 @@ class BrushEraserModded extends BrushStub {
     // Original behavior continues
     var clickCount = this.clicks.length;
     if (clickCount > 0) {
+      this.resumeFrom = this.clicks[clickCount - 1];
       this.endStroke();
-      this.clearSlate();
-      this.removeClicks();
       this.updatePreviews();
     }
     if (lastOptionChangeKey == "multilayer") {
       this.updateZIndex(lineWidth);
     }
   }
-  compositeLine(point, point2, currentLayer, type = "transparent") {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    room.board.layers[currentLayer].advCanvas.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: Math.max(this.getOption("size") * value, 1),
-      strokestyle: room.board.backgroundColor,
-      alpha: this.getOption("alpha"),
-      blendmode: type == "transparent" ? "destination-out" : "normal",
-      blur: this.getOption("blur"),
-      linedash: []
-    });
-    var ctx = room.board.getContext(currentLayer);
-    ctx.beginPath();
-    ctx.moveTo(point.x, point.y);
-    ctx.lineTo(point2.x, point2.y);
-    ctx.stroke();
-  }
-  compositeBuffer(currentLayer, type = "transparent") {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    room.board.layers[currentLayer].advCanvas.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: Math.max(this.getOption("size") * value, 1),
-      strokestyle: room.board.backgroundColor,
-      alpha: this.getOption("alpha"),
-      blendmode: type == "transparent" ? "destination-out" : "normal",
-      blur: this.getOption("blur"),
-      linedash: []
-    });
-    var ctx = room.board.getContext(currentLayer);
-    ctx.beginPath();
-    ctx.moveTo(this.clicks[0].x, this.clicks[0].y);
-    for (var i = 0; i < this.clicks.length; i++) {
-      ctx.lineTo(this.clicks[i].x, this.clicks[i].y);
+  optionChanged(type, cursor) {
+    if (type == "cursor") {
+      this.surface.cursor.changePointer(cursor);
     }
-    ctx.stroke();
+    if (this.resumeFrom) {
+      var click = this.resumeFrom;
+      this.resumeFrom = null;
+      this.beginStroke(click.x, click.y, click.p);
+    }
   }
 }
+BrushEraserModded.tileSize = 256;
+
 class BrushHandler {
   constructor(surface) {
     this.surface = surface;
@@ -2779,8 +3813,9 @@ class BrushHandler {
       this.brushes.ellipse = new BrushEllipseModded(surface);
       this.brushes.fill = new BrushFillModded(surface);
       this.brushes.blend = new BrushBlendModded(surface);
+      // 13.5.12 brush engine for custom brushes; BrushCustomModded only adds Stroke FX on top
       this.brushes.custom = new BrushCustomModded(surface);
-      this.brushes.blur = new BrushBlurModded(surface);
+      this.brushes.blur = new NewClassL8750_brushStart(surface);
       this.brushes.pixel = new BrushPixelModded(surface);
     } else {
       // Use standard brush classes for others
@@ -2796,8 +3831,8 @@ class BrushHandler {
       this.brushes.ellipse = new BrushEllipse(surface);
       this.brushes.fill = new BrushFill(surface);
       this.brushes.blend = new BrushBlend(surface);
-      this.brushes.custom = new BrushCustom(surface);
-      this.brushes.blur = new BrushBlur(surface);
+      this.brushes.custom = new NewClassL5961_brushStart(surface);
+      this.brushes.blur = new NewClassL8750_brushStart(surface);
       this.brushes.pixel = new BrushPixel(surface);
     }
 
@@ -2839,10 +3874,15 @@ class BrushHandler {
     return this.brush.getOption(value);
   }
   setOption(value, value2) {
-    this.brush.setOption(value, value2);
+    return this.brush.setOption(value, value2);
   }
   getOptions() {
     return this.brush.getOptions();
+  }
+  release() {
+    $.each(this.brushes, function (index, brush) {
+      brush.release();
+    });
   }
   getBrushesOptions() {
     var obj = {};
@@ -2865,14 +3905,150 @@ class BrushHandler {
   }
   setBrushOption(brushKey, value, value2) {
     if (brushKey in this.brushes) {
-      this.brushes[brushKey].setOption(value, value2);
+      return this.brushes[brushKey].setOption(value, value2);
     }
+    return false;
   }
 }
+
+class NewClassL1920_presets {
+  static presets() {
+    return {
+      softer: 0.45,
+      soft: 0.7,
+      normal: 1,
+      firm: 1.5,
+      firmer: 2.2
+    };
+  }
+  static saved() {
+    var v1_1 = typeof UI !== "undefined" && UI.userPreferences ? UI.userPreferences.getProperty("pressurecurve", "normal") : "normal";
+    return NewClassL1920_presets.normalise(v1_1);
+  }
+  static normalise(v1_1) {
+    if (typeof v1_1 === "string") {
+      if (v1_1 in NewClassL1920_presets.presets()) {
+        return v1_1;
+      } else {
+        return "normal";
+      }
+    }
+    if (v1_1 && Array.isArray(v1_1.points) && v1_1.points.length >= 2) {
+      var v1_2 = [];
+      for (var v1_3 = 0; v1_3 < v1_1.points.length; v1_3++) {
+        var v1_4 = v1_1.points[v1_3];
+        if (Array.isArray(v1_4) && isFinite(v1_4[0])) {
+          if (isFinite(v1_4[1])) {
+            v1_2.push([Math.max(0, Math.min(1, +v1_4[0])), Math.max(0, Math.min(1, +v1_4[1]))]);
+          }
+        }
+      }
+      v1_2.sort((v3_1, v3_2) => v3_1[0] - v3_2[0]);
+      if (v1_2.length >= 2) {
+        v1_2[0][0] = 0;
+        v1_2[v1_2.length - 1][0] = 1;
+        return {
+          points: v1_2
+        };
+      }
+    }
+    return "normal";
+  }
+  static save(v1_1) {
+    UI.userPreferences.setProperty("pressurecurve", NewClassL1920_presets.normalise(v1_1));
+    NewClassL1920_presets.cache = null;
+  }
+  static pointsOf(v1_1) {
+    v1_1 = NewClassL1920_presets.normalise(v1_1);
+    if (typeof v1_1 !== "string") {
+      return v1_1.points.map(v3_1 => v3_1.slice());
+    }
+    var v1_2 = NewClassL1920_presets.presets()[v1_1];
+    return [0, 0.25, 0.5, 0.75, 1].map(v2_1 => [v2_1, Math.pow(v2_1, v1_2)]);
+  }
+  static apply(v1_1, v1_2 = null) {
+    v1_1 = Math.max(0, Math.min(1, v1_1));
+    var v1_3 = v1_2 === null ? NewClassL1920_presets.current() : NewClassL1920_presets.compile(v1_2);
+    return v1_3(v1_1);
+  }
+  static current() {
+    var v1_1 = NewClassL1920_presets.saved();
+    var v1_2 = JSON.stringify(v1_1);
+    if (!NewClassL1920_presets.cache || NewClassL1920_presets.cache.key != v1_2) {
+      NewClassL1920_presets.cache = {
+        key: v1_2,
+        curve: NewClassL1920_presets.compile(v1_1)
+      };
+    }
+    return NewClassL1920_presets.cache.curve;
+  }
+  static compile(v1_1) {
+    v1_1 = NewClassL1920_presets.normalise(v1_1);
+    if (typeof v1_1 === "string") {
+      var v1_2 = NewClassL1920_presets.presets()[v1_1];
+      return v3_1 => Math.pow(v3_1, v1_2);
+    }
+    return NewClassL1920_presets.monotone(v1_1.points);
+  }
+  static monotone(v1_1) {
+    var v1_2 = [];
+    var v1_3 = [];
+    for (var v1_4 = 0; v1_4 < v1_1.length; v1_4++) {
+      if (v1_2.length && v1_1[v1_4][0] - v1_2[v1_2.length - 1] < 0.000001) {
+        v1_3[v1_3.length - 1] = v1_1[v1_4][1];
+      } else {
+        v1_2.push(v1_1[v1_4][0]);
+        v1_3.push(v1_1[v1_4][1]);
+      }
+    }
+    var v1_5 = v1_2.length;
+    if (v1_5 == 1) {
+      return () => v1_3[0];
+    }
+    var v1_6 = [];
+    for (var v1_4 = 0; v1_4 < v1_5 - 1; v1_4++) {
+      v1_6.push((v1_3[v1_4 + 1] - v1_3[v1_4]) / (v1_2[v1_4 + 1] - v1_2[v1_4]));
+    }
+    var v1_7 = [v1_6[0]];
+    for (var v1_4 = 1; v1_4 < v1_5 - 1; v1_4++) {
+      v1_7.push(v1_6[v1_4 - 1] * v1_6[v1_4] <= 0 ? 0 : (v1_6[v1_4 - 1] + v1_6[v1_4]) / 2);
+    }
+    v1_7.push(v1_6[v1_5 - 2]);
+    for (var v1_4 = 0; v1_4 < v1_5 - 1; v1_4++) {
+      if (v1_6[v1_4] == 0) {
+        v1_7[v1_4] = 0;
+        v1_7[v1_4 + 1] = 0;
+        continue;
+      }
+      var v1_8 = v1_7[v1_4] / v1_6[v1_4];
+      var v1_9 = v1_7[v1_4 + 1] / v1_6[v1_4];
+      var v1_10 = v1_8 * v1_8 + v1_9 * v1_9;
+      if (v1_10 > 9) {
+        var v1_11 = 3 / Math.sqrt(v1_10);
+        v1_7[v1_4] = v1_11 * v1_8 * v1_6[v1_4];
+        v1_7[v1_4 + 1] = v1_11 * v1_9 * v1_6[v1_4];
+      }
+    }
+    return function (v2_1) {
+      var v2_2 = 0;
+      while (v2_2 < v1_5 - 2 && v2_1 > v1_2[v2_2 + 1]) {
+        v2_2++;
+      }
+      var v2_3 = v1_2[v2_2 + 1] - v1_2[v2_2];
+      var v2_4 = (v2_1 - v1_2[v2_2]) / v2_3;
+      var v2_5 = v2_4 * v2_4;
+      var v2_6 = v2_5 * v2_4;
+      var v2_7 = (v2_6 * 2 - v2_5 * 3 + 1) * v1_3[v2_2] + (v2_6 - v2_5 * 2 + v2_4) * v2_3 * v1_7[v2_2] + (-2 * v2_6 + v2_5 * 3) * v1_3[v2_2 + 1] + (v2_6 - v2_5) * v2_3 * v1_7[v2_2 + 1];
+      return Math.max(0, Math.min(1, v2_7));
+    };
+  }
+}
+NewClassL1920_presets.cache = null;
+
 class BrushOption {
-  constructor(id, type) {
-    this.id = id;
-    this.type = type;
+  constructor(v1_1, v1_2) {
+    this.id = v1_1;
+    this.type = v1_2;
     this.readOnly = false;
     this.list = [];
     this.min = 0;
@@ -2881,47 +4057,117 @@ class BrushOption {
     this.step = 0;
     this.defaultvalue = 1;
     this.hidden = false;
+    this.editorSection = null;
+    this.redrawsPreview = true;
+    this.customField = false;
+    this.presetGroup = null;
+    this.choices = null;
     this.incompatibleRoomTypes = [];
     this.compatibleLayerCount = [];
     this.callbackFunction = null;
     this.readOnlySubcomponents = null;
     this.value;
   }
-  isCompatible(item, nLayers) {
-    return (this.incompatibleRoomTypes.length == 0 || this.incompatibleRoomTypes.indexOf(item) == -1) && (this.compatibleLayerCount.length == 0 || this.compatibleLayerCount.indexOf(nLayers) > -1);
+  isCompatible(v1_1, v1_2) {
+    return (this.incompatibleRoomTypes.length == 0 || this.incompatibleRoomTypes.indexOf(v1_1) == -1) && (this.compatibleLayerCount.length == 0 || this.compatibleLayerCount.indexOf(v1_2) > -1);
   }
-  setList(list, defaultValue) {
-    this.list = list;
-    this.defaultvalue = defaultValue;
-    this.value = defaultValue;
+  setList(v1_1, v1_2) {
+    this.list = v1_1;
+    this.defaultvalue = v1_2;
+    this.value = v1_2;
   }
-  setCheck(enabled, value) {
-    this.enabled = enabled;
-    this.value = value;
+  setCheck(v1_1, v1_2) {
+    this.enabled = v1_1;
+    this.defaultvalue = v1_2;
+    this.value = v1_2;
   }
-  setSlider(min, max, step, defaultValue) {
-    this.min = min;
-    this.max = max;
-    this.step = step;
-    this.defaultvalue = defaultValue;
-    this.value = defaultValue;
+  setSlider(v1_1, v1_2, v1_3, v1_4) {
+    this.min = v1_1;
+    this.max = v1_2;
+    this.step = v1_3;
+    this.defaultvalue = v1_4;
+    this.value = v1_4;
   }
-  setSliderCheck(enabled, min, max, step, defaultValue) {
-    this.enabled = enabled;
-    this.min = min;
-    this.max = max;
-    this.step = step;
-    this.defaultvalue = defaultValue;
-    this.value = defaultValue;
+  setSliderCheck(v1_1, v1_2, v1_3, v1_4, v1_5) {
+    this.enabled = v1_1;
+    this.min = v1_2;
+    this.max = v1_3;
+    this.step = v1_4;
+    this.defaultvalue = v1_5;
+    this.value = v1_5;
   }
-  setButton(callbackFunction) {
-    this.callbackFunction = callbackFunction;
+  setButton(v1_1) {
+    this.callbackFunction = v1_1;
   }
-  setCustom(value) {
-    this.value = value;
+  setCustom(v1_1) {
+    this.value = v1_1;
   }
-  setReadOnly(readOnly) {
-    this.readOnly = readOnly;
+  setReadOnly(v1_1) {
+    this.readOnly = v1_1;
+  }
+  inEditor(v1_1, v1_2 = "brushsettings") {
+    this.editorSection = v1_1;
+    this.presetGroup = v1_2;
+    return this;
+  }
+  named(v1_1 = false) {
+    var v1_2 = this;
+    this.choices = [v1_1, !v1_1].map(function (v2_1) {
+      return {
+        value: v2_1,
+        caption: textManager.getString("tooloption." + v1_2.id + "List." + v2_1)
+      };
+    });
+    return this;
+  }
+  sanitize(v1_1) {
+    if (v1_1 === this.defaultvalue) {
+      return v1_1;
+    }
+    switch (this.type) {
+      case "slider":
+        return this.inRange(v1_1);
+      case "slidercheck":
+        if (!Array.isArray(v1_1) || v1_1.length != 2 || typeof v1_1[0] != "boolean") {
+          return undefined;
+        }
+        var v1_2 = this.inRange(v1_1[1]);
+        if (v1_2 === undefined) {
+          return undefined;
+        } else {
+          return [v1_1[0], v1_2];
+        }
+      case "check":
+        if (typeof v1_1 == "boolean") {
+          return v1_1;
+        } else {
+          return undefined;
+        }
+      case "list":
+        if ((typeof v1_1 == "string" || typeof v1_1 == "number") && Object.prototype.hasOwnProperty.call(this.list, v1_1)) {
+          return v1_1;
+        } else {
+          return undefined;
+        }
+    }
+    return v1_1;
+  }
+  inRange(v1_1) {
+    var v1_2 = typeof v1_1 == "number" ? v1_1 : typeof v1_1 == "string" && v1_1.trim() != "" ? Number(v1_1) : NaN;
+    if (!isFinite(v1_2)) {
+      return undefined;
+    }
+    return Math.max(this.min, Math.min(this.max, v1_2));
+  }
+}
+
+class BrushpreviewOption extends BrushOption {
+  constructor(v1_1 = null, v1_2 = null) {
+    super("brushpreview", "preview");
+    this.redrawsPreview = false;
+    this.setCustom(null);
+    this.action = v1_1;
+    this.tooltip = v1_2;
   }
 }
 class BlendModeOption extends BrushOption {
@@ -2937,6 +4183,7 @@ class BlendModeOption extends BrushOption {
     this.compatibleLayerCount = [];
   }
 }
+
 class AlphaOption extends BrushOption {
   constructor(defaultValue = 1, readOnly = false) {
     super("alpha", "slider");
@@ -2945,13 +4192,16 @@ class AlphaOption extends BrushOption {
     this.callbackFunction = zeroToOnePercentage;
   }
 }
+
 class SizeOption extends BrushOption {
-  constructor(defaultValue = 8, readOnly = false) {
+  constructor(v1_1 = 8, v1_2 = false) {
     super("size", "slider");
-    this.setSlider(1, 140, 1, defaultValue);
-    this.setReadOnly(readOnly);
+    this.redrawsPreview = false;
+    this.setSlider(1, 140, 1, v1_1);
+    this.setReadOnly(v1_2);
   }
 }
+
 class BlurOption extends BrushOption {
   constructor(defaultValue = 0, readOnly = false) {
     super("blur", "slider");
@@ -2960,6 +4210,24 @@ class BlurOption extends BrushOption {
     this.callbackFunction = blurPercentage;
   }
 }
+
+class BlurstrengthOption extends BrushOption {
+  constructor(v1_1 = 3, v1_2 = false) {
+    super("blurstrength", "slider");
+    this.setSlider(1, 10, 0.5, v1_1);
+    this.setReadOnly(v1_2);
+  }
+}
+
+class StabilizerOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("stabilizer", "slider");
+    this.redrawsPreview = false;
+    this.setSlider(0, 30, 1, v1_1);
+    this.setReadOnly(v1_2);
+  }
+}
+
 class SmoothOption extends BrushOption {
   constructor(defaultValue = 0, readOnly = false) {
     super("smooth", "slider");
@@ -2967,13 +4235,15 @@ class SmoothOption extends BrushOption {
     this.setReadOnly(readOnly);
   }
 }
+
 class SpacingOption extends BrushOption {
-  constructor(defaultValue = 0, readOnly = false) {
+  constructor(v1_1 = 0, v1_2 = false, v1_3 = 50) {
     super("spacing", "slider");
-    this.setSlider(0, 50, 1, defaultValue);
-    this.setReadOnly(readOnly);
+    this.setSlider(0, v1_3, 1, v1_1);
+    this.setReadOnly(v1_2);
   }
 }
+
 class MultilayerOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("multilayer", "check");
@@ -2982,6 +4252,7 @@ class MultilayerOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class PolygonalSelectionOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("polygonalselection", "check");
@@ -2990,6 +4261,7 @@ class PolygonalSelectionOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class WholePixelOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("togglewholepixels", "check");
@@ -2998,14 +4270,7 @@ class WholePixelOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
-class PressureOpacityOption extends BrushOption {
-  constructor(flag = false, readOnly = false) {
-    super("togglepressureopacity", "check");
-    this.setCheck(false, flag);
-    this.setReadOnly(readOnly);
-    this.callbackFunction = yesnoFunction;
-  }
-}
+
 class LockTransparencyOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("locktransparency", "check");
@@ -3014,6 +4279,7 @@ class LockTransparencyOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class ZoomOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("togglezoom", "check");
@@ -3022,6 +4288,7 @@ class ZoomOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class SelectionTypeOption extends BrushOption {
   constructor(flag = true, readOnly = false) {
     super("selectiontype", "check");
@@ -3030,6 +4297,7 @@ class SelectionTypeOption extends BrushOption {
     this.callbackFunction = lassoRectFunction;
   }
 }
+
 class GalleryOption extends BrushOption {
   constructor(callbackFunction = null, readOnly = false) {
     super("gallery", "button");
@@ -3037,37 +4305,41 @@ class GalleryOption extends BrushOption {
     this.setReadOnly(readOnly);
   }
 }
+
 class CustomizeOption extends BrushOption {
-  constructor(callbackFunction = null, readOnly = false) {
+  constructor(v1_1 = null, v1_2 = false) {
     super("customize", "button");
-    this.setButton(callbackFunction);
-    this.setReadOnly(readOnly);
+    this.redrawsPreview = false;
+    this.setButton(v1_1);
+    this.setReadOnly(v1_2);
   }
 }
-var enable1000PressureLevels = localStorage.getItem("enable1000PressureLevels") === "true";
-const PressureOption = (() => {
-  if (enable1000PressureLevels) {
-    return class extends BrushOption {
-      constructor(defaultValue = [true, 1], flag = false) {
-        super("pressure", "slidercheck");
-        this.setSliderCheck(true, 0, 1, 0.001, defaultValue);
-        this.setReadOnly(flag);
-        this.readOnlySubcomponents = [false, true];
-        this.callbackFunction = zeroToOnePercentage;
-      }
-    };
-  } else {
-    return class extends BrushOption {
-      constructor(defaultValue = [true, 1], flag = false) {
-        super("pressure", "slidercheck");
-        this.setSliderCheck(true, 0, 1, 0.02, defaultValue);
-        this.setReadOnly(flag);
-        this.readOnlySubcomponents = [false, true];
-        this.callbackFunction = zeroToOnePercentage;
-      }
-    };
+
+class PressureOption extends BrushOption {
+  constructor(defaultValue = [true, 1], flag = false) {
+    super("pressure", "slidercheck");
+    this.redrawsPreview = false;
+    this.setSliderCheck(true, 0, 1, 0.02, defaultValue);
+    this.setReadOnly(flag);
+    this.readOnlySubcomponents = [false, true];
+    this.callbackFunction = zeroToOnePercentage;
+    this.meter = true;
+    this.action = newFnL24061;
   }
-})();
+}
+
+class NewClassL2306 extends BrushOption {
+  constructor(v1_1 = ["none", "size", "opacity", "both"], v1_2 = "size", v1_3 = false) {
+    super("pressuretarget", "list");
+    var v1_4 = {};
+    $.each(v1_1, function (v2_1, v2_2) {
+      v1_4[v2_2] = textManager.getString("tooloption.pressuretargetList." + v2_2);
+    });
+    this.setList(v1_4, v1_2);
+    this.setReadOnly(v1_3);
+  }
+}
+
 class AreaAverageOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("areaaverage", "check");
@@ -3076,6 +4348,7 @@ class AreaAverageOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class EraserModeOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("erasermode", "check");
@@ -3084,6 +4357,7 @@ class EraserModeOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class AspectRatioOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("aspectratio", "check");
@@ -3092,6 +4366,7 @@ class AspectRatioOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class SnapOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("snap", "check");
@@ -3100,6 +4375,7 @@ class SnapOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class DrawGridOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("drawgrid", "check");
@@ -3108,6 +4384,7 @@ class DrawGridOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class FontOption extends BrushOption {
   constructor(defaultValue = "Rubik", readOnly = false) {
     super("font", "list");
@@ -3128,6 +4405,7 @@ class FontOption extends BrushOption {
     this.setReadOnly(readOnly);
   }
 }
+
 class FillOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("fill", "check");
@@ -3137,32 +4415,57 @@ class FillOption extends BrushOption {
     this.callbackFunction = yesnoFunction;
   }
 }
+
 class AllowedLayersOption extends BrushOption {
-  constructor(value = null, unused = false) {
+  constructor(v1_1 = null, v1_2 = false) {
     super("allowedlayers", "custom");
-    this.setCustom(value);
+    this.setCustom(v1_1);
     this.hidden = true;
   }
+  sanitize(v1_1) {
+    if (v1_1 === null || v1_1 === undefined) {
+      return null;
+    }
+    if (Array.isArray(v1_1) && v1_1.length <= 64 && v1_1.every(function (v2_1) {
+      return Number.isInteger(v2_1) && v2_1 >= 0;
+    })) {
+      return v1_1;
+    } else {
+      return undefined;
+    }
+  }
 }
+
 class ImageOption extends BrushOption {
-  constructor(value = null, unused = false) {
+  constructor(v1_1 = null, v1_2 = false) {
     super("image", "custom");
-    this.setCustom(value);
+    this.setCustom(v1_1);
+    this.defaultvalue = v1_1;
     this.hidden = true;
   }
-}
-class CursorOption extends BrushOption {
-  constructor(defaultValue = "circle", readOnly = false) {
-    super("cursor", "list");
-    var names = ["circle", "square", "crosshair", "cross", "dot"];
-    var obj = {};
-    $.each(names, function (index, name) {
-      obj[name] = textManager.getString("tooloption.cursorList." + name);
-    });
-    this.setList(obj, defaultValue);
-    this.setReadOnly(readOnly);
+  sanitize(v1_1) {
+    if (v1_1 === this.defaultvalue || NewClassL5961_brushStart.tipSource(v1_1)) {
+      return v1_1;
+    } else {
+      return undefined;
+    }
   }
 }
+
+class CursorOption extends BrushOption {
+  constructor(v1_1 = "circle", v1_2 = false) {
+    super("cursor", "list");
+    this.redrawsPreview = false;
+    var v1_3 = ["circle", "square", "crosshair", "cross", "dot"];
+    var v1_4 = {};
+    $.each(v1_3, function (v2_1, v2_2) {
+      v1_4[v2_2] = textManager.getString("tooloption.cursorList." + v2_2);
+    });
+    this.setList(v1_4, v1_1);
+    this.setReadOnly(v1_2);
+  }
+}
+
 class ExpandOption extends BrushOption {
   constructor(defaultValue = 0, readOnly = false) {
     super("expand", "slider");
@@ -3179,6 +4482,7 @@ class ExpandOption extends BrushOption {
     };
   }
 }
+
 class SelectionModeOption extends BrushOption {
   constructor(flag = false, readOnly = false) {
     super("selectionmode", "check");
@@ -3193,33 +4497,570 @@ class SelectionModeOption extends BrushOption {
     };
   }
 }
+
 class TintOption extends BrushOption {
-  constructor(flag = true, readOnly = false) {
+  constructor(v1_1 = true, v1_2 = false) {
     super("tint", "check");
-    this.setCheck(false, flag);
-    this.setReadOnly(readOnly);
+    this.setCheck(false, v1_1);
+    this.setReadOnly(v1_2);
     this.callbackFunction = yesnoFunction;
+    this.inEditor("tip").named(true);
   }
 }
+
 class RandomRotationOption extends BrushOption {
-  constructor(flag = true, readOnly = false) {
+  constructor(v1_1 = true, v1_2 = false) {
     super("randomrotation", "check");
-    this.setCheck(false, flag);
-    this.setReadOnly(readOnly);
+    this.setCheck(false, v1_1);
+    this.setReadOnly(v1_2);
     this.callbackFunction = yesnoFunction;
+    this.hidden = true;
+    this.inEditor("variation");
   }
 }
-class RotationValueOption extends BrushOption {
-  constructor(value = 0, unused = false) {
-    super("rotationvalue", "custom");
-    this.setCustom(value);
+
+class AngleOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("angle", "slider");
+    this.setSlider(0, 359, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("tip");
+  }
+}
+
+class DirectionOption extends BrushOption {
+  constructor(v1_1 = "none", v1_2 = false) {
+    super("direction", "list");
+    var v1_3 = ["none", "random", "stroke", "initial", "tilt", "twist"];
+    var v1_4 = {};
+    $.each(v1_3, function (v2_1, v2_2) {
+      v1_4[v2_2] = textManager.getString("tooloption.directionList." + v2_2);
+    });
+    this.setList(v1_4, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class TiltroundnessOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("tiltroundness", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class RoundnessOption extends BrushOption {
+  constructor(v1_1 = 100, v1_2 = false) {
+    super("roundness", "slider");
+    this.setSlider(5, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("tip");
+  }
+}
+
+class SizejitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("sizejitter", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class OpacityjitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("opacityjitter", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class AnglejitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("anglejitter", "slider");
+    this.setSlider(0, 180, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class ScatterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("scatter", "slider");
+    this.setSlider(0, 150, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class ScatteralongOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("scatteralong", "slider");
+    this.setSlider(0, 150, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class CountOption extends BrushOption {
+  constructor(v1_1 = 1, v1_2 = false) {
+    super("count", "slider");
+    this.setSlider(1, 5, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class BrushpressureOption extends BrushOption {
+  constructor(v1_1 = "size", v1_2 = false) {
+    super("brushpressure", "list");
+    var v1_3 = {};
+    $.each(["none", "size", "opacity", "both"], function (v2_1, v2_2) {
+      v1_3[v2_2] = textManager.getString("tooloption.pressuretargetList." + v2_2);
+    });
+    this.setList(v1_3, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class FlowOption extends BrushOption {
+  constructor(v1_1 = 100, v1_2 = false) {
+    super("flow", "slider");
+    this.setSlider(1, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+  }
+}
+
+class HardnessOption extends BrushOption {
+  constructor(v1_1 = 100, v1_2 = false) {
+    super("hardness", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+  }
+}
+
+class TaperstartOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("taperstart", "slider");
+    this.setSlider(0, 300, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class TaperendOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("taperend", "slider");
+    this.setSlider(0, 300, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class TextureOption extends BrushOption {
+  constructor(v1_1 = "none", v1_2 = false) {
+    super("texture", "list");
+    var v1_3 = {};
+    $.each(NewClassL3086_list.list, function (v2_1, v2_2) {
+      v1_3[v2_2] = textManager.getString("tooloption.textureList." + v2_2);
+    });
+    this.setList(v1_3, v1_1);
+    this.setReadOnly(v1_2);
+    this.customField = true;
+    this.inEditor("texture");
+  }
+}
+
+class TexturescaleOption extends BrushOption {
+  constructor(v1_1 = 100, v1_2 = false) {
+    super("texturescale", "slider");
+    this.setSlider(25, 400, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("texture");
+  }
+}
+
+class TexturedepthOption extends BrushOption {
+  constructor(v1_1 = 60, v1_2 = false) {
+    super("texturedepth", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("texture");
+  }
+}
+
+class TextureinvertOption extends BrushOption {
+  constructor(v1_1 = false, v1_2 = false) {
+    super("textureinvert", "check");
+    this.setCheck(false, v1_1);
+    this.setReadOnly(v1_2);
+    this.callbackFunction = yesnoFunction;
+    this.inEditor("texture").named();
+  }
+}
+
+class DualtipOption extends BrushOption {
+  constructor(v1_1 = "none", v1_2 = false) {
+    super("dualtip", "custom");
+    this.setCustom(v1_1);
+    this.defaultvalue = v1_1;
+    this.setReadOnly(v1_2);
+    this.customField = true;
+    this.callbackFunction = function (v2_1) {
+      if (!v2_1 || v2_1 == "none") {
+        return textManager.getString("tooloption.textureList.none");
+      }
+      return textManager.getString("tooloption.dualtipOwn");
+    };
+    this.inEditor("dual");
+  }
+  sanitize(v1_1) {
+    if (v1_1 === "none" || NewClassL5961_brushStart.tipSource(v1_1)) {
+      return v1_1;
+    } else {
+      return undefined;
+    }
+  }
+}
+
+class DualsizeOption extends BrushOption {
+  constructor(v1_1 = 100, v1_2 = false) {
+    super("dualsize", "slider");
+    this.setSlider(10, 200, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualscatterOption extends BrushOption {
+  constructor(v1_1 = 20, v1_2 = false) {
+    super("dualscatter", "slider");
+    this.setSlider(0, 150, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualdepthOption extends BrushOption {
+  constructor(v1_1 = 70, v1_2 = false) {
+    super("dualdepth", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualspacingOption extends BrushOption {
+  constructor(v1_1 = 25, v1_2 = false) {
+    super("dualspacing", "slider");
+    this.setSlider(5, 200, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualdirectionOption extends BrushOption {
+  constructor(v1_1 = "none", v1_2 = false) {
+    super("dualdirection", "list");
+    var v1_3 = ["none", "random", "stroke", "initial", "tilt", "twist"];
+    var v1_4 = {};
+    $.each(v1_3, function (v2_1, v2_2) {
+      v1_4[v2_2] = textManager.getString("tooloption.directionList." + v2_2);
+    });
+    this.setList(v1_4, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualanglejitterOption extends BrushOption {
+  constructor(v1_1 = 180, v1_2 = false) {
+    super("dualanglejitter", "slider");
+    this.setSlider(0, 180, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualsizejitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("dualsizejitter", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class DualinvertOption extends BrushOption {
+  constructor(v1_1 = false, v1_2 = false) {
+    super("dualinvert", "check");
+    this.setCheck(false, v1_1);
+    this.setReadOnly(v1_2);
+    this.callbackFunction = yesnoFunction;
+    this.inEditor("dual").named();
+  }
+}
+
+class DualcountOption extends BrushOption {
+  constructor(v1_1 = 1, v1_2 = false) {
+    super("dualcount", "slider");
+    this.setSlider(1, 4, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("dual");
+  }
+}
+
+class HuejitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("huejitter", "slider");
+    this.setSlider(-100, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("color");
+  }
+}
+
+class SaturationjitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("saturationjitter", "slider");
+    this.setSlider(-100, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("color");
+  }
+}
+
+class BrightnessjitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("brightnessjitter", "slider");
+    this.setSlider(-100, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("color");
+  }
+}
+
+class ColormixOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("colormix", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("color");
+  }
+}
+
+class NewClassL2769 extends BrushOption {
+  constructor(v1_1, v1_2 = "random", v1_3 = false) {
+    super(v1_1, "list");
+    var v1_4 = {};
+    $.each(["random", "pressure", "progress"], function (v2_1, v2_2) {
+      v1_4[v2_2] = textManager.getString("tooloption.colorcontrolList." + v2_2);
+    });
+    this.setList(v1_4, v1_2);
+    this.setReadOnly(v1_3);
+    this.inEditor("color");
+  }
+}
+
+class HuecontrolOption extends NewClassL2769 {
+  constructor(v1_1 = "random", v1_2 = false) {
+    super("huecontrol", v1_1, v1_2);
+  }
+}
+
+class SaturationcontrolOption extends NewClassL2769 {
+  constructor(v1_1 = "random", v1_2 = false) {
+    super("saturationcontrol", v1_1, v1_2);
+  }
+}
+
+class BrightnesscontrolOption extends NewClassL2769 {
+  constructor(v1_1 = "random", v1_2 = false) {
+    super("brightnesscontrol", v1_1, v1_2);
+  }
+}
+
+class ColormixcontrolOption extends NewClassL2769 {
+  constructor(v1_1 = "random", v1_2 = false) {
+    super("colormixcontrol", v1_1, v1_2);
+  }
+}
+
+class ColorlengthOption extends BrushOption {
+  constructor(v1_1 = 500, v1_2 = false) {
+    super("colorlength", "slider");
+    this.setSlider(20, 3000, 10, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("color");
+  }
+}
+
+class ColorperstrokeOption extends BrushOption {
+  constructor(v1_1 = false, v1_2 = false) {
+    super("colorperstroke", "check");
+    this.setCheck(false, v1_1);
+    this.setReadOnly(v1_2);
+    this.callbackFunction = yesnoFunction;
+    this.inEditor("color").named();
+  }
+}
+
+class MixcolorOption extends BrushOption {
+  constructor(v1_1 = "#FFFFFF", v1_2 = false) {
+    super("mixcolor", "custom");
+    this.redrawsPreview = false;
+    this.setCustom(v1_1);
     this.hidden = true;
   }
+  sanitize(v1_1) {
+    if (typeof v1_1 == "string" && /^#([0-9a-f]{3}){1,2}$/i.test(v1_1)) {
+      return v1_1;
+    } else {
+      return undefined;
+    }
+  }
 }
+
+class FadeOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("fade", "slider");
+    this.setSlider(0, 2000, 10, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class FadetargetOption extends BrushOption {
+  constructor(v1_1 = "opacity", v1_2 = false) {
+    super("fadetarget", "list");
+    var v1_3 = {};
+    $.each(["opacity", "size", "both"], function (v2_1, v2_2) {
+      v1_3[v2_2] = textManager.getString("tooloption.fadetargetList." + v2_2);
+    });
+    this.setList(v1_3, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class PressureminsizeOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("pressureminsize", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class PressureminopacityOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("pressureminopacity", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class WetedgesOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("wetedges", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("stroke");
+  }
+}
+
+class RoundnessjitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("roundnessjitter", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class CountjitterOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("countjitter", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class FlipOption extends BrushOption {
+  constructor(v1_1 = "none", v1_2 = false) {
+    super("flip", "list");
+    var v1_3 = {};
+    $.each(["none", "x", "y", "both"], function (v2_1, v2_2) {
+      v1_3[v2_2] = textManager.getString("tooloption.flipList." + v2_2);
+    });
+    this.setList(v1_3, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("variation");
+  }
+}
+
+class TexturemodeOption extends BrushOption {
+  constructor(v1_1 = "subtract", v1_2 = false) {
+    super("texturemode", "list");
+    var v1_3 = {};
+    $.each(["subtract", "multiply"], function (v2_1, v2_2) {
+      v1_3[v2_2] = textManager.getString("tooloption.texturemodeList." + v2_2);
+    });
+    this.setList(v1_3, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("texture");
+  }
+}
+
+class TexturecontrastOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("texturecontrast", "slider");
+    this.setSlider(0, 100, 1, v1_1);
+    this.setReadOnly(v1_2);
+    this.inEditor("texture");
+  }
+}
+
+class SeedOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("seed", "custom");
+    this.redrawsPreview = false;
+    this.setCustom(v1_1);
+    this.hidden = true;
+  }
+  sanitize(v1_1) {
+    if (Number.isInteger(v1_1) && v1_1 >= 0 && v1_1 <= 2147483647) {
+      return v1_1;
+    } else {
+      return undefined;
+    }
+  }
+}
+
+class RotationValueOption extends BrushOption {
+  constructor(v1_1 = 0, v1_2 = false) {
+    super("rotationvalue", "custom");
+    this.redrawsPreview = false;
+    this.setCustom(v1_1);
+    this.hidden = true;
+  }
+  sanitize(v1_1) {
+    if (typeof v1_1 == "number" && v1_1 >= 0 && v1_1 <= 360) {
+      return v1_1;
+    } else {
+      return undefined;
+    }
+  }
+}
+
 class RightClickOption extends BrushOption {
   constructor(type = null, defaultValue = null, readOnly = false) {
     super("rightclick", "list");
-    var names = ["donothing", "cancelstroke", "toggleselectionmode", "toggleselectiontype", "togglemultilayer", "swapcolors", "toggleareaaverage", "rotatereset", "rotate45right", "centerboard", "fittoscreen", "resetzoom", "togglesnap", "toggleaspectratio", "toggleerasermode", "toggledrawgrid", "nextfont", "cleartext", "switchprevtool", "selecteraser", "showmenu", "togglepressureopacity", "togglewholepixels", "polygonalselection", "locktransparency"];
+    this.redrawsPreview = false;
+    var names = ["donothing", "cancelstroke", "toggleselectionmode", "toggleselectiontype", "togglemultilayer", "swapcolors", "toggleareaaverage", "rotatereset", "rotate45right", "centerboard", "fittoscreen", "resetzoom", "togglesnap", "toggleaspectratio", "toggleerasermode", "toggledrawgrid", "nextfont", "cleartext", "switchprevtool", "selecteraser", "showmenu", "togglewholepixels", "polygonalselection", "locktransparency"];
     var obj = {};
     $.each(names, function (index, name) {
       obj[name] = textManager.getString("tooloption.rightClickList." + name);
@@ -3227,7 +5068,7 @@ class RightClickOption extends BrushOption {
     var names2;
     var value;
     if (type == "pen") {
-      names2 = ["donothing", "showmenu", "cancelstroke", "swapcolors", "selecteraser", "togglepressureopacity", "locktransparency"];
+      names2 = ["donothing", "showmenu", "cancelstroke", "swapcolors", "selecteraser", "locktransparency"];
       value = "cancelstroke";
     } else if (type == "drag") {
       names2 = ["donothing", "showmenu", "centerboard", "fittoscreen", "resetzoom"];
@@ -3282,6 +5123,580 @@ class RightClickOption extends BrushOption {
     this.setReadOnly(readOnly);
   }
 }
+
+class NewClassL3086_list {
+  static get list() {
+    return ["none", "paper", "rough", "grain", "canvas", "charcoal", "watercolor", "linen", "laid", "grunge", "kraft", "burlap", "twill", "wood", "concrete", "sand", "crackle", "halftone", "crosshatch", "scales", "primed", "gesso", "washi", "leather", "granulation", "aquatint"];
+  }
+  static get(v1_1) {
+    if (!v1_1 || v1_1 == "none" || NewClassL3086_list.list.indexOf(v1_1) == -1) {
+      return null;
+    }
+    var v1_2 = NewClassL3086_list.cache || (NewClassL3086_list.cache = {});
+    if (!v1_2[v1_1]) {
+      v1_2[v1_1] = NewClassL3086_list.build(NewClassL3086_list.heights(v1_1));
+    }
+    return v1_2[v1_1];
+  }
+  static heights(v1_1) {
+    var v1_2 = NewClassL3086_list.size;
+    var v1_3 = new Float64Array(v1_2 * v1_2);
+    if (v1_1 == "paper") {
+      NewClassL3086_list.addNoise(v1_3, 1, 16, 16, 0.15);
+      NewClassL3086_list.addNoise(v1_3, 2, 64, 64, 0.35);
+      NewClassL3086_list.addNoise(v1_3, 3, 128, 128, 0.5);
+    } else {
+      if (v1_1 == "rough") {
+        NewClassL3086_list.addNoise(v1_3, 5, 24, 24, 0.35);
+        NewClassL3086_list.addNoise(v1_3, 6, 40, 40, 0.4);
+        NewClassL3086_list.addNoise(v1_3, 7, 96, 96, 0.25);
+      } else {
+        if (v1_1 == "grain") {
+          NewClassL3086_list.addNoise(v1_3, 8, 256, 256, 0.7);
+          NewClassL3086_list.addNoise(v1_3, 9, 48, 48, 0.3);
+        } else {
+          if (v1_1 == "canvas") {
+            for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+              for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                var v1_6 = (v1_5 >> 3) + (v1_4 >> 3) & 1 ? v1_4 & 7 : v1_5 & 7;
+                var v1_7 = (v1_6 + 0.5) / 8;
+                v1_3[v1_4 * v1_2 + v1_5] = v1_7 * 4 * (1 - v1_7) * 0.8;
+              }
+            }
+            NewClassL3086_list.addNoise(v1_3, 10, 64, 64, 0.2);
+          } else {
+            if (v1_1 == "charcoal") {
+              NewClassL3086_list.addNoise(v1_3, 11, 8, 8, 0.35);
+              NewClassL3086_list.addNoise(v1_3, 12, 16, 128, 0.4);
+              NewClassL3086_list.addNoise(v1_3, 13, 64, 64, 0.25);
+            } else {
+              if (v1_1 == "watercolor") {
+                NewClassL3086_list.addNoise(v1_3, 14, 10, 10, 0.55);
+                NewClassL3086_list.addNoise(v1_3, 15, 22, 22, 0.3);
+                NewClassL3086_list.addNoise(v1_3, 16, 128, 128, 0.15);
+              } else {
+                if (v1_1 == "linen") {
+                  for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                    for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                      var v1_8 = (v1_5 >> 2) + (v1_4 >> 2) & 1;
+                      var v1_6 = v1_8 ? v1_4 & 3 : v1_5 & 3;
+                      var v1_7 = (v1_6 + 0.5) / 4;
+                      var v1_9 = v1_8 ? NewClassL3086_list.hash(17, v1_4 >> 2, v1_5 >> 4) : NewClassL3086_list.hash(18, v1_5 >> 2, v1_4 >> 4);
+                      v1_3[v1_4 * v1_2 + v1_5] = v1_7 * 4 * (1 - v1_7) * (0.55 + v1_9 * 0.45);
+                    }
+                  }
+                  NewClassL3086_list.addNoise(v1_3, 19, 32, 32, 0.15);
+                } else {
+                  if (v1_1 == "laid") {
+                    for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                      var v1_7 = (v1_4 % 8 + 0.5) / 8;
+                      var v1_10 = v1_7 * 4 * (1 - v1_7);
+                      for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                        var v1_11 = v1_5 % 64 < 2 ? 0.08 : 0;
+                        v1_3[v1_4 * v1_2 + v1_5] = v1_10 * 0.45 + v1_11;
+                      }
+                    }
+                    NewClassL3086_list.addNoise(v1_3, 20, 64, 64, 0.35);
+                    NewClassL3086_list.addNoise(v1_3, 21, 128, 32, 0.3);
+                    NewClassL3086_list.addNoise(v1_3, 27, 16, 16, 0.2);
+                  } else {
+                    if (v1_1 == "grunge") {
+                      NewClassL3086_list.addNoise(v1_3, 22, 6, 6, 0.45);
+                      NewClassL3086_list.addNoise(v1_3, 23, 20, 20, 0.35);
+                      NewClassL3086_list.addNoise(v1_3, 24, 64, 64, 0.25);
+                      NewClassL3086_list.addNoise(v1_3, 25, 256, 256, 0.2);
+                      for (var v1_12 = 0; v1_12 < v1_3.length; v1_12++) {
+                        if (NewClassL3086_list.hash(26, v1_12 % v1_2, v1_12 / v1_2 | 0) > 0.985) {
+                          v1_3[v1_12] *= 0.2;
+                        }
+                      }
+                    } else {
+                      if (v1_1 == "kraft") {
+                        NewClassL3086_list.addNoise(v1_3, 30, 12, 12, 0.4);
+                        NewClassL3086_list.addNoise(v1_3, 31, 128, 24, 0.25);
+                        NewClassL3086_list.addNoise(v1_3, 32, 24, 128, 0.25);
+                        NewClassL3086_list.addNoise(v1_3, 33, 256, 256, 0.15);
+                      } else {
+                        if (v1_1 == "burlap") {
+                          for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                            for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                              var v1_13 = (v1_5 % 16 + 0.5) / 16;
+                              var v1_14 = (v1_4 % 16 + 0.5) / 16;
+                              var v1_15 = v1_13 * 4 * (1 - v1_13);
+                              var v1_16 = v1_14 * 4 * (1 - v1_14);
+                              var v1_8 = (v1_5 >> 4) + (v1_4 >> 4) & 1;
+                              var v1_17 = NewClassL3086_list.hash(34, v1_8 ? v1_5 >> 2 : v1_4 >> 2, v1_8 ? v1_4 >> 4 : v1_5 >> 4);
+                              v1_3[v1_4 * v1_2 + v1_5] = Math.max(v1_15 * (v1_8 ? 1 : 0.6), v1_16 * (v1_8 ? 0.6 : 1)) * (0.7 + v1_17 * 0.3);
+                            }
+                          }
+                          NewClassL3086_list.addNoise(v1_3, 35, 64, 64, 0.15);
+                        } else {
+                          if (v1_1 == "twill") {
+                            for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                              for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                var v1_18 = ((v1_5 + v1_4) % 8 + 8) % 8;
+                                var v1_7 = (v1_18 + 0.5) / 8;
+                                v1_3[v1_4 * v1_2 + v1_5] = v1_7 * 4 * (1 - v1_7) * (0.8 + NewClassL3086_list.hash(36, v1_5 >> 1, v1_4 >> 3) * 0.2);
+                              }
+                            }
+                            NewClassL3086_list.addNoise(v1_3, 37, 32, 32, 0.15);
+                          } else {
+                            if (v1_1 == "wood") {
+                              var v1_19 = new Float64Array(v1_2 * v1_2);
+                              NewClassL3086_list.addNoise(v1_19, 38, 4, 8, 1);
+                              for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                  var v1_20 = (v1_4 + v1_19[v1_4 * v1_2 + v1_5] * 24) / 6;
+                                  var v1_21 = v1_20 - Math.floor(v1_20);
+                                  v1_3[v1_4 * v1_2 + v1_5] = v1_21 * v1_21;
+                                }
+                              }
+                              NewClassL3086_list.addNoise(v1_3, 39, 256, 16, 0.25);
+                            } else {
+                              if (v1_1 == "concrete") {
+                                NewClassL3086_list.addNoise(v1_3, 40, 8, 8, 0.4);
+                                NewClassL3086_list.addNoise(v1_3, 41, 32, 32, 0.3);
+                                NewClassL3086_list.addNoise(v1_3, 42, 128, 128, 0.2);
+                                for (var v1_12 = 0; v1_12 < v1_3.length; v1_12++) {
+                                  var v1_22 = v1_12 % v1_2;
+                                  var v1_23 = v1_12 / v1_2 | 0;
+                                  if (NewClassL3086_list.hash(43, v1_22 >> 1, v1_23 >> 1) > 0.97) {
+                                    v1_3[v1_12] -= 0.6;
+                                  }
+                                }
+                              } else {
+                                if (v1_1 == "sand") {
+                                  for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                    for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                      v1_3[v1_4 * v1_2 + v1_5] = NewClassL3086_list.hash(44, v1_5 >> 1, v1_4 >> 1) * 0.6 + NewClassL3086_list.hash(45, v1_5, v1_4) * 0.4;
+                                    }
+                                  }
+                                } else {
+                                  if (v1_1 == "crackle") {
+                                    var v1_24 = 8;
+                                    var v1_25 = v1_2 / v1_24;
+                                    for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                      for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                        var v1_26 = Math.floor(v1_5 / v1_25);
+                                        var v1_27 = Math.floor(v1_4 / v1_25);
+                                        var v1_28 = Infinity;
+                                        var v1_29 = Infinity;
+                                        var v1_30 = 0;
+                                        for (var v1_31 = -1; v1_31 <= 1; v1_31++) {
+                                          for (var v1_32 = -1; v1_32 <= 1; v1_32++) {
+                                            var v1_33 = (v1_26 + v1_32 + v1_24) % v1_24;
+                                            var v1_34 = (v1_27 + v1_31 + v1_24) % v1_24;
+                                            var v1_35 = (v1_26 + v1_32 + NewClassL3086_list.hash(46, v1_33, v1_34)) * v1_25;
+                                            var v1_36 = (v1_27 + v1_31 + NewClassL3086_list.hash(47, v1_33, v1_34)) * v1_25;
+                                            var v1_37 = v1_35 - v1_5;
+                                            var v1_38 = v1_36 - v1_4;
+                                            var v1_39 = Math.sqrt(v1_37 * v1_37 + v1_38 * v1_38);
+                                            if (v1_39 < v1_28) {
+                                              v1_29 = v1_28;
+                                              v1_28 = v1_39;
+                                              v1_30 = NewClassL3086_list.hash(48, v1_33, v1_34);
+                                            } else {
+                                              if (v1_39 < v1_29) {
+                                                v1_29 = v1_39;
+                                              }
+                                            }
+                                          }
+                                        }
+                                        var v1_40 = Math.min(1, (v1_29 - v1_28) / 3);
+                                        v1_3[v1_4 * v1_2 + v1_5] = v1_40 * (0.75 + v1_30 * 0.25);
+                                      }
+                                    }
+                                    NewClassL3086_list.addNoise(v1_3, 49, 64, 64, 0.1);
+                                  } else {
+                                    if (v1_1 == "halftone") {
+                                      for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                        for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                          var v1_41 = (v1_5 + v1_4) % 16 - 7.5;
+                                          var v1_42 = ((v1_5 - v1_4) % 16 + 16) % 16 - 7.5;
+                                          var v1_18 = Math.sqrt(v1_41 * v1_41 + v1_42 * v1_42) / 7;
+                                          v1_3[v1_4 * v1_2 + v1_5] = Math.max(0, 1 - v1_18);
+                                        }
+                                      }
+                                    } else {
+                                      if (v1_1 == "crosshatch") {
+                                        for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                          for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                            var v1_43 = ((v1_5 + v1_4) % 8 + 8) % 8;
+                                            var v1_44 = ((v1_5 - v1_4) % 8 + 8) % 8;
+                                            var v1_45 = Math.min(Math.abs(v1_43 - 3.5), Math.abs(v1_44 - 3.5));
+                                            v1_3[v1_4 * v1_2 + v1_5] = Math.max(0, 1 - v1_45 / 1.5);
+                                          }
+                                        }
+                                        NewClassL3086_list.addNoise(v1_3, 50, 64, 64, 0.1);
+                                      } else {
+                                        if (v1_1 == "scales") {
+                                          var v1_46 = 16;
+                                          var v1_47 = 12;
+                                          for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                            for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                              var v1_48 = Math.floor(v1_4 / v1_47);
+                                              var v1_49 = (v1_48 & 1) * v1_46 / 2;
+                                              var v1_50 = Math.floor((v1_5 + v1_49) / v1_46);
+                                              var v1_41 = v1_5 + v1_49 - v1_50 * v1_46 - v1_46 / 2;
+                                              var v1_42 = v1_4 - v1_48 * v1_47;
+                                              var v1_18 = Math.sqrt(v1_41 * v1_41 + v1_42 * v1_42 * 1.4) / (v1_46 * 0.62);
+                                              v1_3[v1_4 * v1_2 + v1_5] = Math.max(0, 1 - v1_18 * v1_18);
+                                            }
+                                          }
+                                          NewClassL3086_list.addNoise(v1_3, 51, 32, 32, 0.15);
+                                        } else {
+                                          if (v1_1 == "primed") {
+                                            for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                              for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                                var v1_8 = (v1_5 >> 2) + (v1_4 >> 2) & 1;
+                                                var v1_6 = v1_8 ? v1_4 & 3 : v1_5 & 3;
+                                                var v1_7 = (v1_6 + 0.5) / 4;
+                                                var v1_9 = v1_8 ? NewClassL3086_list.hash(52, v1_4 >> 2, v1_5 >> 3) : NewClassL3086_list.hash(53, v1_5 >> 2, v1_4 >> 3);
+                                                v1_3[v1_4 * v1_2 + v1_5] = v1_7 * 4 * (1 - v1_7) * (0.3 + v1_9 * 0.7) * 0.3;
+                                              }
+                                            }
+                                            NewClassL3086_list.addNoise(v1_3, 54, 16, 16, 0.45);
+                                            NewClassL3086_list.addNoise(v1_3, 55, 64, 64, 0.2);
+                                            NewClassL3086_list.addNoise(v1_3, 56, 256, 256, 0.15);
+                                          } else {
+                                            if (v1_1 == "gesso") {
+                                              var v1_51 = 64;
+                                              var v1_24 = v1_2 / v1_51;
+                                              var v1_52 = function (v23_1, v23_2, v23_3) {
+                                                var v23_4 = Math.floor(NewClassL3086_list.hash(57, v23_1 % v1_24, v23_1 / v1_24 | 0) * 4);
+                                                var v23_5 = v23_4 == 0 ? v23_3 : v23_4 == 1 ? v23_2 : v23_4 == 2 ? v23_2 + v23_3 : v23_2 - v23_3 + v1_2;
+                                                var v23_6 = v23_4 == 0 ? v23_2 : v23_4 == 1 ? v23_3 : v23_4 == 2 ? v23_2 - v23_3 + v1_2 : v23_2 + v23_3;
+                                                v23_5 = v23_5 % v1_2 >> 1;
+                                                v23_6 = v23_6 % v1_2;
+                                                var v23_7 = (v23_6 & 31) / 32;
+                                                var v23_8 = NewClassL3086_list.hash(58, v23_5, v23_6 >> 5);
+                                                var v23_9 = NewClassL3086_list.hash(58, v23_5, ((v23_6 >> 5) + 1) % (v1_2 >> 5));
+                                                return v23_8 + (v23_9 - v23_8) * v23_7;
+                                              };
+                                              for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                                for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                                  var v1_53 = (v1_5 + v1_51 / 2) / v1_51;
+                                                  var v1_54 = (v1_4 + v1_51 / 2) / v1_51;
+                                                  var v1_26 = Math.floor(v1_53);
+                                                  var v1_27 = Math.floor(v1_54);
+                                                  var v1_13 = v1_53 - v1_26;
+                                                  var v1_14 = v1_54 - v1_27;
+                                                  v1_13 = v1_13 * v1_13 * (3 - v1_13 * 2);
+                                                  v1_14 = v1_14 * v1_14 * (3 - v1_14 * 2);
+                                                  var v1_55 = (v1_26 + v1_24 - 1) % v1_24;
+                                                  var v1_56 = v1_26 % v1_24;
+                                                  var v1_57 = (v1_27 + v1_24 - 1) % v1_24;
+                                                  var v1_58 = v1_27 % v1_24;
+                                                  var v1_59 = v1_52(v1_57 * v1_24 + v1_55, v1_5, v1_4) * (1 - v1_13) + v1_52(v1_57 * v1_24 + v1_56, v1_5, v1_4) * v1_13;
+                                                  var v1_60 = v1_52(v1_58 * v1_24 + v1_55, v1_5, v1_4) * (1 - v1_13) + v1_52(v1_58 * v1_24 + v1_56, v1_5, v1_4) * v1_13;
+                                                  v1_3[v1_4 * v1_2 + v1_5] = (v1_59 * (1 - v1_14) + v1_60 * v1_14) * 0.6;
+                                                }
+                                              }
+                                              NewClassL3086_list.addNoise(v1_3, 59, 128, 128, 0.2);
+                                              NewClassL3086_list.addNoise(v1_3, 60, 12, 12, 0.2);
+                                            } else {
+                                              if (v1_1 == "washi") {
+                                                NewClassL3086_list.addNoise(v1_3, 61, 6, 6, 0.45);
+                                                NewClassL3086_list.addNoise(v1_3, 62, 24, 24, 0.2);
+                                                var v1_61 = Float64Array.from(v1_3);
+                                                var v1_62 = function (v24_1, v24_2) {
+                                                  v1_3[v24_1] = Math.max(v1_3[v24_1], v1_61[v24_1] + v24_2);
+                                                };
+                                                for (var v1_21 = 0; v1_21 < 180; v1_21++) {
+                                                  var v1_37 = NewClassL3086_list.hash(63, v1_21, 0) * 2 - 1;
+                                                  var v1_38 = NewClassL3086_list.hash(63, v1_21, 1) * 2 - 1;
+                                                  var v1_63 = Math.sqrt(v1_37 * v1_37 + v1_38 * v1_38) || 1;
+                                                  v1_37 /= v1_63;
+                                                  v1_38 /= v1_63;
+                                                  var v1_53 = NewClassL3086_list.hash(63, v1_21, 2) * v1_2;
+                                                  var v1_54 = NewClassL3086_list.hash(63, v1_21, 3) * v1_2;
+                                                  var v1_64 = 40 + NewClassL3086_list.hash(63, v1_21, 4) * 80;
+                                                  var v1_65 = 0.05 + NewClassL3086_list.hash(63, v1_21, 5) * 0.08;
+                                                  for (var v1_7 = 0; v1_7 < v1_64; v1_7++) {
+                                                    var v1_22 = (Math.round(v1_53 + v1_37 * v1_7) % v1_2 + v1_2) % v1_2;
+                                                    var v1_23 = (Math.round(v1_54 + v1_38 * v1_7) % v1_2 + v1_2) % v1_2;
+                                                    var v1_35 = Math.abs(v1_38) > Math.abs(v1_37) ? 1 : 0;
+                                                    var v1_36 = 1 - v1_35;
+                                                    v1_62(v1_23 * v1_2 + v1_22, v1_65);
+                                                    v1_62((v1_23 + v1_36) % v1_2 * v1_2 + (v1_22 + v1_35) % v1_2, v1_65 / 2);
+                                                    v1_62((v1_23 - v1_36 + v1_2) % v1_2 * v1_2 + (v1_22 - v1_35 + v1_2) % v1_2, v1_65 / 2);
+                                                  }
+                                                }
+                                                NewClassL3086_list.addNoise(v1_3, 64, 128, 128, 0.1);
+                                              } else {
+                                                if (v1_1 == "leather") {
+                                                  var v1_24 = 16;
+                                                  var v1_25 = v1_2 / v1_24;
+                                                  for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                                    for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                                      var v1_26 = Math.floor(v1_5 / v1_25);
+                                                      var v1_27 = Math.floor(v1_4 / v1_25);
+                                                      var v1_28 = Infinity;
+                                                      var v1_29 = Infinity;
+                                                      var v1_66 = 0;
+                                                      for (var v1_31 = -1; v1_31 <= 1; v1_31++) {
+                                                        for (var v1_32 = -1; v1_32 <= 1; v1_32++) {
+                                                          var v1_33 = (v1_26 + v1_32 + v1_24) % v1_24;
+                                                          var v1_34 = (v1_27 + v1_31 + v1_24) % v1_24;
+                                                          var v1_35 = (v1_26 + v1_32 + 0.15 + NewClassL3086_list.hash(65, v1_33, v1_34) * 0.7) * v1_25;
+                                                          var v1_36 = (v1_27 + v1_31 + 0.15 + NewClassL3086_list.hash(66, v1_33, v1_34) * 0.7) * v1_25;
+                                                          var v1_67 = v1_35 - v1_5;
+                                                          var v1_68 = v1_36 - v1_4;
+                                                          var v1_39 = Math.sqrt(v1_67 * v1_67 + v1_68 * v1_68);
+                                                          if (v1_39 < v1_28) {
+                                                            v1_29 = v1_28;
+                                                            v1_28 = v1_39;
+                                                            v1_66 = NewClassL3086_list.hash(67, v1_33, v1_34);
+                                                          } else {
+                                                            if (v1_39 < v1_29) {
+                                                              v1_29 = v1_39;
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                      var v1_69 = Math.min(1, (v1_29 - v1_28) / 7);
+                                                      var v1_70 = 1 - Math.min(1, v1_28 / v1_25);
+                                                      v1_3[v1_4 * v1_2 + v1_5] = v1_69 * 0.35 + v1_70 * 0.4 + v1_66 * 0.25;
+                                                    }
+                                                  }
+                                                  NewClassL3086_list.addNoise(v1_3, 68, 256, 256, 0.12);
+                                                } else {
+                                                  if (v1_1 == "granulation") {
+                                                    var v1_71 = new Float64Array(v1_2 * v1_2);
+                                                    var v1_72 = new Float64Array(v1_2 * v1_2);
+                                                    NewClassL3086_list.addNoise(v1_71, 69, 256, 256, 0.75);
+                                                    NewClassL3086_list.addNoise(v1_71, 70, 128, 128, 0.25);
+                                                    NewClassL3086_list.addNoise(v1_72, 71, 24, 24, 0.6);
+                                                    NewClassL3086_list.addNoise(v1_72, 72, 64, 64, 0.4);
+                                                    for (var v1_12 = 0; v1_12 < v1_3.length; v1_12++) {
+                                                      v1_3[v1_12] = v1_71[v1_12] * (0.25 + v1_72[v1_12] * 0.75);
+                                                    }
+                                                  } else {
+                                                    if (v1_1 == "aquatint") {
+                                                      var v1_24 = 32;
+                                                      var v1_25 = v1_2 / v1_24;
+                                                      for (var v1_4 = 0; v1_4 < v1_2; v1_4++) {
+                                                        for (var v1_5 = 0; v1_5 < v1_2; v1_5++) {
+                                                          var v1_26 = Math.floor(v1_5 / v1_25);
+                                                          var v1_27 = Math.floor(v1_4 / v1_25);
+                                                          var v1_28 = Infinity;
+                                                          var v1_73 = 1;
+                                                          for (var v1_31 = -1; v1_31 <= 1; v1_31++) {
+                                                            for (var v1_32 = -1; v1_32 <= 1; v1_32++) {
+                                                              var v1_33 = (v1_26 + v1_32 + v1_24) % v1_24;
+                                                              var v1_34 = (v1_27 + v1_31 + v1_24) % v1_24;
+                                                              var v1_35 = (v1_26 + v1_32 + 0.2 + NewClassL3086_list.hash(73, v1_33, v1_34) * 0.6) * v1_25;
+                                                              var v1_36 = (v1_27 + v1_31 + 0.2 + NewClassL3086_list.hash(74, v1_33, v1_34) * 0.6) * v1_25;
+                                                              var v1_67 = v1_35 - v1_5;
+                                                              var v1_68 = v1_36 - v1_4;
+                                                              var v1_39 = Math.sqrt(v1_67 * v1_67 + v1_68 * v1_68);
+                                                              if (v1_39 < v1_28) {
+                                                                v1_28 = v1_39;
+                                                                v1_73 = v1_25 * (0.3 + NewClassL3086_list.hash(75, v1_33, v1_34) * 0.3);
+                                                              }
+                                                            }
+                                                          }
+                                                          v1_3[v1_4 * v1_2 + v1_5] = Math.min(1, v1_28 / v1_73);
+                                                        }
+                                                      }
+                                                      NewClassL3086_list.addNoise(v1_3, 76, 128, 128, 0.15);
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    var v1_74 = Infinity;
+    var v1_75 = -Infinity;
+    for (var v1_12 = 0; v1_12 < v1_3.length; v1_12++) {
+      v1_74 = Math.min(v1_74, v1_3[v1_12]);
+      v1_75 = Math.max(v1_75, v1_3[v1_12]);
+    }
+    var v1_76 = v1_75 - v1_74 || 1;
+    for (var v1_12 = 0; v1_12 < v1_3.length; v1_12++) {
+      var v1_42 = (v1_3[v1_12] - v1_74) / v1_76;
+      v1_3[v1_12] = v1_42 * v1_42 * (3 - v1_42 * 2);
+    }
+    return v1_3;
+  }
+  static addNoise(v1_1, v1_2, v1_3, v1_4, v1_5) {
+    var v1_6 = NewClassL3086_list.size;
+    var v1_7 = v1_6 / v1_3;
+    var v1_8 = v1_6 / v1_4;
+    for (var v1_9 = 0; v1_9 < v1_6; v1_9++) {
+      var v1_10 = v1_9 / v1_8;
+      var v1_11 = Math.floor(v1_10);
+      var v1_12 = v1_10 - v1_11;
+      v1_12 = v1_12 * v1_12 * (3 - v1_12 * 2);
+      var v1_13 = (v1_11 + 1) % v1_4;
+      for (var v1_14 = 0; v1_14 < v1_6; v1_14++) {
+        var v1_15 = v1_14 / v1_7;
+        var v1_16 = Math.floor(v1_15);
+        var v1_17 = v1_15 - v1_16;
+        v1_17 = v1_17 * v1_17 * (3 - v1_17 * 2);
+        var v1_18 = (v1_16 + 1) % v1_3;
+        var v1_19 = NewClassL3086_list.hash(v1_2, v1_16, v1_11);
+        var v1_20 = NewClassL3086_list.hash(v1_2, v1_18, v1_11);
+        var v1_21 = NewClassL3086_list.hash(v1_2, v1_16, v1_13);
+        var v1_22 = NewClassL3086_list.hash(v1_2, v1_18, v1_13);
+        var v1_23 = v1_19 + (v1_20 - v1_19) * v1_17;
+        var v1_24 = v1_21 + (v1_22 - v1_21) * v1_17;
+        v1_1[v1_9 * v1_6 + v1_14] += (v1_23 + (v1_24 - v1_23) * v1_12) * v1_5;
+      }
+    }
+  }
+  static hash(v1_1, v1_2, v1_3) {
+    var v1_4 = Math.imul(v1_2, 374761393) + Math.imul(v1_3, 668265263) + Math.imul(v1_1, 1274126177);
+    v1_4 = Math.imul(v1_4 ^ v1_4 >>> 13, 1103515245);
+    v1_4 = v1_4 ^ v1_4 >>> 16;
+    return (v1_4 >>> 0) / 4294967296;
+  }
+  static build(v1_1) {
+    var v1_2 = NewClassL3086_list.size;
+    var v1_3 = function (v2_1) {
+      var v2_2 = document.createElement("canvas");
+      v2_2.width = v2_2.height = v1_2;
+      var v2_3 = v2_2.getContext("2d", {
+        willReadFrequently: true
+      });
+      var v2_4 = v2_3.createImageData(v1_2, v1_2);
+      var v2_5 = v2_4.data;
+      for (var v2_6 = 0; v2_6 < v1_1.length; v2_6++) {
+        var v2_7 = v2_1(v1_1[v2_6]);
+        v2_5[v2_6 * 4] = v2_5[v2_6 * 4 + 1] = v2_5[v2_6 * 4 + 2] = v2_7[0];
+        v2_5[v2_6 * 4 + 3] = v2_7[1];
+      }
+      v2_3.putImageData(v2_4, 0, 0);
+      return v2_2;
+    };
+    var v1_4 = {
+      heights: v1_1,
+      sources: new Map(),
+      masks: new Map(),
+      holes: v1_3(function (v2_1) {
+        return [0, Math.round((1 - v2_1) * 255)];
+      }),
+      peaks: v1_3(function (v2_1) {
+        return [0, Math.round(v2_1 * 255)];
+      }),
+      thumbnail: v1_3(function (v2_1) {
+        return [Math.round(110 + v2_1 * 145), 255];
+      })
+    };
+    return v1_4;
+  }
+  static taken(v1_1, v1_2, v1_3) {
+    var v1_4 = v1_2 ? v1_1 : 1 - v1_1;
+    if (v1_3 > 0) {
+      v1_4 = Math.max(0, Math.min(1, 0.5 + (v1_4 - 0.5) * (1 + v1_3 * 0.08)));
+    }
+    return v1_4;
+  }
+  static source(v1_1, v1_2, v1_3) {
+    var v1_4 = NewClassL3086_list.get(v1_1);
+    if (!v1_4) {
+      return null;
+    }
+    v1_3 = Math.max(0, Math.min(100, Math.round(v1_3) || 0));
+    if (!v1_3) {
+      if (v1_2) {
+        return v1_4.peaks;
+      } else {
+        return v1_4.holes;
+      }
+    }
+    var v1_5 = (v1_2 ? "peaks" : "holes") + v1_3;
+    var v1_6 = NewClassL3086_list.recall(v1_4.sources, v1_5);
+    if (!v1_6) {
+      var v1_7 = NewClassL3086_list.size;
+      var v1_8 = document.createElement("canvas");
+      v1_8.width = v1_8.height = v1_7;
+      var v1_9 = v1_8.getContext("2d", {
+        willReadFrequently: true
+      });
+      var v1_10 = v1_9.createImageData(v1_7, v1_7);
+      var v1_11 = v1_10.data;
+      var v1_12 = v1_4.heights;
+      for (var v1_13 = 0; v1_13 < v1_12.length; v1_13++) {
+        v1_11[v1_13 * 4 + 3] = Math.round(NewClassL3086_list.taken(v1_12[v1_13], v1_2, v1_3) * 255);
+      }
+      v1_9.putImageData(v1_10, 0, 0);
+      v1_6 = NewClassL3086_list.retain(v1_4.sources, v1_5, v1_8);
+    }
+    return v1_6;
+  }
+  static recall(v1_1, v1_2) {
+    if (!v1_1.has(v1_2)) {
+      return null;
+    }
+    var v1_3 = v1_1.get(v1_2);
+    v1_1.delete(v1_2);
+    v1_1.set(v1_2, v1_3);
+    return v1_3;
+  }
+  static retain(v1_1, v1_2, v1_3) {
+    v1_1.set(v1_2, v1_3);
+    while (v1_1.size > NewClassL3086_list.cacheLimit) {
+      var v1_4 = v1_1.keys().next().value;
+      var v1_5 = v1_1.get(v1_4);
+      v1_1.delete(v1_4);
+      if (v1_5 instanceof HTMLCanvasElement) {
+        v1_5.width = v1_5.height = 0;
+      }
+    }
+    return v1_3;
+  }
+  static maskURL(v1_1, v1_2, v1_3, v1_4 = 0) {
+    var v1_5 = NewClassL3086_list.get(v1_1);
+    if (!v1_5) {
+      return null;
+    }
+    v1_4 = Math.max(0, Math.min(100, Math.round(v1_4) || 0));
+    var v1_6 = (v1_2 ? "peaks" : "holes") + Math.round(v1_3 * 100) + "_" + v1_4;
+    var v1_7 = NewClassL3086_list.recall(v1_5.masks, v1_6);
+    if (!v1_7) {
+      var v1_8 = NewClassL3086_list.size;
+      var v1_9 = document.createElement("canvas");
+      v1_9.width = v1_9.height = v1_8;
+      var v1_10 = v1_9.getContext("2d", {
+        willReadFrequently: true
+      });
+      var v1_11 = v1_10.createImageData(v1_8, v1_8);
+      var v1_12 = v1_11.data;
+      var v1_13 = v1_5.heights;
+      for (var v1_14 = 0; v1_14 < v1_13.length; v1_14++) {
+        var v1_15 = NewClassL3086_list.taken(v1_13[v1_14], v1_2, v1_4);
+        v1_12[v1_14 * 4 + 3] = Math.round((1 - Math.round(v1_3 * 100) / 100 * v1_15) * 255);
+      }
+      v1_10.putImageData(v1_11, 0, 0);
+      v1_7 = NewClassL3086_list.retain(v1_5.masks, v1_6, v1_9.toDataURL("image/png"));
+      v1_9.width = v1_9.height = 0;
+    }
+    return v1_7;
+  }
+}
+NewClassL3086_list.size = 256;
+NewClassL3086_list.cacheLimit = 16;
+
 class BrushPenModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -3296,11 +5711,12 @@ class BrushPenModded extends BrushStub {
     this.options.blur = new BlurOption(); // 3. Blur
     this.options.blendmode = new BlendModeOption(); // 4. Mode
     this.options.pressure = new PressureOption([true, 1]); // 5. Pressure
-    this.options.togglepressureopacity = new PressureOpacityOption(); // 6. Dynamic opacity
+    this.options.pressuretarget = new NewClassL2306(); // 5b. Pressure on (size/opacity/both)
     this.options.locktransparency = new LockTransparencyOption(); // 7. Lock transparency
 
     // Rest of options at the bottom
     this.options.smooth = new SmoothOption();
+    this.options.stabilizer = new StabilizerOption();
     this.options.spacing = new SpacingOption(0);
     this.options.rightclick = new RightClickOption("pen");
     this.options.cursor = new CursorOption("circle");
@@ -3338,12 +5754,16 @@ class BrushPenModded extends BrushStub {
     this.hasOptionChangesDuringStroke = false; // Reset option changes tracking
 
     this.setupSlate();
+    this.variableWidth = this.surface.pointPressure !== undefined;
+    this.setupOpacity();
     this.removeClicks();
     this.addClick(x, y);
     this.contextSlate.beginPath();
     this.lastPosition = null;
     this.distance = 0;
-    if (this.getOption("spacing") > 0) {
+    this.slateBounds = null;
+    this.firstPressureSettled = false;
+    if (this.getOption("spacing") > 0 && !this.variableWidth) {
       this.contextSlate.moveTo(x, y);
       this.contextSlate.lineTo(x, y);
       this.contextSlate.stroke();
@@ -3365,15 +5785,21 @@ class BrushPenModded extends BrushStub {
     this.boundingBox.minY = Math.min(this.boundingBox.minY, point.y - brushSize, point2.y - brushSize);
     this.boundingBox.maxX = Math.max(this.boundingBox.maxX, point.x + brushSize, point2.x + brushSize);
     this.boundingBox.maxY = Math.max(this.boundingBox.maxY, point.y + brushSize, point2.y + brushSize);
-    var value = true;
+    var value = false;
     if (this.surface.isMyself && UI.userPreferences.getProperty("strokequality", "high") == "high") {
-      value = false;
+      value = true;
     }
+    if (this.variableWidth) {
+      this.drawStepVariable(point, point2);
+      return;
+    }
+    var added = false;
     if (this.getOption("spacing") > 0) {
       this.distance += this.getDistance(point.x, point.y, point2.x, point2.y);
       if (this.distance >= this.getOption("size") * (this.getOption("spacing") / 15)) {
         this.addClick(point2.x, point2.y);
-        if (value) {
+        added = true;
+        if (!value) {
           this.contextSlate.moveTo(point2.x, point2.y);
           this.contextSlate.lineTo(point2.x, point2.y);
           this.contextSlate.stroke();
@@ -3382,9 +5808,10 @@ class BrushPenModded extends BrushStub {
       }
     } else {
       this.addClick(point2.x, point2.y);
+      added = true;
       var x = (point2.x + point.x) / 2;
       var y = (point2.y + point.y) / 2;
-      if (value) {
+      if (!value) {
         this.contextSlate.beginPath();
         if (this.lastPosition) {
           this.contextSlate.moveTo(this.lastPosition.x, this.lastPosition.y);
@@ -3396,8 +5823,138 @@ class BrushPenModded extends BrushStub {
       }
       this.lastPosition = new Point(x, y);
     }
-    if (this.surface.isMyself && UI.userPreferences.getProperty("strokequality", "high") == "high") {
+    if (value && added) {
+      this.redrawTail();
+    }
+  }
+  redrawTail() {
+    var clicks = this.clicks;
+    var count = clicks.length;
+    var spaced = this.getOption("spacing") > 0;
+    if (this.frozenFirst !== clicks[0]) {
+      this.frozenFirst = clicks[0];
+      this.frozenUpTo = 0;
+      this.tailBox = null;
+    }
+    if (count < (spaced ? 2 : 6)) {
+      this.frozenUpTo = 0;
       this.redraw();
+      return;
+    }
+    var freezeTarget = spaced ? count : count - 3;
+    var ctx = this.contextSlate;
+    var canvas = ctx.canvas;
+    if (this.frozenUpTo == 0 || freezeTarget - this.frozenUpTo >= BrushPenModded.frozenStep) {
+      this.freezeTo(freezeTarget);
+      this.clearSlate();
+      ctx.drawImage(this.frozen, 0, 0);
+      this.tailBox = null;
+    }
+    var from = this.frozenUpTo;
+    var margin = ctx.lineWidth / 2 + 2;
+    var minX = Infinity;
+    var minY = Infinity;
+    var maxX = -Infinity;
+    var maxY = -Infinity;
+    var grow = function (px, py) {
+      minX = Math.min(minX, px);
+      minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px);
+      maxY = Math.max(maxY, py);
+    };
+    ctx.beginPath();
+    if (spaced) {
+      for (var i = from; i < count; i++) {
+        ctx.moveTo(clicks[i].x, clicks[i].y);
+        ctx.lineTo(clicks[i].x, clicks[i].y);
+        grow(clicks[i].x, clicks[i].y);
+      }
+    } else {
+      var startX = (clicks[from].x + clicks[from + 1].x) / 2;
+      var startY = (clicks[from].y + clicks[from + 1].y) / 2;
+      ctx.moveTo(startX, startY);
+      grow(startX, startY);
+      for (var i = from + 1; i < count - 2; i++) {
+        ctx.quadraticCurveTo(clicks[i].x, clicks[i].y, (clicks[i].x + clicks[i + 1].x) / 2, (clicks[i].y + clicks[i + 1].y) / 2);
+        grow(clicks[i].x, clicks[i].y);
+      }
+      ctx.quadraticCurveTo(clicks[count - 2].x, clicks[count - 2].y, clicks[count - 1].x, clicks[count - 1].y);
+      grow(clicks[count - 2].x, clicks[count - 2].y);
+      grow(clicks[count - 1].x, clicks[count - 1].y);
+    }
+    if (minX === Infinity) {
+      this.tailBox = null;
+      return;
+    }
+    var box = {
+      x0: Math.floor(minX - margin),
+      y0: Math.floor(minY - margin),
+      x1: Math.ceil(maxX + margin),
+      y1: Math.ceil(maxY + margin)
+    };
+    var dirty = box;
+    if (this.tailBox) {
+      dirty = {
+        x0: Math.min(box.x0, this.tailBox.x0),
+        y0: Math.min(box.y0, this.tailBox.y0),
+        x1: Math.max(box.x1, this.tailBox.x1),
+        y1: Math.max(box.y1, this.tailBox.y1)
+      };
+    }
+    var dx = Math.max(0, dirty.x0);
+    var dy = Math.max(0, dirty.y0);
+    var dw = Math.min(canvas.width, dirty.x1) - dx;
+    var dh = Math.min(canvas.height, dirty.y1) - dy;
+    if (dw > 0 && dh > 0) {
+      ctx.clearRect(dx, dy, dw, dh);
+      ctx.drawImage(this.frozen, dx, dy, dw, dh, dx, dy, dw, dh);
+    }
+    ctx.stroke();
+    this.tailBox = box;
+  }
+  freezeTo(upTo) {
+    var clicks = this.clicks;
+    var slate = this.contextSlate;
+    this.borrow("frozen", slate.canvas.width, slate.canvas.height);
+    this.setupSlate();
+    var ctx = this.frozen.getContext("2d");
+    ctx.clearRect(0, 0, this.frozen.width, this.frozen.height);
+    ctx.lineWidth = slate.lineWidth;
+    ctx.lineCap = slate.lineCap;
+    ctx.lineJoin = slate.lineJoin;
+    ctx.strokeStyle = slate.strokeStyle;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    if (this.getOption("spacing") > 0) {
+      for (var i = 0; i < upTo; i++) {
+        ctx.moveTo(clicks[i].x, clicks[i].y);
+        ctx.lineTo(clicks[i].x, clicks[i].y);
+      }
+    } else {
+      ctx.moveTo(clicks[0].x, clicks[0].y);
+      for (var i = 1; i <= upTo; i++) {
+        ctx.quadraticCurveTo(clicks[i].x, clicks[i].y, (clicks[i].x + clicks[i + 1].x) / 2, (clicks[i].y + clicks[i + 1].y) / 2);
+      }
+    }
+    ctx.stroke();
+    this.frozenUpTo = upTo;
+  }
+  drawStepVariable(point, point2) {
+    this.settleFirstPressure();
+    if (this.getOption("spacing") > 0) {
+      this.distance += this.getDistance(point.x, point.y, point2.x, point2.y);
+      if (this.distance >= this.getOption("size") * (this.getOption("spacing") / 15)) {
+        this.addClick(point2.x, point2.y);
+        this.fillSlate([this.pressureDisc(this.clicks[this.clicks.length - 1])], false);
+        this.distance = 0;
+      }
+    } else {
+      this.addClick(point2.x, point2.y);
+      if (this.clicks.length >= 3) {
+        this.fillSlate(this.pressurePiece(this.clicks, this.clicks.length - 2));
+      }
     }
   }
   drawEnd(x, y, drawColor) {
@@ -3460,7 +6017,112 @@ class BrushPenModded extends BrushStub {
     this.oldData = null;
     this.boundingBox = null;
   }
+  settleFirstPressure() {
+    if (super.settleFirstPressure() && this.getOption("spacing") > 0) {
+      this.fillSlate([this.pressureDisc(this.clicks[0])], false);
+    }
+  }
+  fillSlateTail() {
+    var pieces = this.pressureTail(this.clicks);
+    for (var i = 0; i < pieces.length; i++) {
+      this.fillSlate(pieces[i]);
+    }
+  }
+  fillSlate(discs, joined = true) {
+    this.slateBounds = this.pressureBounds(discs, this.slateBounds);
+    if (this.opacityMode) {
+      this.fillMask(discs, joined);
+    } else {
+      this.contextSlate.fill(this.pressurePath(discs, joined));
+    }
+  }
+  setupOpacity() {
+    this.opacityMode = this.variableWidth && this.pressureAffects("opacity");
+    if (!this.opacityMode) {
+      return;
+    }
+    var width = this.contextSlate.canvas.width;
+    var height = this.contextSlate.canvas.height;
+    this.borrow("maskCanvas", width, height, true);
+    this.maskContext = this.maskCanvas.getContext("2d", {
+      willReadFrequently: true
+    });
+    this.maskContext.globalCompositeOperation = "lighten";
+    this.maskContext.clearRect(0, 0, width, height);
+  }
+  fillMask(discs, joined) {
+    var ctx = this.maskContext;
+    for (var i = 0; i < discs.length; i++) {
+      var disc = discs[i];
+      ctx.fillStyle = this.maskGrey(disc.a);
+      ctx.fill(this.pressurePath([disc], false));
+      if (joined && i > 0) {
+        var hull = new Path2D();
+        this.pressureHull(hull, discs[i - 1], disc);
+        ctx.fillStyle = this.maskGrey((discs[i - 1].a + disc.a) / 2);
+        ctx.fill(hull);
+      }
+    }
+    var rect = this.pressureRect(this.pressureBounds(discs), this.maskCanvas);
+    if (rect) {
+      this.maskToSlate(rect);
+    }
+  }
+  maskGrey(alpha) {
+    var grey = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+    return "rgb(" + grey + "," + grey + "," + grey + ")";
+  }
+  maskToSlate(rect) {
+    var mask = this.maskContext.getImageData(rect.x, rect.y, rect.width, rect.height).data;
+    var rgb = this.slateColour();
+    if (!this.slateImage || this.slateImage.width < rect.width || this.slateImage.height < rect.height) {
+      var width = Math.max(rect.width, this.slateImage ? this.slateImage.width : 0);
+      var height = Math.max(rect.height, this.slateImage ? this.slateImage.height : 0);
+      this.keep("slateImage", this.contextSlate.createImageData(width, height));
+    }
+    var image = this.slateImage;
+    var data = image.data;
+    var stride = image.width * 4;
+    for (var row = 0; row < rect.height; row++) {
+      for (var src = row * rect.width * 4, dst = row * stride, end = src + rect.width * 4; src < end; src += 4, dst += 4) {
+        data[dst] = rgb[0];
+        data[dst + 1] = rgb[1];
+        data[dst + 2] = rgb[2];
+        data[dst + 3] = mask[src] * mask[src + 3] / 255;
+      }
+    }
+    this.contextSlate.putImageData(image, rect.x, rect.y, 0, 0, rect.width, rect.height);
+  }
+  slateColour() {
+    if (this.parsedColour && this.parsedColour.from == this.surface.drawColor) {
+      return this.parsedColour.rgb;
+    }
+    var ctx = this.maskContext;
+    var saved = ctx.fillStyle;
+    ctx.fillStyle = "#000000";
+    ctx.fillStyle = this.surface.drawColor;
+    var parsed = String(ctx.fillStyle);
+    ctx.fillStyle = saved;
+    var rgb = [0, 0, 0];
+    if (/^#[0-9a-f]{6}$/i.test(parsed)) {
+      rgb = [parseInt(parsed.substr(1, 2), 16), parseInt(parsed.substr(3, 2), 16), parseInt(parsed.substr(5, 2), 16)];
+    } else {
+      var parts = parsed.match(/[\d.]+/g);
+      if (parts && parts.length >= 3) {
+        rgb = [parseInt(parts[0]), parseInt(parts[1]), parseInt(parts[2])];
+      }
+    }
+    this.parsedColour = {
+      from: this.surface.drawColor,
+      rgb: rgb
+    };
+    return rgb;
+  }
   optionChange(lastOptionChangeKey, lineWidth) {
+    // Pen pressure inside a variable width stroke is per point, nothing gets composited for it
+    if (lastOptionChangeKey == "pressure" && this.variableWidth) {
+      return;
+    }
     // If we're in a stroke, flag that we had option changes
     if (this.inStroke) {
       this.hasOptionChangesDuringStroke = true;
@@ -3473,20 +6135,23 @@ class BrushPenModded extends BrushStub {
     }
     var clickCount = this.clicks.length;
     if (clickCount > 0) {
-      var point = new Point(this.clicks[clickCount - 1].x, this.clicks[clickCount - 1].y);
+      var click = this.clicks[clickCount - 1];
 
       // Composite the stroke but DON'T push to undo stack yet
       // This is just visual feedback - undo will be handled in drawEnd
       this.composite();
       if (this.getOption("spacing") == 0) {
-        this.addClick(point.x, point.y);
+        this.addClick(click.x, click.y, click.p);
       }
       this.contextSlate.beginPath();
-      this.contextSlate.moveTo(point.x, point.y);
+      this.contextSlate.moveTo(click.x, click.y);
     }
   }
   optionChanged(type, cursor) {
     this.setupSlate();
+    if (this.clicks.length > 0 && !(type == "pressure" && this.variableWidth)) {
+      this.setupOpacity();
+    }
     if (type == "cursor") {
       this.surface.cursor.changePointer(cursor);
     }
@@ -3498,9 +6163,9 @@ class BrushPenModded extends BrushStub {
     }
     var clickCount = this.clicks.length;
     if (clickCount > 0) {
-      var point = new Point(this.clicks[clickCount - 1].x, this.clicks[clickCount - 1].y);
+      var click = this.clicks[clickCount - 1];
       this.composite();
-      this.addClick(point.x, point.y);
+      this.addClick(click.x, click.y, click.p);
     }
   }
   colorChanged(unused) {
@@ -3513,7 +6178,7 @@ class BrushPenModded extends BrushStub {
 
     // If pressure is ON and transparency is locked, use source-atop only
     // Otherwise use user's blend mode
-    const isPressureEnabled = this.getOption("pressure")[0] || this.getOption("togglepressureopacity");
+    const isPressureEnabled = this.getOption("pressure")[0];
     const userBlendMode = this.getOption("blendmode") || "normal";
     const blendMode = isPressureEnabled && lockTransparency ? "source-atop" : userBlendMode;
     var ctx = room.board.getContext(this.surface.currentLayer);
@@ -3589,7 +6254,7 @@ class BrushPenModded extends BrushStub {
 
     // If pressure is ON and transparency is locked, use source-atop only
     // Otherwise use user's blend mode
-    const isPressureEnabled = this.getOption("pressure")[0] || this.getOption("togglepressureopacity");
+    const isPressureEnabled = this.getOption("pressure")[0];
     const userBlendMode = this.getOption("blendmode") || "normal";
     const blendMode = isPressureEnabled && lockTransparency ? "source-atop" : userBlendMode;
     var ctx = room.board.getContext(this.surface.currentLayer);
@@ -3693,7 +6358,7 @@ class BrushPenModded extends BrushStub {
 
     // If pressure is ON and transparency is locked, use source-atop only
     // Otherwise use user's blend mode
-    const isPressureEnabled = this.getOption("pressure")[0] || this.getOption("togglepressureopacity");
+    const isPressureEnabled = this.getOption("pressure")[0];
     const userBlendMode = this.getOption("blendmode") || "normal";
     const blendMode = isPressureEnabled && lockTransparency ? "source-atop" : userBlendMode;
     var ctx = room.board.getContext(this.surface.currentLayer);
@@ -3808,8 +6473,37 @@ class BrushPenModded extends BrushStub {
       ctx.stroke();
     }
   }
+  compositeVariable() {
+    this.settleFirstPressure();
+    if (this.getOption("spacing") == 0 && this.getOption("smooth") > 0 && this.clicks.length >= 3) {
+      var smooth = parseInt(this.getOption("smooth") > this.clicks.length / 3 ? this.clicks.length / 3 : this.getOption("smooth") + 1);
+      var last = this.clicks.length - 1;
+      var kept = this.clicks.filter((click, index) => index % smooth == 0 || index == last);
+      this.clearSlate();
+      this.slateBounds = null;
+      this.setupOpacity();
+      this.fillSlate(this.pressureStroke(kept));
+    } else if (this.getOption("spacing") == 0) {
+      this.fillSlateTail();
+    }
+    var canvas = this.contextSlate.canvas;
+    var rect = this.pressureRect(this.slateBounds, canvas);
+    if (!rect) {
+      return;
+    }
+    // The whole stroke is one image here, so locked transparency is a plain source-atop draw
+    const lockTransparency = this.getOption("locktransparency");
+    room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
+      alpha: this.getOption("alpha"),
+      blendmode: lockTransparency ? "source-atop" : this.getOption("blendmode") || "normal",
+      blur: this.getOption("blur")
+    });
+    room.board.getContext(this.surface.currentLayer).drawImage(canvas, rect.x, rect.y, rect.width, rect.height, rect.x, rect.y, rect.width, rect.height);
+  }
   composite() {
-    if (this.getOption("spacing") > 0) {
+    if (this.variableWidth) {
+      this.compositeVariable();
+    } else if (this.getOption("spacing") > 0) {
       this.compositeSpacing();
     } else if (this.getOption("smooth") > 0 && this.clicks.length >= 3) {
       this.compositeSmooth();
@@ -3817,13 +6511,21 @@ class BrushPenModded extends BrushStub {
       this.compositeRegular();
     }
     this.clearSlate();
+    this.slateBounds = null;
     this.removeClicks();
+    if (this.opacityMode) {
+      this.maskContext.clearRect(0, 0, this.maskCanvas.width, this.maskCanvas.height);
+    }
   }
-  addClick(x, y) {
-    this.clicks.push({
+  addClick(x, y, pressure = this.surface.pointPressure) {
+    var click = {
       x: x,
       y: y
-    });
+    };
+    if (this.variableWidth) {
+      click.p = pressure;
+    }
+    this.clicks.push(click);
   }
   removeClicks() {
     this.clicks = [];
@@ -3836,6 +6538,7 @@ class BrushPenModded extends BrushStub {
       linecap: "round",
       linewidth: lineWidth,
       strokestyle: this.surface.drawColor,
+      fillstyle: this.surface.drawColor,
       alpha: 1,
       blendmode: "normal",
       blur: 0,
@@ -3852,6 +6555,10 @@ class BrushPenModded extends BrushStub {
   }
   clearSlate() {
     this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
+  }
+  releaseScratch() {
+    super.releaseScratch();
+    this.maskContext = null;
   }
   // Fixed BrushPen cancel method - only push to undo if options changed AFTER pen movement
   cancel() {
@@ -3912,8 +6619,12 @@ class BrushPenModded extends BrushStub {
   }
   setSync(syncData) {
     if (syncData.clicks.length > 0) {
+      this.surface.pointPressure = this.surface.readPressure(syncData.clicks[0].p);
       this.drawStart(syncData.clicks[0].x, syncData.clicks[0].y, this.surface.drawColor);
       for (var i = 1; i < syncData.clicks.length; i++) {
+        if (this.variableWidth) {
+          this.surface.pointPressure = this.surface.readPressure(syncData.clicks[i].p);
+        }
         this.drawStep(new Point(syncData.clicks[i - 1].x, syncData.clicks[i - 1].y), new Point(syncData.clicks[i].x, syncData.clicks[i].y), this.surface.drawColor);
       }
     }
@@ -3951,7 +6662,10 @@ class BrushPenModded extends BrushStub {
     }
   }
 }
+BrushPenModded.frozenStep = 32;
+
 const mirroredText = localStorage.getItem("mirroredText") === "true";
+
 class BrushTextModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -4000,6 +6714,13 @@ class BrushTextModded extends BrushStub {
       clearInterval(this.flipXInterval);
     }
   }
+  slateAttached() {
+    this.surface.slate.setCSSProperties({
+      alpha: this.getOption("alpha"),
+      blendmode: "normal",
+      blur: 0
+    });
+  }
   brushStart() {
     this.disabledCursor = '<span class="disabledCursor">' + textManager.getString("global.lblClickOrEnterToChat", null, false) + "</span>";
     this.surface.cursor.changePointer("invisible");
@@ -4038,7 +6759,9 @@ class BrushTextModded extends BrushStub {
     });
     this.textfield.hide();
     this.positionText();
-    this.textfield.fadeIn(500);
+    if (!this.surface.uploadMode) {
+      this.textfield.fadeIn(500);
+    }
   }
   brushStop() {
     this.textfield.remove();
@@ -4084,6 +6807,21 @@ class BrushTextModded extends BrushStub {
   destroy() {
     if (mirroredText) {
       this.stopFlipXCheck();
+    }
+  }
+
+  uploadModeChanged(uploadMode) {
+    if (uploadMode) {
+      if (this.enabled) {
+        this.disable();
+      }
+      this.textfield.hide();
+      if (mirroredText && this.mirroredField) {
+        this.mirroredField.hide();
+      }
+    } else {
+      this.positionText();
+      this.textfield.show();
     }
   }
 
@@ -4167,6 +6905,9 @@ class BrushTextModded extends BrushStub {
     }
   }
   onModifierDown(value) {
+    if (this.surface.uploadMode) {
+      return;
+    }
     if (value == 13) {
       if (this.enabled) {
         if (this.isEmpty()) {
@@ -4349,6 +7090,7 @@ class BrushTextModded extends BrushStub {
     }
   }
 }
+
 class BrushRectModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -4693,6 +7435,7 @@ class BrushRectModded extends BrushStub {
     }
   }
 }
+
 class BrushLineModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -4986,6 +7729,7 @@ class BrushLineModded extends BrushStub {
     }
   }
 }
+
 class BrushEllipseModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -5324,11 +8068,11 @@ class BrushEllipseModded extends BrushStub {
     }
   }
 }
+
 class BrushFillModded extends BrushStub {
   constructor(surface) {
     super(surface);
     this.start;
-    this.colorLayer;
     this.filledPixels;
     this.maxPixels = 100000;
     this.options = {};
@@ -5404,13 +8148,45 @@ class BrushFillModded extends BrushStub {
     var ctx = room.board.getContext(this.surface.currentLayer);
     var canvasWidth = room.board.canvasWidth;
     var canvasHeight = room.board.canvasHeight;
-    this.colorLayer = ctx.getImageData(0, 0, canvasWidth, canvasHeight);
-    var key = (this.start.y * canvasWidth + this.start.x) * 4;
+    var startX = this.start.x;
+    var startY = this.start.y;
+    if (!(startX >= 0 && startX < canvasWidth && startY >= 0 && startY < canvasHeight)) {
+      return;
+    }
+    var tileShift = BrushFill.tileShift;
+    var tileSize = 1 << tileShift;
+    var tilesX = Math.ceil(canvasWidth / tileSize);
+    var words = new Uint32Array(canvasWidth * canvasHeight);
+    var tileLoaded = new Uint8Array(tilesX * Math.ceil(canvasHeight / tileSize));
+    var tiles = [];
+    var loadTile = function (tileX, tileY) {
+      var x = tileX << tileShift;
+      var y = tileY << tileShift;
+      var width = Math.min(tileSize, canvasWidth - x);
+      var height = Math.min(tileSize, canvasHeight - y);
+      var image = ctx.getImageData(x, y, width, height);
+      var tileWords = new Uint32Array(image.data.buffer);
+      for (var row = 0; row < height; row++) {
+        words.set(tileWords.subarray(row * width, row * width + width), (y + row) * canvasWidth + x);
+      }
+      tileLoaded[tileY * tilesX + tileX] = 1;
+      tiles.push({
+        image: image,
+        words: tileWords,
+        x: x,
+        y: y
+      });
+    };
+    loadTile(startX >> tileShift, startY >> tileShift);
+    var bytes4 = new Uint8ClampedArray(4);
+    var word4 = new Uint32Array(bytes4.buffer);
+    var targetWord = words[startY * canvasWidth + startX];
+    word4[0] = targetWord;
     var rgb = {
-      r: this.colorLayer.data[key],
-      g: this.colorLayer.data[key + 1],
-      b: this.colorLayer.data[key + 2],
-      a: this.colorLayer.data[key + 3]
+      r: bytes4[0],
+      g: bytes4[1],
+      b: bytes4[2],
+      a: bytes4[3]
     };
     var hex = this.surface.drawColor;
     if (this.surface.drawColor[0] != "#") {
@@ -5422,87 +8198,124 @@ class BrushFillModded extends BrushStub {
       rgb2 = rgba2rgb(rgb2.r, rgb2.g, rgb2.b, rgb2.a / 255);
       rgb2.a = 255;
     }
-    if (!this.sameColor(rgb, rgb2)) {
-      var list = [[this.start.x, this.start.y]];
-      var value = 0;
-      while (list.length) {
-        var value2;
-        var x;
-        var y;
-        var key;
-        var value3;
-        var value4;
-        value2 = list.pop();
-        x = value2[0];
-        y = value2[1];
-        key = (y * canvasWidth + x) * 4;
-        while (y-- >= value && this.matchesColor(key, rgb)) {
-          key -= canvasWidth * 4;
+    bytes4[0] = rgb2.r;
+    bytes4[1] = rgb2.g;
+    bytes4[2] = rgb2.b;
+    bytes4[3] = rgb2.a;
+    var fillWord = word4[0];
+    if (this.sameColor(rgb, rgb2) || fillWord === targetWord) {
+      return;
+    }
+    var stack = [startX, startY];
+    var visited = new Uint8Array(Math.ceil(canvasWidth * canvasHeight / 8));
+    var minX = canvasWidth;
+    var maxX = -1;
+    var minY = canvasHeight;
+    var maxY = -1;
+    var scanRow = function (y, fromX, toX) {
+      var rowStart = y * canvasWidth;
+      var tileRow = (y >> tileShift) * tilesX;
+      var inRun = false;
+      for (var x = fromX; x <= toX; x++) {
+        if (!tileLoaded[tileRow + (x >> tileShift)]) {
+          loadTile(x >> tileShift, y >> tileShift);
         }
-        key += canvasWidth * 4;
-        y++;
-        value3 = false;
-        value4 = false;
-        while (y++ < canvasHeight - 1 && this.matchesColor(key, rgb)) {
-          if (!this.fillPixel(key, rgb2, x, y)) {
-            if (this.surface.isMyself) {
-              UI.dialogHandler.showAlert(textManager.getString("alerts.txtAreaTooBig"));
-            }
-            return;
+        var index = rowStart + x;
+        if (!(visited[index >> 3] & 1 << (index & 7)) && words[index] === targetWord) {
+          if (!inRun) {
+            stack.push(x, y);
+            inRun = true;
           }
-          if (x > 0) {
-            if (this.matchesColor(key - 4, rgb)) {
-              if (!value3) {
-                list.push([x - 1, y]);
-                value3 = true;
-              }
-            } else {
-              value3 &&= false;
-            }
-          }
-          if (x < canvasWidth - 1) {
-            if (this.matchesColor(key + 4, rgb)) {
-              if (!value4) {
-                list.push([x + 1, y]);
-                value4 = true;
-              }
-            } else {
-              value4 &&= false;
-            }
-          }
-          key += canvasWidth * 4;
+        } else {
+          inRun = false;
         }
       }
-      if (this.filledPixels < this.maxPixels) {
-        ctx.putImageData(this.colorLayer, 0, 0);
+    };
+    while (stack.length > 0) {
+      var y = stack.pop();
+      var x = stack.pop();
+      var rowStart = y * canvasWidth;
+      var tileRow = (y >> tileShift) * tilesX;
+      var index = rowStart + x;
+      if (visited[index >> 3] & 1 << (index & 7) || words[index] !== targetWord) {
+        continue;
       }
+      var left = x;
+      while (left > 0) {
+        if (!tileLoaded[tileRow + (left - 1 >> tileShift)]) {
+          loadTile(left - 1 >> tileShift, y >> tileShift);
+        }
+        if (words[rowStart + left - 1] !== targetWord) {
+          break;
+        }
+        left--;
+      }
+      var right = x;
+      while (right < canvasWidth - 1) {
+        if (!tileLoaded[tileRow + (right + 1 >> tileShift)]) {
+          loadTile(right + 1 >> tileShift, y >> tileShift);
+        }
+        if (words[rowStart + right + 1] !== targetWord) {
+          break;
+        }
+        right++;
+      }
+      if (left < minX) {
+        minX = left;
+      }
+      if (right > maxX) {
+        maxX = right;
+      }
+      if (y < minY) {
+        minY = y;
+      }
+      if (y > maxY) {
+        maxY = y;
+      }
+      for (var fillX = left; fillX <= right; fillX++) {
+        index = rowStart + fillX;
+        words[index] = fillWord;
+        visited[index >> 3] |= 1 << (index & 7);
+        this.filledPixels++;
+        if (this.filledPixels >= this.maxPixels) {
+          if (this.surface.isMyself) {
+            UI.dialogHandler.showAlert(textManager.getString("alerts.txtAreaTooBig"));
+          }
+          return;
+        }
+      }
+      if (y > 0) {
+        scanRow(y - 1, left, right);
+      }
+      if (y < canvasHeight - 1) {
+        scanRow(y + 1, left, right);
+      }
+    }
+    // Record the filled area for the undo bounding box
+    if (this.fillBBox && maxX >= 0) {
+      this.fillBBox.minX = Math.min(this.fillBBox.minX, minX);
+      this.fillBBox.minY = Math.min(this.fillBBox.minY, minY);
+      this.fillBBox.maxX = Math.max(this.fillBBox.maxX, maxX);
+      this.fillBBox.maxY = Math.max(this.fillBBox.maxY, maxY);
+    }
+    for (var i = 0; i < tiles.length; i++) {
+      var tile = tiles[i];
+      var fromX = Math.max(minX, tile.x);
+      var toX = Math.min(maxX + 1, tile.x + tile.image.width);
+      var fromY = Math.max(minY, tile.y);
+      var toY = Math.min(maxY + 1, tile.y + tile.image.height);
+      if (toX <= fromX || toY <= fromY) {
+        continue;
+      }
+      for (var row = fromY; row < toY; row++) {
+        var rowOffset = row * canvasWidth;
+        tile.words.set(words.subarray(rowOffset + tile.x, rowOffset + tile.x + tile.image.width), (row - tile.y) * tile.image.width);
+      }
+      ctx.putImageData(tile.image, tile.x, tile.y, fromX - tile.x, fromY - tile.y, toX - fromX, toY - fromY);
     }
   }
   sameColor(rgb, rgb2) {
     return rgb.r == rgb2.r && rgb.g == rgb2.g && rgb.b == rgb2.b && rgb.a == rgb2.a;
-  }
-  matchesColor(pixelKey, rgb) {
-    var rgb2 = {
-      r: this.colorLayer.data[pixelKey],
-      g: this.colorLayer.data[pixelKey + 1],
-      b: this.colorLayer.data[pixelKey + 2],
-      a: this.colorLayer.data[pixelKey + 3]
-    };
-    return this.sameColor(rgb2, rgb);
-  }
-  fillPixel(pixelKey, rgb, x, y) {
-    // Update bounding box of affected area
-    if (this.fillBBox && x !== undefined && y !== undefined) {
-      this.fillBBox.minX = Math.min(this.fillBBox.minX, x);
-      this.fillBBox.minY = Math.min(this.fillBBox.minY, y);
-      this.fillBBox.maxX = Math.max(this.fillBBox.maxX, x);
-      this.fillBBox.maxY = Math.max(this.fillBBox.maxY, y);
-    }
-    this.colorLayer.data[pixelKey] = rgb.r;
-    this.colorLayer.data[pixelKey + 1] = rgb.g;
-    this.colorLayer.data[pixelKey + 2] = rgb.b;
-    this.colorLayer.data[pixelKey + 3] = rgb.a;
-    return ++this.filledPixels < this.maxPixels;
   }
   cancel() {
     // Reset undo tracking if canceling fill operation
@@ -5510,6 +8323,7 @@ class BrushFillModded extends BrushStub {
     this.fillBBox = null;
   }
 }
+
 class BrushBlendModded extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -5517,10 +8331,11 @@ class BrushBlendModded extends BrushStub {
     this.lastY;
     this.options = {};
     this.options.size = new SizeOption();
-    this.options.pressure = new PressureOption([true, 1]);
     this.options.alpha = new AlphaOption();
     this.options.blur = new BlurOption();
     this.options.blendmode = new BlendModeOption();
+    this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306();
     this.options.cursor = new CursorOption("circle");
 
     // Add state variables for undo support
@@ -5528,10 +8343,6 @@ class BrushBlendModded extends BrushStub {
     this.strokeLayer = null;
     this.oldData = null;
     this.blendBBox = null;
-  }
-  getEffectiveSize() {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    return Math.max(this.getOption("size") * value, 1);
   }
   brushStart() {
     this.surface.cursor.changePointer(this.getOption("cursor"));
@@ -5541,13 +8352,23 @@ class BrushBlendModded extends BrushStub {
       this.surface.cursor.changePointer(cursor);
     }
   }
+  // Grow the undo bounding box around a point (full brush size covers any pressure)
+  growBlendBBox(x, y) {
+    const brushSize = this.dabSize(undefined);
+    if (this.blendBBox) {
+      this.blendBBox.minX = Math.min(this.blendBBox.minX, x - brushSize);
+      this.blendBBox.minY = Math.min(this.blendBBox.minY, y - brushSize);
+      this.blendBBox.maxX = Math.max(this.blendBBox.maxX, x + brushSize);
+      this.blendBBox.maxY = Math.max(this.blendBBox.maxY, y + brushSize);
+    }
+  }
   drawStart(x, y, drawColor) {
     // Mark that we're starting a stroke
     this.inStroke = true;
     this.strokeLayer = this.surface.currentLayer;
 
     // Initialize bounding box for blend stroke
-    const brushSize = this.getEffectiveSize();
+    const brushSize = this.dabSize(undefined);
     this.blendBBox = {
       minX: x - brushSize,
       minY: y - brushSize,
@@ -5560,38 +8381,39 @@ class BrushBlendModded extends BrushStub {
       const ctx = room.board.getContext(this.strokeLayer);
       this.oldData = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
     }
-    this.plotCircle(x, y);
+    this.startPressure = this.surface.pointPressure;
+    this.firstPlotted = this.startPressure === undefined;
+    if (this.firstPlotted) {
+      this.plotCircle(x, y, undefined);
+    }
     this.lastX = x;
     this.lastY = y;
   }
   drawStep(point, point2, drawColor) {
     // Update bounding box with brush size for accurate undo region
-    const brushSize = this.getEffectiveSize();
-    if (this.blendBBox) {
-      this.blendBBox.minX = Math.min(this.blendBBox.minX, point.x - brushSize);
-      this.blendBBox.minY = Math.min(this.blendBBox.minY, point.y - brushSize);
-      this.blendBBox.maxX = Math.max(this.blendBBox.maxX, point.x + brushSize);
-      this.blendBBox.maxY = Math.max(this.blendBBox.maxY, point.y + brushSize);
+    this.growBlendBBox(point.x, point.y);
+    var pressure = this.surface.pointPressure;
+    if (!this.firstPlotted) {
+      this.firstPlotted = true;
+      this.plotCircle(this.lastX, this.lastY, pressure === undefined ? this.startPressure : Math.min(this.startPressure, pressure));
     }
-    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.getEffectiveSize() / 4) {
-      this.plotCircle(point.x, point.y);
+    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.dabSize(pressure) / 4) {
+      this.plotCircle(point.x, point.y, pressure);
       this.lastX = point.x;
       this.lastY = point.y;
     }
   }
   drawEnd(x, y, drawColor) {
+    if (!this.firstPlotted) {
+      this.firstPlotted = true;
+      this.plotCircle(this.lastX, this.lastY, this.startPressure);
+    }
     if (!this.inStroke) {
       return;
     } // Safety check
 
     // Update bounding box with final position
-    const brushSize = this.getEffectiveSize();
-    if (this.blendBBox) {
-      this.blendBBox.minX = Math.min(this.blendBBox.minX, x - brushSize);
-      this.blendBBox.minY = Math.min(this.blendBBox.minY, y - brushSize);
-      this.blendBBox.maxX = Math.max(this.blendBBox.maxX, x + brushSize);
-      this.blendBBox.maxY = Math.max(this.blendBBox.maxY, y + brushSize);
-    }
+    this.growBlendBBox(x, y);
 
     // After completing the stroke, collect layer changes for undo
     // ONLY if this is the local user's drawing
@@ -5633,14 +8455,27 @@ class BrushBlendModded extends BrushStub {
     this.oldData = null;
     this.blendBBox = null;
   }
+  dabSize(pressure) {
+    if (pressure !== undefined && pressure !== null && isFinite(pressure) && this.pressureAffects("size")) {
+      return Math.max(1, this.getOption("size") * pressure);
+    }
+    return this.getOption("size");
+  }
   onBrushParameter(value) {
     if (value && value.type == "plot") {
+      var pressure = parseFloat(value.p);
+      var alpha = this.getOption("alpha");
+      if (isFinite(pressure)) {
+        if (this.pressureAffects("opacity")) {
+          alpha *= Math.max(0, Math.min(1, pressure));
+        }
+      }
       room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
         linejoin: "round",
         linecap: "round",
-        linewidth: this.getEffectiveSize(),
+        linewidth: this.dabSize(isFinite(pressure) ? pressure : undefined),
         strokestyle: value.color,
-        alpha: this.getOption("alpha"),
+        alpha: alpha,
         blendmode: this.getOption("blendmode") || "normal",
         blur: this.getOption("blur")
       });
@@ -5651,9 +8486,19 @@ class BrushBlendModded extends BrushStub {
       ctx.stroke();
     }
   }
-  plotCircle(x, y) {
+  plotCircle(x, y, pressure) {
     if (this.surface.isMyself) {
-      var radialAvg = getRadialAvg(room.board.getImageData(this.surface.currentLayer), x, y, Math.max(this.getEffectiveSize() / 2, 1), room.board.backgroundColor);
+      var board = room.board;
+      var radius = Math.max(this.dabSize(pressure) / 2, 1);
+      var left = Math.max(0, Math.floor(x - radius));
+      var top = Math.max(0, Math.floor(y - radius));
+      var right = Math.min(board.canvasWidth, Math.floor(x + radius) + 1);
+      var bottom = Math.min(board.canvasHeight, Math.floor(y + radius) + 1);
+      if (right <= left || bottom <= top) {
+        return;
+      }
+      var imageData = board.getImageData(this.surface.currentLayer, left, top, right - left, bottom - top);
+      var radialAvg = getRadialAvg(imageData, x, y, radius, board.backgroundColor, left, top, board.canvasWidth, board.canvasHeight);
       if (!isNaN(radialAvg[0])) {
         radialAvg = rgba2rgb(radialAvg[0], radialAvg[1], radialAvg[2], radialAvg[3] / 255);
         var hex = rgb2hex("rgb(" + radialAvg.r + "," + radialAvg.g + "," + radialAvg.b + ")");
@@ -5663,6 +8508,11 @@ class BrushBlendModded extends BrushStub {
           x: x,
           y: y
         };
+        if (pressure !== undefined) {
+          if (pressure !== null) {
+            options.p = formatNumber(pressure, 2);
+          }
+        }
         this.surface.brushParameter(options);
       }
     }
@@ -5677,1418 +8527,21 @@ class BrushBlendModded extends BrushStub {
     }
   }
 }
-var brushCustomPressure = localStorage.getItem("brushCustomPressure") === "true";
-const BrushCustomModded = (() => {
-  if (brushCustomPressure) {
-    return class extends BrushStub {
-      constructor(surface) {
-        super(surface);
-        this.clicks = [];
-        this.clickSettings = []; // Store settings for each click point
-        this.options = {};
-        this.options.size = new SizeOption();
-        this.options.alpha = new AlphaOption();
-        this.options.blendmode = new BlendModeOption();
-        this.options.spacing = new SpacingOption(15);
-        this.options.tint = new TintOption();
-        this.options.randomrotation = new RandomRotationOption();
-        this.options.rotationvalue = new RotationValueOption();
-        this.options.gallery = new GalleryOption(openBrushGallery);
-        this.options.customize = new CustomizeOption(openBrushDesigner);
-        this.options.rightclick = new RightClickOption("custom");
-        this.options.cursor = new CursorOption("square");
-        this.options.image = new ImageOption(null);
-        this.options.pressure = new PressureOption([true, 1]);
-        this.options.locktransparency = new LockTransparencyOption(); // Add Lock Transparency option
-        this.brushImage = null;
-        this.brushCache = null;
-        this.brushCaches = {}; // Store brush caches for different sizes/tints
-        this.compositing = false;
-        this.distance;
-        this.currentSettings = null; // Current settings object
-        this.currentImageId = 0; // Track the current image ID
-        this.currentColor = ""; // Track the current color
 
-        // Add state variables for undo support
-        this.inStroke = false;
-        this.strokeBBox = null;
-        this.oldData = null;
-        this.hadImageAtStart = false; // Track if brush image existed at stroke start
-      }
-      brushStart() {
-        this.surface.cursor.changePointer(this.getOption("cursor"));
-        this.currentColor = this.surface.drawColor;
-        this.updateCurrentSettings();
-        this.cache(this.getOption("size"), this.getOption("tint"), this.surface.drawColor);
-      }
-
-      // Store current settings in a reusable object
-      updateCurrentSettings() {
-        this.currentSettings = {
-          size: this.getOption("size"),
-          pressure: this.getOption("pressure"),
-          alpha: this.getOption("alpha"),
-          blendmode: this.getOption("blendmode") || "normal",
-          blur: this.getOption("blur") ?? 0,
-          tint: this.getOption("tint"),
-          rotationvalue: this.getOption("rotationvalue"),
-          imageId: this.currentImageId,
-          color: this.currentColor,
-          locktransparency: this.getOption("locktransparency"),
-          // Calculate effective size based on pressure
-          effectiveSize: this.getPressureAdjustedSize()
-        };
-        return this.currentSettings;
-      }
-      optionChanged(type, src) {
-        if (type == "cursor") {
-          this.surface.cursor.changePointer(src);
-        } else if (type == "image") {
-          // For image changes, clear all cached brushes and increment the image ID
-          this.brushCaches = {};
-          this.currentImageId++;
-          var self = this;
-          var img = new Image();
-          img.onload = function () {
-            self.brushImage = this;
-            self.cache(self.getOption("size"), self.getOption("tint"), self.surface.drawColor);
-
-            // Force redraw if there are points in the current stroke
-            if (self.clicks.length > 0) {
-              self.redraw();
-            }
-          };
-          img.src = src;
-        }
-
-        // Update current settings after any option change
-        this.updateCurrentSettings();
-      }
-
-      // Create a cache key for storing/retrieving brush caches
-      getBrushCacheKey(height, tint, hex) {
-        return this.currentImageId + "-" + height + "-" + (tint ? "tinted" : "untinted") + "-" + hex;
-      }
-      cache(height, tint, hex) {
-        if (this.brushImage) {
-          // Check if we already have this brush in cache
-          var cacheKey = this.getBrushCacheKey(height, tint, hex);
-          if (this.brushCaches[cacheKey]) {
-            this.brushCache = this.brushCaches[cacheKey];
-            return;
-          }
-          var rgb;
-          if (hex[0] == "#") {
-            rgb = hex2rgb(hex);
-          } else {
-            rgb = rgb2obj(hex);
-          }
-          if (rgb) {
-            var canvas = new AdvancedCanvas(height, height);
-            var ctx = canvas.getContext();
-            canvas.drawImage(this.brushImage, 0, 0, height, height);
-            if (tint) {
-              var imageData = ctx.getImageData(0, 0, height, height);
-              var data = imageData.data;
-              for (var i = 0; i < data.length; i += 4) {
-                let value = parseInt((data[i] + data[i + 1] + data[i + 2]) / 3);
-                data[i] = value + rgb.r;
-                data[i + 1] = value + rgb.g;
-                data[i + 2] = value + rgb.b;
-              }
-              ctx.putImageData(imageData, 0, 0);
-            }
-            var self = this;
-            var img = new Image();
-            img.onload = function () {
-              self.brushCache = img;
-              // Store in cache for future use
-              self.brushCaches[cacheKey] = img;
-              canvas.remove();
-            };
-            img.src = canvas.getData();
-          }
-        }
-      }
-      getPressureAdjustedSize() {
-        // Apply pressure to size, just like in BrushPen
-        var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-        return Math.max(this.getOption("size") * value, 1);
-      }
-      drawStart(x, y, unused) {
-        this.hadImageAtStart = !!this.brushCache; // Record if brush image exists
-
-        if (this.brushCache) {
-          // Mark that we're starting a stroke
-          this.inStroke = true;
-
-          // Initialize bounding box for stroke
-          const padding = this.getPressureAdjustedSize() * 0.75;
-          this.strokeBBox = {
-            minX: x - padding,
-            minY: y - padding,
-            maxX: x + padding,
-            maxY: y + padding
-          };
-
-          // Save the state of the current layer before starting - ONLY if this is the local user
-          if (this.surface.isMyself) {
-            const layerId = this.surface.currentLayer;
-            const ctx = room.board.getContext(layerId);
-            this.oldData = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
-          }
-          this.updateCurrentSettings();
-          var effectiveSize = this.currentSettings.effectiveSize;
-          this.surface.slate.setCanvasProperties({
-            linejoin: "round",
-            linecap: "round",
-            linewidth: effectiveSize,
-            strokestyle: this.surface.drawColor,
-            alpha: 1,
-            blendmode: "normal",
-            blur: 0,
-            linedash: []
-          });
-          this.surface.slate.setCSSProperties({
-            blur: 0
-          });
-          this.surface.slate.setCSSProperties({
-            alpha: this.currentSettings.alpha,
-            blendmode: this.currentSettings.blendmode,
-            blur: this.currentSettings.blur
-          });
-          this.contextSlate.filter = this.currentSettings.blur ? `blur(${this.currentSettings.blur}px)` : "none";
-          this.removeClicks();
-          this.addClick(x, y);
-          if (this.getOption("randomrotation")) {
-            if (this.surface.isMyself) {
-              this.surface.setBrushOption("rotationvalue", Math.floor(Math.random() * 361 + 0));
-            }
-            var angle = parseInt(this.currentSettings.rotationvalue) * (Math.PI / 180);
-            this.contextSlate.translate(x, y);
-            this.contextSlate.rotate(angle);
-            this.contextSlate.drawImage(this.brushCache, -effectiveSize / 2, -effectiveSize / 2, effectiveSize, effectiveSize);
-            this.contextSlate.rotate(-angle);
-            this.contextSlate.translate(-x, -y);
-          } else {
-            this.contextSlate.drawImage(this.brushCache, x - effectiveSize / 2, y - effectiveSize / 2, effectiveSize, effectiveSize);
-          }
-          this.distance = 0;
-        }
-      }
-      drawStep(point, point2, unused) {
-        if (this.brushCache && !this.compositing) {
-          // Update settings if they've changed
-          this.updateCurrentSettings();
-
-          // Update bounding box with brush size for accurate undo region
-          if (this.strokeBBox) {
-            const padding = this.currentSettings.effectiveSize * 0.75;
-            this.strokeBBox.minX = Math.min(this.strokeBBox.minX, point2.x - padding);
-            this.strokeBBox.minY = Math.min(this.strokeBBox.minY, point2.y - padding);
-            this.strokeBBox.maxX = Math.max(this.strokeBBox.maxX, point2.x + padding);
-            this.strokeBBox.maxY = Math.max(this.strokeBBox.maxY, point2.y + padding);
-          }
-          if (this.getOption("randomrotation") && this.surface.isMyself) {
-            this.surface.setBrushOption("rotationvalue", Math.floor(Math.random() * 361 + 0));
-            this.updateCurrentSettings();
-          }
-          var effectiveSize = this.currentSettings.effectiveSize;
-          var point3 = new Point(point2.x - point.x, point2.y - point.y);
-          var distance = Math.sqrt(point3.x * point3.x + point3.y * point3.y);
-          var value = this.getOption("spacing") * 4;
-          let line = this.calculateLine(point.x, point.y, point2.x, point2.y);
-          var self = this;
-          $.each(line, function (key, point) {
-            if (++self.distance >= effectiveSize * value / 100) {
-              self.addClick(point.x, point.y);
-
-              // Update bounding box for each stamp
-              if (self.strokeBBox) {
-                const padding = effectiveSize * 0.75;
-                self.strokeBBox.minX = Math.min(self.strokeBBox.minX, point.x - padding);
-                self.strokeBBox.minY = Math.min(self.strokeBBox.minY, point.y - padding);
-                self.strokeBBox.maxX = Math.max(self.strokeBBox.maxX, point.x + padding);
-                self.strokeBBox.maxY = Math.max(self.strokeBBox.maxY, point.y + padding);
-              }
-              if (self.getOption("randomrotation")) {
-                var angle = parseInt(loopValue(self.currentSettings.rotationvalue + key * 25, 360)) * (Math.PI / 180);
-                self.contextSlate.translate(point.x, point.y);
-                self.contextSlate.rotate(angle);
-                self.contextSlate.drawImage(self.brushCache, -effectiveSize / 2, -effectiveSize / 2, effectiveSize, effectiveSize);
-                self.contextSlate.rotate(-angle);
-                self.contextSlate.translate(-point.x, -point.y);
-              } else {
-                self.contextSlate.drawImage(self.brushCache, point.x - effectiveSize / 2, point.y - effectiveSize / 2, effectiveSize, effectiveSize);
-              }
-              self.distance = 0;
-            }
-          });
-        }
-      }
-      drawEnd(value, value2, unused) {
-        // Update bounding box with final position
-        if (this.strokeBBox) {
-          const padding = this.currentSettings.effectiveSize * 0.75;
-          this.strokeBBox.minX = Math.min(this.strokeBBox.minX, value - padding);
-          this.strokeBBox.minY = Math.min(this.strokeBBox.minY, value2 - padding);
-          this.strokeBBox.maxX = Math.max(this.strokeBBox.maxX, value + padding);
-          this.strokeBBox.maxY = Math.max(this.strokeBBox.maxY, value2 + padding);
-        }
-        this.composite();
-      }
-      colorChange(currentColor) {
-        // Update current color
-        this.currentColor = currentColor;
-
-        // Generate new brush cache for this color
-        this.cache(this.getOption("size"), this.getOption("tint"), currentColor);
-
-        // Update current settings with new color
-        this.updateCurrentSettings();
-
-        // Redraw with the new color if we have points
-        if (this.clicks.length > 0) {
-          this.redraw();
-        }
-      }
-      optionChange(type, mixBlendMode) {
-        // Apply the option change
-        if (type == "blendmode") {
-          this.surface.slate.canvas.css("mix-blend-mode", mixBlendMode);
-        } else if (type == "blur") {
-          // Normalize and apply blur to preview; clear CSS and ctx filters when 0
-          const val = Number(mixBlendMode) || 0;
-          this.surface.slate.setCSSProperties({
-            blur: val
-          });
-          this.contextSlate.filter = val ? `blur(${val}px)` : "none";
-          // Keep current settings consistent for stamps captured in clickSettings
-          this.currentSettings.blur = val;
-        } else if (type == "size") {
-          this.cache(mixBlendMode, this.getOption("tint"), this.currentColor);
-        } else if (type == "tint") {
-          this.cache(this.getOption("size"), mixBlendMode, this.currentColor);
-        }
-
-        // Update current settings
-        this.updateCurrentSettings();
-      }
-      composite() {
-        if (!this.compositing) {
-          this.compositing = true;
-
-          // Get user's blend mode and transparency lock status
-          const userBlendMode = this.getOption("blendmode") || "normal";
-          const lockTransparency = this.getOption("locktransparency");
-
-          // We'll need the context for transparency masking
-          const ctx = room.board.getContext(this.surface.currentLayer);
-          if (lockTransparency) {
-            // Two-step process for locked transparency
-
-            // Step 1: Save the current canvas state
-            const currentState = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
-
-            // Apply the brush with user's blend mode
-            room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
-              linejoin: "round",
-              linecap: "round",
-              alpha: this.getOption("alpha"),
-              blendmode: userBlendMode,
-              blur: 0,
-              linedash: []
-            });
-            var self = this;
-            var img = new Image();
-            img.onload = function () {
-              // Draw the image
-              ctx.imageSmoothingEnabled = false;
-              ctx.drawImage(img, 0, 0);
-
-              // Step 2: Get the result after drawing
-              const newState = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
-
-              // Step 3: Preserve original alpha values
-              const resultData = newState.data;
-              const originalData = currentState.data;
-              for (let i = 0; i < resultData.length; i += 4) {
-                // Preserve original transparency levels
-                const originalAlpha = originalData[i + 3];
-                const newAlpha = resultData[i + 3];
-
-                // If a pixel was originally transparent/semitransparent, keep it that way
-                if (originalAlpha < 255) {
-                  resultData[i + 3] = Math.min(newAlpha, originalAlpha);
-                }
-              }
-
-              // Update canvas with masked result
-              ctx.putImageData(newState, 0, 0);
-
-              // Handle undo stack
-              self.handleUndoStack(ctx);
-
-              // Reset stroke tracking
-              self.inStroke = false;
-              self.strokeBBox = null;
-              self.oldData = null;
-              self.clearSlate();
-              self.removeClicks();
-              self.compositing = false;
-            };
-            img.src = this.surface.slate.getData();
-          } else {
-            // Standard drawing with user's blend mode
-            room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
-              linejoin: "round",
-              linecap: "round",
-              alpha: this.getOption("alpha"),
-              blendmode: userBlendMode,
-              blur: 0,
-              linedash: []
-            });
-            var self = this;
-            var img = new Image();
-            img.onload = function () {
-              ctx.imageSmoothingEnabled = false;
-              ctx.drawImage(img, 0, 0);
-
-              // Handle undo stack
-              self.handleUndoStack(ctx);
-
-              // Reset stroke tracking
-              self.inStroke = false;
-              self.strokeBBox = null;
-              self.oldData = null;
-              self.clearSlate();
-              self.removeClicks();
-              self.compositing = false;
-            };
-            img.src = this.surface.slate.getData();
-          }
-        }
-      }
-
-      // Helper method for handling undo stack actions
-      handleUndoStack(ctx) {
-        // Only add to undo stack if the brush had an image at the start of the stroke
-        if (this.surface.isMyself && this.strokeBBox && this.oldData && this.hadImageAtStart) {
-          // Ensure bounding box values are integers and valid
-          const bbox = [Math.max(0, Math.floor(this.strokeBBox.minX)), Math.max(0, Math.floor(this.strokeBBox.minY)), Math.min(room.board.canvasWidth, Math.ceil(this.strokeBBox.maxX - this.strokeBBox.minX)), Math.min(room.board.canvasHeight, Math.ceil(this.strokeBBox.maxY - this.strokeBBox.minY))];
-
-          // Ensure minimum size (prevent 0-pixel wide/tall boxes)
-          if (bbox[2] < 1) {
-            bbox[2] = 1;
-          }
-          if (bbox[3] < 1) {
-            bbox[3] = 1;
-          }
-
-          // Expand bbox slightly to ensure we capture all affected pixels
-          bbox[0] = Math.max(0, bbox[0] - 2);
-          bbox[1] = Math.max(0, bbox[1] - 2);
-          bbox[2] = Math.min(room.board.canvasWidth - bbox[0], bbox[2] + 4);
-          bbox[3] = Math.min(room.board.canvasHeight - bbox[1], bbox[3] + 4);
-          const layerId = this.surface.currentLayer;
-
-          // Get the new data only from the affected area
-          const newData = ctx.getImageData(bbox[0], bbox[1], bbox[2], bbox[3]);
-
-          // Extract the same region from the old data
-          const oldCanvas = document.createElement("canvas");
-          oldCanvas.width = bbox[2];
-          oldCanvas.height = bbox[3];
-          const oldCtx = oldCanvas.getContext("2d");
-          oldCtx.putImageData(this.oldData, -bbox[0], -bbox[1]);
-          const regionOldData = oldCtx.getImageData(0, 0, bbox[2], bbox[3]);
-
-          // Get the stroke ID from the current stroke data
-          const currentStrokeData = this.surface.currentStrokeData;
-          const strokeNumber = currentStrokeData ? currentStrokeData.strokeNumber : null;
-
-          // Create undo action with consistent format for both brush types
-          const undoAction = {
-            layer: layerId,
-            bbox: bbox,
-            oldData: regionOldData,
-            newData: newData,
-            actionType: "customBrush",
-            strokeNumber: strokeNumber
-          };
-
-          // Store the index of this stroke in the strokes array for easier removal during undo
-          if (strokeNumber !== null && this.surface.strokes) {
-            // Find the index of this stroke in the array
-            const strokeIndex = this.surface.strokes.findIndex(stroke => stroke.strokeNumber === strokeNumber);
-            if (strokeIndex !== -1) {
-              // Store the index and stroke info for removal during undo
-              undoAction.strokeIndex = strokeIndex;
-              undoAction.strokeInfo = {
-                number: strokeNumber,
-                brushName: "custom"
-              };
-            }
-          }
-
-          // Push the changes to the undo stack
-          room.board.pushUndo(undoAction);
-
-          // Add undo handler if it doesn't exist yet
-          if (!room.board.originalHandleUndo && room.board.handleUndo) {
-            // Store the original method
-            room.board.originalHandleUndo = room.board.handleUndo;
-
-            // Replace with our enhanced version
-            room.board.handleUndo = function (undoAction) {
-              // Call the original method first
-              const result = room.board.originalHandleUndo(undoAction);
-
-              // Now handle stroke removal for both pen and custom brushes
-              if (undoAction.strokeInfo && room.myself && room.myself.surface && room.myself.surface.strokes) {
-                // Find by stroke number first
-                const strokeIdx = room.myself.surface.strokes.findIndex(s => s.strokeNumber === undoAction.strokeInfo.number);
-
-                // If found, remove it
-                if (strokeIdx >= 0) {
-                  room.myself.surface.strokes.splice(strokeIdx, 1);
-                }
-              }
-              return result;
-            };
-          }
-        }
-      }
-      addClick(x, y) {
-        this.clicks.push({
-          x: x,
-          y: y
-        });
-        // Store a copy of current settings with this point
-        this.clickSettings.push(JSON.parse(JSON.stringify(this.currentSettings)));
-      }
-      removeClicks() {
-        this.clicks = [];
-        this.clickSettings = [];
-      }
-      clearSlate() {
-        this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
-        // Ensure preview blur is cleared after compositing/cancel
-        this.surface.slate.setCSSProperties({
-          blur: 0
-        });
-        this.contextSlate.filter = "none";
-      }
-      cancel() {
-        this.clearSlate();
-        this.removeClicks();
-
-        // Reset stroke tracking
-        if (this.inStroke) {
-          this.inStroke = false;
-          this.strokeBBox = null;
-          this.oldData = null;
-          this.hadImageAtStart = false;
-        }
-      }
-      getSync() {
-        var sync = {
-          clicks: this.clicks,
-          clickSettings: this.clickSettings
-        };
-        return sync;
-      }
-      setSync(sync) {
-        this.clicks = sync.clicks;
-        // Handle case where settings aren't in the sync data (for backward compatibility)
-        this.clickSettings = sync.clickSettings || Array(this.clicks.length).fill(this.updateCurrentSettings());
-        this.redraw();
-      }
-      redraw() {
-        if (this.brushCache) {
-          this.clearSlate();
-          for (var i = 0; i < this.clicks.length; i++) {
-            // Get settings for this specific point
-            var pointSettings = this.clickSettings[i] || this.currentSettings;
-            var effectiveSize = pointSettings.effectiveSize;
-
-            // Set per-point properties
-            this.surface.slate.setCSSProperties({
-              alpha: pointSettings.alpha,
-              blendmode: pointSettings.blendmode,
-              blur: pointSettings.blur
-            });
-
-            // Get the appropriate brush for this point
-            var brushToUse = this.brushCache;
-
-            // Look for the right cached brush for this point's settings
-            if (pointSettings.imageId === this.currentImageId) {
-              var brushCacheKey = this.getBrushCacheKey(pointSettings.size, pointSettings.tint, pointSettings.color || this.currentColor);
-              brushToUse = this.brushCaches[brushCacheKey] || this.brushCache;
-            }
-
-            // Draw this point with its specific settings
-            this.contextSlate.drawImage(brushToUse, this.clicks[i].x - effectiveSize / 2, this.clicks[i].y - effectiveSize / 2, effectiveSize, effectiveSize);
-          }
-        }
-      }
-    };
-  } else {
-    return class extends BrushStub {
-      constructor(surface) {
-        super(surface);
-        this.clicks = [];
-        this.options = {};
-        this.options.size = new SizeOption();
-        this.options.alpha = new AlphaOption();
-        this.options.blendmode = new BlendModeOption();
-        this.options.spacing = new SpacingOption(15);
-        this.options.tint = new TintOption();
-        this.options.randomrotation = new RandomRotationOption();
-        this.options.rotationvalue = new RotationValueOption();
-        this.options.gallery = new GalleryOption(openBrushGallery);
-        this.options.customize = new CustomizeOption(openBrushDesigner);
-        this.options.rightclick = new RightClickOption("custom");
-        this.options.cursor = new CursorOption("square");
-        this.options.image = new ImageOption(null);
-        this.options.locktransparency = new LockTransparencyOption(); // Add Lock Transparency option
-        this.brushImage = null;
-        this.brushCache = null;
-        this.compositing = false;
-        this.distance;
-
-        // Add state variables for undo support
-        this.inStroke = false;
-        this.strokeBBox = null;
-        this.oldData = null;
-        this.hadImageAtStart = false; // Track if brush image existed at stroke start
-
-        // Add tracking for option changes and first movement
-        this.hasOptionChangedDuringStroke = false;
-        this.hasMadeFirstMove = false;
-        this._lastOptionChanges = {};
-      }
-      brushStart() {
-        this.surface.cursor.changePointer(this.getOption("cursor"));
-        this.cache(this.getOption("size"), this.getOption("tint"), this.surface.drawColor);
-      }
-      optionChanged(type, src) {
-        if (type == "cursor") {
-          this.surface.cursor.changePointer(src);
-        } else if (type == "image") {
-          var self = this;
-          var img = new Image();
-          img.onload = function () {
-            self.brushImage = this;
-            self.cache(self.getOption("size"), self.getOption("tint"), self.surface.drawColor);
-          };
-          img.src = src;
-        }
-      }
-      cache(height, value, hex) {
-        if (this.brushImage) {
-          var rgb;
-          if (hex[0] == "#") {
-            rgb = hex2rgb(hex);
-          } else {
-            rgb = rgb2obj(hex);
-          }
-          if (rgb) {
-            var canvas = new AdvancedCanvas(height, height);
-            var ctx = canvas.getContext();
-            canvas.drawImage(this.brushImage, 0, 0, height, height);
-            if (value) {
-              var imageData = ctx.getImageData(0, 0, height, height);
-              var data = imageData.data;
-              for (var i = 0; i < data.length; i += 4) {
-                let value = parseInt((data[i] + data[i + 1] + data[i + 2]) / 3);
-                data[i] = value + rgb.r;
-                data[i + 1] = value + rgb.g;
-                data[i + 2] = value + rgb.b;
-              }
-              ctx.putImageData(imageData, 0, 0);
-            }
-            var self = this;
-            var img = new Image();
-            img.onload = function () {
-              self.brushCache = img;
-              canvas.remove();
-            };
-            img.src = canvas.getData();
-          }
-        }
-      }
-      drawStart(x, y, unused) {
-        this.hadImageAtStart = !!this.brushCache; // Record if brush image exists
-
-        if (this.brushCache) {
-          // Mark that we're starting a stroke
-          this.inStroke = true;
-          this.hasMadeFirstMove = false; // Reset first move flag
-          this.hasOptionChangedDuringStroke = false; // Reset option changes tracking
-          this._lastOptionChanges = {};
-
-          // Initialize bounding box for stroke
-          const brushSize = this.getOption("size");
-          const padding = brushSize * 0.75;
-          this.strokeBBox = {
-            minX: x - padding,
-            minY: y - padding,
-            maxX: x + padding,
-            maxY: y + padding
-          };
-
-          // Save the state of the current layer before starting - ONLY if this is the local user
-          if (this.surface.isMyself) {
-            const layerId = this.surface.currentLayer;
-            const ctx = room.board.getContext(layerId);
-            this.oldData = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
-          }
-          var size = this.getOption("size");
-          this.surface.slate.setCanvasProperties({
-            linejoin: "round",
-            linecap: "round",
-            linewidth: size,
-            strokestyle: this.surface.drawColor,
-            alpha: 1,
-            blendmode: "normal",
-            blur: 0,
-            linedash: []
-          });
-          this.surface.slate.setCSSProperties({
-            alpha: this.getOption("alpha"),
-            blendmode: this.getOption("blendmode") || "normal",
-            blur: this.getOption("blur")
-          });
-          this.removeClicks();
-          this.addClick(x, y);
-          if (this.getOption("randomrotation")) {
-            if (this.surface.isMyself) {
-              this.surface.setBrushOption("rotationvalue", Math.floor(Math.random() * 361 + 0));
-            }
-            var angle = parseInt(this.getOption("rotationvalue")) * (Math.PI / 180);
-            this.contextSlate.translate(x, y);
-            this.contextSlate.rotate(angle);
-            this.contextSlate.drawImage(this.brushCache, -size / 2, -size / 2, size, size);
-            this.contextSlate.rotate(-angle);
-            this.contextSlate.translate(-x, -y);
-          } else {
-            this.contextSlate.drawImage(this.brushCache, x - size / 2, y - size / 2);
-          }
-          this.distance = 0;
-        }
-      }
-      drawStep(point, point2, unused) {
-        if (this.brushCache && !this.compositing) {
-          // Mark that we've made first move
-          if (!this.hasMadeFirstMove) {
-            this.hasMadeFirstMove = true;
-            // Reset option changes flag - only count changes AFTER first move
-            this.hasOptionChangedDuringStroke = false;
-            this._lastOptionChanges = {};
-          }
-
-          // Update bounding box with brush size for accurate undo region
-          if (this.strokeBBox) {
-            const brushSize = this.getOption("size");
-            const padding = brushSize * 0.75;
-            this.strokeBBox.minX = Math.min(this.strokeBBox.minX, point2.x - padding);
-            this.strokeBBox.minY = Math.min(this.strokeBBox.minY, point2.y - padding);
-            this.strokeBBox.maxX = Math.max(this.strokeBBox.maxX, point2.x + padding);
-            this.strokeBBox.maxY = Math.max(this.strokeBBox.maxY, point2.y + padding);
-          }
-          var point3 = new Point(point2.x - point.x, point2.y - point.y);
-          var distance = Math.sqrt(point3.x * point3.x + point3.y * point3.y);
-          var size = this.getOption("size");
-          var value = this.getOption("spacing") * 4;
-          let line = this.calculateLine(point.x, point.y, point2.x, point2.y);
-          var self = this;
-          $.each(line, function (key, point) {
-            if (++self.distance >= size * value / 100) {
-              self.addClick(point.x, point.y);
-
-              // Update bounding box for each stamp
-              if (self.strokeBBox) {
-                self.strokeBBox.minX = Math.min(self.strokeBBox.minX, point.x - size / 2);
-                self.strokeBBox.minY = Math.min(self.strokeBBox.minY, point.y - size / 2);
-                self.strokeBBox.maxX = Math.max(self.strokeBBox.maxX, point.x + size / 2);
-                self.strokeBBox.maxY = Math.max(self.strokeBBox.maxY, point.y + size / 2);
-              }
-
-              // MOVE RANDOM ROTATION HERE - only change rotation when actually placing a stamp
-              if (self.getOption("randomrotation") && self.surface.isMyself) {
-                self.surface.setBrushOption("rotationvalue", Math.floor(Math.random() * 361));
-              }
-              if (self.getOption("randomrotation")) {
-                var angle = parseInt(loopValue(self.getOption("rotationvalue") + key * 25, 360)) * (Math.PI / 180);
-                self.contextSlate.translate(point.x, point.y);
-                self.contextSlate.rotate(angle);
-                self.contextSlate.drawImage(self.brushCache, -size / 2, -size / 2, size, size);
-                self.contextSlate.rotate(-angle);
-                self.contextSlate.translate(-point.x, -point.y);
-              } else {
-                self.contextSlate.drawImage(self.brushCache, point.x - size / 2, point.y - size / 2);
-              }
-              self.distance = 0;
-            }
-          });
-        }
-      }
-      drawEnd(value, value2, unused) {
-        // Update bounding box with final position
-        const brushSize = this.getOption("size");
-        const padding = brushSize * 0.75;
-        if (this.strokeBBox) {
-          this.strokeBBox.minX = Math.min(this.strokeBBox.minX, value - padding);
-          this.strokeBBox.minY = Math.min(this.strokeBBox.minY, value2 - padding);
-          this.strokeBBox.maxX = Math.max(this.strokeBBox.maxX, value + padding);
-          this.strokeBBox.maxY = Math.max(this.strokeBBox.maxY, value2 + padding);
-        }
-
-        // Call composite to finish the stroke - original functionality
-        this.composite();
-      }
-      colorChange(currentColor) {
-        this.cache(this.getOption("size"), this.getOption("tint"), currentColor);
-      }
-      optionChange(lastOptionChangeKey, mixBlendMode) {
-        // Track option changes, but only if we've already started moving
-        if (this.inStroke && this.hasMadeFirstMove) {
-          this.hasOptionChangedDuringStroke = true;
-
-          // Track which specific options changed
-          if (!this._lastOptionChanges) {
-            this._lastOptionChanges = {};
-          }
-          this._lastOptionChanges[lastOptionChangeKey] = mixBlendMode;
-        }
-
-        // Original behavior continues
-        if (lastOptionChangeKey == "blendmode") {
-          this.surface.slate.canvas.css("mix-blend-mode", mixBlendMode);
-        } else if (lastOptionChangeKey == "blur") {
-          this.contextSlate.filter = "blur(" + mixBlendMode + "px)";
-        } else if (lastOptionChangeKey == "size") {
-          this.cache(mixBlendMode, this.getOption("tint"), this.surface.drawColor);
-        } else if (lastOptionChangeKey == "tint") {
-          this.cache(this.getOption("size"), mixBlendMode, this.surface.drawColor);
-        }
-        if (lastOptionChangeKey != "rotationvalue") {
-          var clickCount = this.clicks.length;
-          if (clickCount > 0) {
-            var point = new Point(this.clicks[clickCount - 1].x, this.clicks[clickCount - 1].y);
-            this.composite();
-            this.addClick(point.x, point.y);
-          }
-        }
-      }
-      composite() {
-        if (!this.compositing) {
-          this.compositing = true;
-
-          // Get user's blend mode and transparency lock status
-          const userBlendMode = this.getOption("blendmode") || "normal";
-          const lockTransparency = this.getOption("locktransparency");
-
-          // We'll need the context for transparency masking
-          const ctx = room.board.getContext(this.surface.currentLayer);
-          if (lockTransparency) {
-            // Two-step process for locked transparency
-
-            // Step 1: Save the current canvas state
-            const currentState = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
-
-            // Apply the brush with user's blend mode
-            room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
-              linejoin: "round",
-              linecap: "round",
-              alpha: this.getOption("alpha"),
-              blendmode: userBlendMode,
-              blur: 0,
-              linedash: []
-            });
-            var self = this;
-            var img = new Image();
-            img.onload = function () {
-              // Draw the image
-              ctx.imageSmoothingEnabled = false;
-              ctx.drawImage(img, 0, 0);
-
-              // Step 2: Get the result after drawing
-              const newState = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
-
-              // Step 3: Preserve original alpha values
-              const resultData = newState.data;
-              const originalData = currentState.data;
-              for (let i = 0; i < resultData.length; i += 4) {
-                // Preserve original transparency levels
-                const originalAlpha = originalData[i + 3];
-                const newAlpha = resultData[i + 3];
-
-                // If a pixel was originally semitransparent, keep it semitransparent
-                if (originalAlpha < 255) {
-                  resultData[i + 3] = Math.min(newAlpha, originalAlpha);
-                }
-              }
-
-              // Update canvas with masked result
-              ctx.putImageData(newState, 0, 0);
-
-              // Handle undo stack if needed
-              if (self.surface.isMyself && self.strokeBBox && self.oldData && self.hadImageAtStart) {
-                // Ensure bounding box values are integers and valid
-                const bbox = [Math.max(0, Math.floor(self.strokeBBox.minX)), Math.max(0, Math.floor(self.strokeBBox.minY)), Math.min(room.board.canvasWidth, Math.ceil(self.strokeBBox.maxX - self.strokeBBox.minX)), Math.min(room.board.canvasHeight, Math.ceil(self.strokeBBox.maxY - self.strokeBBox.minY))];
-
-                // Ensure minimum size (prevent 0-pixel wide/tall boxes)
-                if (bbox[2] < 1) {
-                  bbox[2] = 1;
-                }
-                if (bbox[3] < 1) {
-                  bbox[3] = 1;
-                }
-
-                // Expand bbox slightly to ensure we capture all affected pixels
-                bbox[0] = Math.max(0, bbox[0] - 2);
-                bbox[1] = Math.max(0, bbox[1] - 2);
-                bbox[2] = Math.min(room.board.canvasWidth - bbox[0], bbox[2] + 4);
-                bbox[3] = Math.min(room.board.canvasHeight - bbox[1], bbox[3] + 4);
-                const layerId = self.surface.currentLayer;
-
-                // Get the new data only from the affected area
-                const newData = ctx.getImageData(bbox[0], bbox[1], bbox[2], bbox[3]);
-
-                // Extract the same region from the old data
-                const oldCanvas = document.createElement("canvas");
-                oldCanvas.width = bbox[2];
-                oldCanvas.height = bbox[3];
-                const oldCtx = oldCanvas.getContext("2d");
-                oldCtx.putImageData(self.oldData, -bbox[0], -bbox[1]);
-                const regionOldData = oldCtx.getImageData(0, 0, bbox[2], bbox[3]);
-
-                // Get the stroke ID from the current stroke data
-                const currentStrokeData = self.surface.currentStrokeData;
-                const strokeNumber = currentStrokeData ? currentStrokeData.strokeNumber : null;
-
-                // Create undo action with consistent format for both brush types
-                const undoAction = {
-                  layer: layerId,
-                  bbox: bbox,
-                  oldData: regionOldData,
-                  newData: newData,
-                  actionType: "customBrush",
-                  strokeNumber: strokeNumber // Use strokeNumber consistently for undo tracking
-                };
-
-                // Store the index of this stroke in the strokes array for easier removal during undo
-                if (strokeNumber !== null && self.surface.strokes) {
-                  // Find the index of this stroke in the array
-                  const strokeIndex = self.surface.strokes.findIndex(stroke => stroke.strokeNumber === strokeNumber);
-                  if (strokeIndex !== -1) {
-                    // Store the index and stroke info for removal during undo
-                    undoAction.strokeIndex = strokeIndex;
-                    undoAction.strokeInfo = {
-                      number: strokeNumber,
-                      brushName: "custom"
-                    };
-                  }
-                }
-
-                // Push the changes to the undo stack
-                room.board.pushUndo(undoAction);
-
-                // Add undo handler if it doesn't exist yet
-                if (!room.board.originalHandleUndo && room.board.handleUndo) {
-                  // Store the original method
-                  room.board.originalHandleUndo = room.board.handleUndo;
-
-                  // Replace with our enhanced version
-                  room.board.handleUndo = function (undoAction) {
-                    // Call the original method first
-                    const result = room.board.originalHandleUndo(undoAction);
-
-                    // Now handle stroke removal for both pen and custom brushes
-                    if (undoAction.strokeInfo && room.myself && room.myself.surface && room.myself.surface.strokes) {
-                      // Find by stroke number first
-                      const strokeIdx = room.myself.surface.strokes.findIndex(s => s.strokeNumber === undoAction.strokeInfo.number);
-
-                      // If found, remove it
-                      if (strokeIdx >= 0) {
-                        room.myself.surface.strokes.splice(strokeIdx, 1);
-                      }
-                    }
-                    return result;
-                  };
-                }
-              }
-
-              // Reset stroke tracking
-              self.inStroke = false;
-              self.strokeBBox = null;
-              self.oldData = null;
-              self.clearSlate();
-              self.removeClicks();
-              self.compositing = false;
-            };
-            img.src = this.surface.slate.getData();
-          } else {
-            // Standard drawing with user's blend mode
-            room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
-              linejoin: "round",
-              linecap: "round",
-              alpha: this.getOption("alpha"),
-              blendmode: userBlendMode,
-              blur: 0,
-              linedash: []
-            });
-            var self = this;
-            var img = new Image();
-            img.onload = function () {
-              var ctx = room.board.getContext(self.surface.currentLayer);
-              ctx.imageSmoothingEnabled = false;
-              ctx.drawImage(img, 0, 0);
-
-              // Only add to undo stack if the brush had an image at the start of the stroke
-              if (self.surface.isMyself && self.strokeBBox && self.oldData && self.hadImageAtStart) {
-                // Ensure bounding box values are integers and valid
-                const bbox = [Math.max(0, Math.floor(self.strokeBBox.minX)), Math.max(0, Math.floor(self.strokeBBox.minY)), Math.min(room.board.canvasWidth, Math.ceil(self.strokeBBox.maxX - self.strokeBBox.minX)), Math.min(room.board.canvasHeight, Math.ceil(self.strokeBBox.maxY - self.strokeBBox.minY))];
-
-                // Ensure minimum size (prevent 0-pixel wide/tall boxes)
-                if (bbox[2] < 1) {
-                  bbox[2] = 1;
-                }
-                if (bbox[3] < 1) {
-                  bbox[3] = 1;
-                }
-
-                // Expand bbox slightly to ensure we capture all affected pixels
-                bbox[0] = Math.max(0, bbox[0] - 2);
-                bbox[1] = Math.max(0, bbox[1] - 2);
-                bbox[2] = Math.min(room.board.canvasWidth - bbox[0], bbox[2] + 4);
-                bbox[3] = Math.min(room.board.canvasHeight - bbox[1], bbox[3] + 4);
-                const layerId = self.surface.currentLayer;
-
-                // Get the new data only from the affected area
-                const newData = ctx.getImageData(bbox[0], bbox[1], bbox[2], bbox[3]);
-
-                // Extract the same region from the old data
-                const oldCanvas = document.createElement("canvas");
-                oldCanvas.width = bbox[2];
-                oldCanvas.height = bbox[3];
-                const oldCtx = oldCanvas.getContext("2d");
-                oldCtx.putImageData(self.oldData, -bbox[0], -bbox[1]);
-                const regionOldData = oldCtx.getImageData(0, 0, bbox[2], bbox[3]);
-
-                // Get the stroke ID from the current stroke data
-                const currentStrokeData = self.surface.currentStrokeData;
-                const strokeNumber = currentStrokeData ? currentStrokeData.strokeNumber : null;
-
-                // Create undo action with consistent format for both brush types
-                const undoAction = {
-                  layer: layerId,
-                  bbox: bbox,
-                  oldData: regionOldData,
-                  newData: newData,
-                  actionType: "customBrush",
-                  strokeNumber: strokeNumber // Use strokeNumber consistently for undo tracking
-                };
-
-                // Store the index of this stroke in the strokes array for easier removal during undo
-                if (strokeNumber !== null && self.surface.strokes) {
-                  // Find the index of this stroke in the array
-                  const strokeIndex = self.surface.strokes.findIndex(stroke => stroke.strokeNumber === strokeNumber);
-                  if (strokeIndex !== -1) {
-                    // Store the index and stroke info for removal during undo
-                    undoAction.strokeIndex = strokeIndex;
-                    undoAction.strokeInfo = {
-                      number: strokeNumber,
-                      brushName: "custom"
-                    };
-                  }
-                }
-
-                // Push the changes to the undo stack
-                room.board.pushUndo(undoAction);
-
-                // Add undo handler if it doesn't exist yet
-                if (!room.board.originalHandleUndo && room.board.handleUndo) {
-                  // Store the original method
-                  room.board.originalHandleUndo = room.board.handleUndo;
-
-                  // Replace with our enhanced version
-                  room.board.handleUndo = function (undoAction) {
-                    // Call the original method first
-                    const result = room.board.originalHandleUndo(undoAction);
-
-                    // Now handle stroke removal for both pen and custom brushes
-                    if (undoAction.strokeInfo && room.myself && room.myself.surface && room.myself.surface.strokes) {
-                      // Find by stroke number first
-                      const strokeIdx = room.myself.surface.strokes.findIndex(s => s.strokeNumber === undoAction.strokeInfo.number);
-
-                      // If found, remove it
-                      if (strokeIdx >= 0) {
-                        room.myself.surface.strokes.splice(strokeIdx, 1);
-                      }
-                    }
-                    return result;
-                  };
-                }
-              }
-
-              // Reset stroke tracking
-              self.inStroke = false;
-              self.strokeBBox = null;
-              self.oldData = null;
-              self.clearSlate();
-              self.removeClicks();
-              self.compositing = false;
-            };
-            img.src = this.surface.slate.getData();
-          }
-        }
-      }
-      addClick(x, y) {
-        this.clicks.push({
-          x: x,
-          y: y
-        });
-      }
-      removeClicks() {
-        this.clicks = [];
-      }
-      clearSlate() {
-        this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
-      }
-      cancel() {
-        if (this.inStroke && this.surface.isMyself) {
-          // Check values to debug what's happening
-          const hasPoints = this.clicks && this.clicks.length > 0;
-          const hasImage = this.hadImageAtStart === true;
-          const hasMovements = this.hasMadeFirstMove === true;
-
-          // IMPROVED: Check for SIGNIFICANT option changes only
-          // Exclude rotationvalue changes if randomrotation is enabled
-          const hasRandomRotation = this.getOption("randomrotation") === true;
-
-          // Get all option changes except rotationvalue when randomrotation is enabled
-          const significantChanges = {};
-          let hasSignificantChanges = false;
-          if (this._lastOptionChanges) {
-            for (const option in this._lastOptionChanges) {
-              // Skip rotationvalue changes if randomrotation is enabled
-              if (option === "rotationvalue" && hasRandomRotation) {
-                continue;
-              }
-              // Only include significant options (size, alpha, tint, etc.)
-              significantChanges[option] = this._lastOptionChanges[option];
-              hasSignificantChanges = true;
-            }
-          }
-
-          // MODIFIED: Only create undo if we have SIGNIFICANT option changes
-          // Ignore auto-generated rotationvalue changes from randomrotation
-          const shouldCreateUndo = hasImage && this.strokeBBox && this.oldData && hasSignificantChanges; // Now checking significant changes only
-
-          if (shouldCreateUndo) {
-            // Same bbox calculation and undo creation as before
-            const bbox = [Math.max(0, Math.floor(this.strokeBBox.minX)), Math.max(0, Math.floor(this.strokeBBox.minY)), Math.min(room.board.canvasWidth - Math.floor(this.strokeBBox.minX), Math.ceil(this.strokeBBox.maxX - this.strokeBBox.minX)), Math.min(room.board.canvasHeight - Math.floor(this.strokeBBox.minY), Math.ceil(this.strokeBBox.maxY - this.strokeBBox.minY))];
-
-            // Ensure minimum size (prevent 0-pixel wide/tall boxes)
-            if (bbox[2] < 1) {
-              bbox[2] = 1;
-            }
-            if (bbox[3] < 1) {
-              bbox[3] = 1;
-            }
-
-            // Expand bbox slightly
-            bbox[0] = Math.max(0, bbox[0] - 2);
-            bbox[1] = Math.max(0, bbox[1] - 2);
-            bbox[2] = Math.min(room.board.canvasWidth - bbox[0], bbox[2] + 4);
-            bbox[3] = Math.min(room.board.canvasHeight - bbox[1], bbox[3] + 4);
-            const layerId = this.surface.currentLayer;
-            const ctx = room.board.getContext(layerId);
-            const newData = ctx.getImageData(bbox[0], bbox[1], bbox[2], bbox[3]);
-            const oldCanvas = document.createElement("canvas");
-            oldCanvas.width = bbox[2];
-            oldCanvas.height = bbox[3];
-            const oldCtx = oldCanvas.getContext("2d");
-            oldCtx.putImageData(this.oldData, -bbox[0], -bbox[1]);
-            const regionOldData = oldCtx.getImageData(0, 0, bbox[2], bbox[3]);
-            const currentStrokeData = this.surface.currentStrokeData;
-            const strokeNumber = currentStrokeData ? currentStrokeData.strokeNumber : null;
-
-            // Create undo action
-            const undoAction = {
-              layer: layerId,
-              bbox: bbox,
-              oldData: regionOldData,
-              newData: newData,
-              actionType: "customBrush",
-              strokeNumber: strokeNumber,
-              partialStroke: true
-            };
-            if (strokeNumber !== null && this.surface.strokes) {
-              const strokeIndex = this.surface.strokes.findIndex(stroke => stroke.strokeNumber === strokeNumber);
-              if (strokeIndex !== -1) {
-                undoAction.strokeIndex = strokeIndex;
-                undoAction.strokeInfo = {
-                  number: strokeNumber,
-                  brushName: "custom"
-                };
-              }
-            }
-            room.board.pushUndo(undoAction);
-          }
-        }
-
-        // Always clear slate and remove clicks
-        this.clearSlate();
-        this.removeClicks();
-
-        // Reset stroke tracking
-        if (this.inStroke) {
-          this.inStroke = false;
-          this.strokeBBox = null;
-          this.oldData = null;
-          this.hadImageAtStart = false;
-          this.hasOptionChangedDuringStroke = false;
-          this.hasMadeFirstMove = false;
-          this._lastOptionChanges = null;
-        }
-      }
-      getSync() {
-        var sync = {
-          clicks: this.clicks
-        };
-        return sync;
-      }
-      setSync(sync) {
-        this.clicks = sync.clicks;
-        this.redraw();
-      }
-      redraw() {
-        if (this.brushCache) {
-          var size = this.getOption("size");
-          this.clearSlate();
-          this.surface.slate.setCanvasProperties({
-            linejoin: "round",
-            linecap: "round",
-            linewidth: size,
-            strokestyle: this.surface.drawColor,
-            alpha: 1,
-            blendmode: "normal",
-            blur: 0,
-            linedash: []
-          });
-          for (var i = 0; i < this.clicks.length; i++) {
-            this.contextSlate.drawImage(this.brushCache, this.clicks[i].x - size / 2, this.clicks[i].y - size / 2);
-          }
-        }
-      }
-    };
-  }
-})();
-class BrushBlurModded extends BrushStub {
-  constructor(surface) {
-    super(surface);
-    this.lastX;
-    this.lastY;
-    this.advCanvas;
-    this.options = {};
-    this.options.size = new SizeOption();
-    this.options.cursor = new CursorOption("square");
-
-    // Add state variables for undo support
-    this.inStroke = false;
-    this.strokeLayer = null;
-    this.boundingBox = null;
-    this.originalStateCanvas = null; // Will store a snapshot of the entire canvas before any blur
-  }
-  brushStart() {
-    this.advCanvas = new AdvancedCanvas(this.getOption("size"), this.getOption("size"));
-    this.surface.cursor.changePointer(this.getOption("cursor"));
-  }
-  brushStop() {
-    this.advCanvas.remove();
-    if (this.originalStateCanvas) {
-      this.originalStateCanvas.remove();
-      this.originalStateCanvas = null;
-    }
-  }
-  optionChanged(type, cursor) {
-    if (type == "cursor") {
-      this.surface.cursor.changePointer(cursor);
-    }
-  }
-  drawStart(x, y, drawColor) {
-    // Mark that we're starting a stroke
-    this.inStroke = true;
-    this.strokeLayer = this.surface.currentLayer;
-
-    // Initialize bounding box for the blur stroke
-    const brushSize = this.getOption("size");
-    const padding = Math.max(10, brushSize); // Extra padding for blur effects
-
-    this.boundingBox = {
-      minX: Math.max(0, Math.floor(x - brushSize / 2 - padding)),
-      minY: Math.max(0, Math.floor(y - brushSize / 2 - padding)),
-      maxX: Math.min(room.board.canvasWidth, Math.ceil(x + brushSize / 2 + padding)),
-      maxY: Math.min(room.board.canvasHeight, Math.ceil(y + brushSize / 2 + padding))
-    };
-
-    // Create a full snapshot of the canvas BEFORE any blur - ONLY for my strokes
-    if (this.surface.isMyself) {
-      const ctx = room.board.getContext(this.strokeLayer);
-
-      // Create a new canvas to store the original state
-      this.originalStateCanvas = document.createElement("canvas");
-      this.originalStateCanvas.width = ctx.canvas.width;
-      this.originalStateCanvas.height = ctx.canvas.height;
-      const tempCtx = this.originalStateCanvas.getContext("2d");
-
-      // Copy the entire canvas
-      tempCtx.drawImage(ctx.canvas, 0, 0);
-    }
-    this.drawBlur(x, y);
-    this.lastX = x;
-    this.lastY = y;
-  }
-  drawStep(point, point2, drawColor) {
-    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.getOption("size") / 4) {
-      // Update bounding box with brush size and padding
-      const brushSize = this.getOption("size");
-      const padding = Math.max(10, brushSize);
-      if (this.boundingBox) {
-        this.boundingBox.minX = Math.min(this.boundingBox.minX, Math.max(0, Math.floor(point.x - brushSize / 2 - padding)));
-        this.boundingBox.minY = Math.min(this.boundingBox.minY, Math.max(0, Math.floor(point.y - brushSize / 2 - padding)));
-        this.boundingBox.maxX = Math.max(this.boundingBox.maxX, Math.min(room.board.canvasWidth, Math.ceil(point.x + brushSize / 2 + padding)));
-        this.boundingBox.maxY = Math.max(this.boundingBox.maxY, Math.min(room.board.canvasHeight, Math.ceil(point.y + brushSize / 2 + padding)));
-      }
-
-      // Apply blur but don't create undo actions yet
-      this.drawBlur(point.x, point.y);
-      this.lastX = point.x;
-      this.lastY = point.y;
-    }
-  }
-  drawEnd(x, y, drawColor) {
-    if (!this.inStroke) {
-      return;
-    } // Safety check
-
-    // Apply one final blur if needed
-    if (this.getDistance(x, y, this.lastX, this.lastY) >= this.getOption("size") / 4) {
-      // Update bounding box one last time
-      const brushSize = this.getOption("size");
-      const padding = Math.max(10, brushSize);
-      if (this.boundingBox) {
-        this.boundingBox.minX = Math.min(this.boundingBox.minX, Math.max(0, Math.floor(x - brushSize / 2 - padding)));
-        this.boundingBox.minY = Math.min(this.boundingBox.minY, Math.max(0, Math.floor(y - brushSize / 2 - padding)));
-        this.boundingBox.maxX = Math.max(this.boundingBox.maxX, Math.min(room.board.canvasWidth, Math.ceil(x + brushSize / 2 + padding)));
-        this.boundingBox.maxY = Math.max(this.boundingBox.maxY, Math.min(room.board.canvasHeight, Math.ceil(y + brushSize / 2 + padding)));
-      }
-      this.drawBlur(x, y);
-    }
-
-    // After completing the stroke, handle undo - ONLY if this is the local user
-    if (this.surface.isMyself && this.boundingBox && this.originalStateCanvas) {
-      // Get the current context
-      const ctx = room.board.getContext(this.strokeLayer);
-
-      // Calculate the bbox for the undo operation - ensure integer coordinates
-      const bbox = [Math.max(0, Math.floor(this.boundingBox.minX)), Math.max(0, Math.floor(this.boundingBox.minY)), Math.min(ctx.canvas.width - Math.floor(this.boundingBox.minX), Math.ceil(this.boundingBox.maxX - this.boundingBox.minX)), Math.min(ctx.canvas.height - Math.floor(this.boundingBox.minY), Math.ceil(this.boundingBox.maxY - this.boundingBox.minY))];
-
-      // Get the original image data from our saved canvas
-      const originalCtx = this.originalStateCanvas.getContext("2d");
-      const originalData = originalCtx.getImageData(bbox[0], bbox[1], bbox[2], bbox[3]);
-
-      // Get the current (post-blur) state
-      const newData = ctx.getImageData(bbox[0], bbox[1], bbox[2], bbox[3]);
-
-      // Push to undo stack - now with full stroke as single action
-      room.board.pushUndo({
-        layer: this.strokeLayer,
-        bbox: bbox,
-        oldData: originalData,
-        newData: newData,
-        isFullStroke: true // Mark this as a full stroke action
-      });
-    }
-
-    // Reset stroke tracking
-    this.inStroke = false;
-    this.strokeLayer = null;
-    if (this.originalStateCanvas) {
-      this.originalStateCanvas.remove();
-      this.originalStateCanvas = null;
-    }
-    this.boundingBox = null;
-  }
-  cancel() {
-    // Reset stroke tracking if canceling mid-stroke
-    if (this.inStroke) {
-      this.inStroke = false;
-      this.strokeLayer = null;
-      if (this.originalStateCanvas) {
-        this.originalStateCanvas.remove();
-        this.originalStateCanvas = null;
-      }
-      this.boundingBox = null;
-    }
-  }
-  drawBlur(x2, y2) {
-    const brushSize = this.getOption("size");
-    const x = Math.max(0, Math.floor(x2 - brushSize / 2));
-    const y = Math.max(0, Math.floor(y2 - brushSize / 2));
-
-    // Ensure we don't go out of bounds
-    const effectiveWidth = Math.min(brushSize, room.board.canvasWidth - x);
-    const effectiveHeight = Math.min(brushSize, room.board.canvasHeight - y);
-    if (effectiveWidth <= 0 || effectiveHeight <= 0) {
-      return;
-    }
-
-    // Get the image data for the region we're about to blur
-    var imageData = room.board.getImageData(this.surface.currentLayer, x, y, effectiveWidth, effectiveHeight);
-
-    // Get the context for the layer we're working on
-    var ctx = room.board.getContext(this.surface.currentLayer);
-
-    // Prepare the advanced canvas
-    this.advCanvas.changeSize(effectiveWidth, effectiveHeight);
-    this.advCanvas.putImageData(imageData);
-
-    // Apply blur effect
-    this.advCanvas.blur(1);
-
-    // Put the blurred data back to the exact same position
-    ctx.putImageData(this.advCanvas.getImageData(), x, y);
-  }
-  getSync() {
-    // Return information needed to synchronize this brush state
-    var syncData = {};
-    if (this.inStroke) {
-      syncData.lastX = this.lastX;
-      syncData.lastY = this.lastY;
-      syncData.boundingBox = this.boundingBox;
-    }
-    return syncData;
-  }
-  setSync(syncData) {
-    // Apply synchronized state
-    if (syncData.lastX && syncData.lastY) {
-      this.drawBlur(syncData.lastX, syncData.lastY);
-      this.lastX = syncData.lastX;
-      this.lastY = syncData.lastY;
-      this.boundingBox = syncData.boundingBox;
-    }
-  }
+// Our own canvas uses the 13.5.12 custom brush engine as is. The old Zexium custom brush (image cache,
+// pressure toggle, lock transparency, own undo) is gone; this only adds the private Stroke FX options.
+// A factory, not a subclass: the new engine's class is declared further down the file, after this point.
+function BrushCustomModded(surface) {
+  const brush = new NewClassL5961_brushStart(surface);
+  return brush;
 }
+
 class BrushPixelModded extends BrushStub {
   constructor(surface) {
     super(surface);
     this.clicks = [];
+    this.clickCells = new Set();
+    this.erasedCells = new Set();
     this.options = {};
     this.options.size = new SizeOption();
     this.options.drawgrid = new DrawGridOption(true);
@@ -7139,44 +8592,38 @@ class BrushPixelModded extends BrushStub {
     }
     this.setupSlate();
     this.removeClicks();
+    this.erasedCells.clear();
 
     // Mark that we've made our first move
     this.hasMadeFirstMove = true;
-    this.addClick(pixelX, pixelY);
     if (this.getOption("erasermode")) {
-      this.composite();
-      this.drawGrid();
+      this.eraseCell(pixelX, pixelY);
     } else {
+      this.addClick(pixelX, pixelY);
       this.contextSlate.fillRect(pixelX * pixelSize, pixelY * pixelSize, pixelSize, pixelSize);
     }
   }
   drawStep(point, point2, drawColor) {
     // Already marked hasMadeFirstMove in drawStart since we place a pixel immediately
     var size = this.getOption("size");
-    var line = [];
-    if (this.getOption("erasermode")) {
-      line.push(new Point(point2.x, point2.y));
-    } else {
-      line = this.calculateLine(point.x, point.y, point2.x, point2.y);
-    }
+    var line = this.calculateLine(point.x, point.y, point2.x, point2.y);
     var self = this;
     $.each(line, function (key, point) {
       var x = Math.floor(point.x / size);
       var y = Math.floor(point.y / size);
-      if (!self.clickExists(x, y)) {
-        self.addClick(x, y);
 
-        // Update bounding box for undo
-        if (self.pixelBBox) {
-          self.pixelBBox.minX = Math.min(self.pixelBBox.minX, x * size);
-          self.pixelBBox.minY = Math.min(self.pixelBBox.minY, y * size);
-          self.pixelBBox.maxX = Math.max(self.pixelBBox.maxX, (x + 1) * size);
-          self.pixelBBox.maxY = Math.max(self.pixelBBox.maxY, (y + 1) * size);
-        }
-        if (self.getOption("erasermode")) {
-          self.composite();
-          self.drawGrid();
-        } else {
+      // Update bounding box for undo
+      if (self.pixelBBox) {
+        self.pixelBBox.minX = Math.min(self.pixelBBox.minX, x * size);
+        self.pixelBBox.minY = Math.min(self.pixelBBox.minY, y * size);
+        self.pixelBBox.maxX = Math.max(self.pixelBBox.maxX, (x + 1) * size);
+        self.pixelBBox.maxY = Math.max(self.pixelBBox.maxY, (y + 1) * size);
+      }
+      if (self.getOption("erasermode")) {
+        self.eraseCell(x, y);
+      } else {
+        if (!self.clickExists(x, y)) {
+          self.addClick(x, y);
           self.contextSlate.fillRect(x * size, y * size, size, size);
         }
       }
@@ -7203,6 +8650,7 @@ class BrushPixelModded extends BrushStub {
     }
   }
   drawEnd(x, y, drawColor) {
+    this.erasedCells.clear();
     this.composite();
     this.clearSlate();
     this.drawGrid();
@@ -7241,9 +8689,16 @@ class BrushPixelModded extends BrushStub {
     this.oldData = null;
     this.pixelBBox = null;
   }
-  composite() {
+  eraseCell(x, y) {
+    var key = y * 65536 + x;
+    if (this.erasedCells.has(key)) {
+      return;
+    }
+    this.erasedCells.add(key);
     var size = this.getOption("size");
-
+    this.layerContext().fillRect(x * size, y * size, size, size);
+  }
+  layerContext() {
     // Determine the blend mode:
     // - If eraser mode is on, use destination-out (eraser takes precedence)
     // - If lock transparency is on, use source-atop
@@ -7261,7 +8716,11 @@ class BrushPixelModded extends BrushStub {
       blur: 0,
       linedash: []
     });
-    var ctx = room.board.getContext(this.surface.currentLayer);
+    return room.board.getContext(this.surface.currentLayer);
+  }
+  composite() {
+    var size = this.getOption("size");
+    var ctx = this.layerContext();
     for (var i = 0; i < this.clicks.length; i++) {
       ctx.fillRect(this.clicks[i].x * size, this.clicks[i].y * size, size, size);
     }
@@ -7273,17 +8732,14 @@ class BrushPixelModded extends BrushStub {
       x: x,
       y: y
     });
+    this.clickCells.add(x + "," + y);
   }
   removeClicks() {
     this.clicks = [];
+    this.clickCells.clear();
   }
   clickExists(x, y) {
-    for (var i = 0; i < this.clicks.length; i++) {
-      if (this.clicks[i].x == x && this.clicks[i].y == y) {
-        return true;
-      }
-    }
-    return false;
+    return this.clickCells.has(x + "," + y);
   }
   optionChanged(type, cursor) {
     if (type == "size") {
@@ -7406,6 +8862,7 @@ class BrushPixelModded extends BrushStub {
     return this.surface.isMyself && this.getOption("drawgrid");
   }
 }
+
 class BrushPen extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -7417,12 +8874,13 @@ class BrushPen extends BrushStub {
     this.options.alpha = new AlphaOption();
     this.options.blur = new BlurOption();
     this.options.smooth = new SmoothOption();
+    this.options.stabilizer = new StabilizerOption();
     this.options.spacing = new SpacingOption(0);
     this.options.blendmode = new BlendModeOption();
     this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306();
     this.options.rightclick = new RightClickOption("pen");
     this.options.cursor = new CursorOption("circle");
-    this.options.togglepressureopacity = new PressureOpacityOption();
     this.options.locktransparency = new LockTransparencyOption(); // Add this line
   }
   brushStart() {
@@ -7430,12 +8888,16 @@ class BrushPen extends BrushStub {
   }
   drawStart(x, y, drawColor) {
     this.setupSlate();
+    this.variableWidth = this.surface.pointPressure !== undefined;
+    this.setupOpacity();
     this.removeClicks();
     this.addClick(x, y);
     this.contextSlate.beginPath();
     this.lastPosition = null;
     this.distance = 0;
-    if (this.getOption("spacing") > 0) {
+    this.slateBounds = null;
+    this.firstPressureSettled = false;
+    if (this.getOption("spacing") > 0 && !this.variableWidth) {
       this.contextSlate.moveTo(x, y);
       this.contextSlate.lineTo(x, y);
       this.contextSlate.stroke();
@@ -7446,10 +8908,16 @@ class BrushPen extends BrushStub {
     if (this.surface.isMyself && UI.userPreferences.getProperty("strokequality", "high") == "high") {
       value = true;
     }
+    if (this.variableWidth) {
+      this.drawStepVariable(point, point2);
+      return;
+    }
+    var added = false;
     if (this.getOption("spacing") > 0) {
       this.distance += this.getDistance(point.x, point.y, point2.x, point2.y);
       if (this.distance >= this.getOption("size") * (this.getOption("spacing") / 15)) {
         this.addClick(point2.x, point2.y);
+        added = true;
         if (!value) {
           this.contextSlate.moveTo(point2.x, point2.y);
           this.contextSlate.lineTo(point2.x, point2.y);
@@ -7459,6 +8927,7 @@ class BrushPen extends BrushStub {
       }
     } else {
       this.addClick(point2.x, point2.y);
+      added = true;
       var x = (point2.x + point.x) / 2;
       var y = (point2.y + point.y) / 2;
       if (!value) {
@@ -7473,8 +8942,138 @@ class BrushPen extends BrushStub {
       }
       this.lastPosition = new Point(x, y);
     }
-    if (value) {
+    if (value && added) {
+      this.redrawTail();
+    }
+  }
+  redrawTail() {
+    var clicks = this.clicks;
+    var count = clicks.length;
+    var spaced = this.getOption("spacing") > 0;
+    if (this.frozenFirst !== clicks[0]) {
+      this.frozenFirst = clicks[0];
+      this.frozenUpTo = 0;
+      this.tailBox = null;
+    }
+    if (count < (spaced ? 2 : 6)) {
+      this.frozenUpTo = 0;
       this.redraw();
+      return;
+    }
+    var freezeTarget = spaced ? count : count - 3;
+    var ctx = this.contextSlate;
+    var canvas = ctx.canvas;
+    if (this.frozenUpTo == 0 || freezeTarget - this.frozenUpTo >= BrushPen.frozenStep) {
+      this.freezeTo(freezeTarget);
+      this.clearSlate();
+      ctx.drawImage(this.frozen, 0, 0);
+      this.tailBox = null;
+    }
+    var from = this.frozenUpTo;
+    var margin = ctx.lineWidth / 2 + 2;
+    var minX = Infinity;
+    var minY = Infinity;
+    var maxX = -Infinity;
+    var maxY = -Infinity;
+    var grow = function (px, py) {
+      minX = Math.min(minX, px);
+      minY = Math.min(minY, py);
+      maxX = Math.max(maxX, px);
+      maxY = Math.max(maxY, py);
+    };
+    ctx.beginPath();
+    if (spaced) {
+      for (var i = from; i < count; i++) {
+        ctx.moveTo(clicks[i].x, clicks[i].y);
+        ctx.lineTo(clicks[i].x, clicks[i].y);
+        grow(clicks[i].x, clicks[i].y);
+      }
+    } else {
+      var startX = (clicks[from].x + clicks[from + 1].x) / 2;
+      var startY = (clicks[from].y + clicks[from + 1].y) / 2;
+      ctx.moveTo(startX, startY);
+      grow(startX, startY);
+      for (var i = from + 1; i < count - 2; i++) {
+        ctx.quadraticCurveTo(clicks[i].x, clicks[i].y, (clicks[i].x + clicks[i + 1].x) / 2, (clicks[i].y + clicks[i + 1].y) / 2);
+        grow(clicks[i].x, clicks[i].y);
+      }
+      ctx.quadraticCurveTo(clicks[count - 2].x, clicks[count - 2].y, clicks[count - 1].x, clicks[count - 1].y);
+      grow(clicks[count - 2].x, clicks[count - 2].y);
+      grow(clicks[count - 1].x, clicks[count - 1].y);
+    }
+    if (minX === Infinity) {
+      this.tailBox = null;
+      return;
+    }
+    var box = {
+      x0: Math.floor(minX - margin),
+      y0: Math.floor(minY - margin),
+      x1: Math.ceil(maxX + margin),
+      y1: Math.ceil(maxY + margin)
+    };
+    var dirty = box;
+    if (this.tailBox) {
+      dirty = {
+        x0: Math.min(box.x0, this.tailBox.x0),
+        y0: Math.min(box.y0, this.tailBox.y0),
+        x1: Math.max(box.x1, this.tailBox.x1),
+        y1: Math.max(box.y1, this.tailBox.y1)
+      };
+    }
+    var dx = Math.max(0, dirty.x0);
+    var dy = Math.max(0, dirty.y0);
+    var dw = Math.min(canvas.width, dirty.x1) - dx;
+    var dh = Math.min(canvas.height, dirty.y1) - dy;
+    if (dw > 0 && dh > 0) {
+      ctx.clearRect(dx, dy, dw, dh);
+      ctx.drawImage(this.frozen, dx, dy, dw, dh, dx, dy, dw, dh);
+    }
+    ctx.stroke();
+    this.tailBox = box;
+  }
+  freezeTo(upTo) {
+    var clicks = this.clicks;
+    var slate = this.contextSlate;
+    this.borrow("frozen", slate.canvas.width, slate.canvas.height);
+    this.setupSlate();
+    var ctx = this.frozen.getContext("2d");
+    ctx.clearRect(0, 0, this.frozen.width, this.frozen.height);
+    ctx.lineWidth = slate.lineWidth;
+    ctx.lineCap = slate.lineCap;
+    ctx.lineJoin = slate.lineJoin;
+    ctx.strokeStyle = slate.strokeStyle;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    if (this.getOption("spacing") > 0) {
+      for (var i = 0; i < upTo; i++) {
+        ctx.moveTo(clicks[i].x, clicks[i].y);
+        ctx.lineTo(clicks[i].x, clicks[i].y);
+      }
+    } else {
+      ctx.moveTo(clicks[0].x, clicks[0].y);
+      for (var i = 1; i <= upTo; i++) {
+        ctx.quadraticCurveTo(clicks[i].x, clicks[i].y, (clicks[i].x + clicks[i + 1].x) / 2, (clicks[i].y + clicks[i + 1].y) / 2);
+      }
+    }
+    ctx.stroke();
+    this.frozenUpTo = upTo;
+  }
+  drawStepVariable(point, point2) {
+    this.settleFirstPressure();
+    if (this.getOption("spacing") > 0) {
+      this.distance += this.getDistance(point.x, point.y, point2.x, point2.y);
+      if (this.distance >= this.getOption("size") * (this.getOption("spacing") / 15)) {
+        this.addClick(point2.x, point2.y);
+        this.fillSlate([this.pressureDisc(this.clicks[this.clicks.length - 1])], false);
+        this.distance = 0;
+      }
+    } else {
+      this.addClick(point2.x, point2.y);
+      if (this.clicks.length >= 3) {
+        this.fillSlate(this.pressurePiece(this.clicks, this.clicks.length - 2));
+      }
     }
   }
   drawEnd(x, y, drawColor) {
@@ -7483,13 +9082,117 @@ class BrushPen extends BrushStub {
     }
     this.composite();
   }
-  optionChange(unused, lineWidth) {
+  settleFirstPressure() {
+    if (super.settleFirstPressure() && this.getOption("spacing") > 0) {
+      this.fillSlate([this.pressureDisc(this.clicks[0])], false);
+    }
+  }
+  fillSlateTail() {
+    var pieces = this.pressureTail(this.clicks);
+    for (var i = 0; i < pieces.length; i++) {
+      this.fillSlate(pieces[i]);
+    }
+  }
+  fillSlate(discs, joined = true) {
+    this.slateBounds = this.pressureBounds(discs, this.slateBounds);
+    if (this.opacityMode) {
+      this.fillMask(discs, joined);
+    } else {
+      this.contextSlate.fill(this.pressurePath(discs, joined));
+    }
+  }
+  setupOpacity() {
+    this.opacityMode = this.variableWidth && this.pressureAffects("opacity");
+    if (!this.opacityMode) {
+      return;
+    }
+    var width = this.contextSlate.canvas.width;
+    var height = this.contextSlate.canvas.height;
+    this.borrow("maskCanvas", width, height, true);
+    this.maskContext = this.maskCanvas.getContext("2d", {
+      willReadFrequently: true
+    });
+    this.maskContext.globalCompositeOperation = "lighten";
+    this.maskContext.clearRect(0, 0, width, height);
+  }
+  fillMask(discs, joined) {
+    var ctx = this.maskContext;
+    for (var i = 0; i < discs.length; i++) {
+      var disc = discs[i];
+      ctx.fillStyle = this.maskGrey(disc.a);
+      ctx.fill(this.pressurePath([disc], false));
+      if (joined && i > 0) {
+        var hull = new Path2D();
+        this.pressureHull(hull, discs[i - 1], disc);
+        ctx.fillStyle = this.maskGrey((discs[i - 1].a + disc.a) / 2);
+        ctx.fill(hull);
+      }
+    }
+    var rect = this.pressureRect(this.pressureBounds(discs), this.maskCanvas);
+    if (rect) {
+      this.maskToSlate(rect);
+    }
+  }
+  maskGrey(alpha) {
+    var grey = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+    return "rgb(" + grey + "," + grey + "," + grey + ")";
+  }
+  maskToSlate(rect) {
+    var mask = this.maskContext.getImageData(rect.x, rect.y, rect.width, rect.height).data;
+    var rgb = this.slateColour();
+    if (!this.slateImage || this.slateImage.width < rect.width || this.slateImage.height < rect.height) {
+      var width = Math.max(rect.width, this.slateImage ? this.slateImage.width : 0);
+      var height = Math.max(rect.height, this.slateImage ? this.slateImage.height : 0);
+      this.keep("slateImage", this.contextSlate.createImageData(width, height));
+    }
+    var image = this.slateImage;
+    var data = image.data;
+    var stride = image.width * 4;
+    for (var row = 0; row < rect.height; row++) {
+      for (var src = row * rect.width * 4, dst = row * stride, end = src + rect.width * 4; src < end; src += 4, dst += 4) {
+        data[dst] = rgb[0];
+        data[dst + 1] = rgb[1];
+        data[dst + 2] = rgb[2];
+        data[dst + 3] = mask[src] * mask[src + 3] / 255;
+      }
+    }
+    this.contextSlate.putImageData(image, rect.x, rect.y, 0, 0, rect.width, rect.height);
+  }
+  slateColour() {
+    if (this.parsedColour && this.parsedColour.from == this.surface.drawColor) {
+      return this.parsedColour.rgb;
+    }
+    var ctx = this.maskContext;
+    var saved = ctx.fillStyle;
+    ctx.fillStyle = "#000000";
+    ctx.fillStyle = this.surface.drawColor;
+    var parsed = String(ctx.fillStyle);
+    ctx.fillStyle = saved;
+    var rgb = [0, 0, 0];
+    if (/^#[0-9a-f]{6}$/i.test(parsed)) {
+      rgb = [parseInt(parsed.substr(1, 2), 16), parseInt(parsed.substr(3, 2), 16), parseInt(parsed.substr(5, 2), 16)];
+    } else {
+      var parts = parsed.match(/[\d.]+/g);
+      if (parts && parts.length >= 3) {
+        rgb = [parseInt(parts[0]), parseInt(parts[1]), parseInt(parts[2])];
+      }
+    }
+    this.parsedColour = {
+      from: this.surface.drawColor,
+      rgb: rgb
+    };
+    return rgb;
+  }
+  optionChange(type, value) {
+    if (type == "pressure" && this.variableWidth) {
+      return;
+    }
     var clickCount = this.clicks.length;
     if (clickCount > 0) {
       var click = this.clicks[clickCount - 1];
       this.composite();
       if (this.getOption("spacing") == 0) {
-        this.addClick(click.x, click.y);
+        this.addClick(click.x, click.y, click.p);
       }
       this.contextSlate.beginPath();
       this.contextSlate.moveTo(click.x, click.y);
@@ -7497,6 +9200,9 @@ class BrushPen extends BrushStub {
   }
   optionChanged(type, cursor) {
     this.setupSlate();
+    if (this.clicks.length > 0 && !(type == "pressure" && this.variableWidth)) {
+      this.setupOpacity();
+    }
     if (type == "cursor") {
       this.surface.cursor.changePointer(cursor);
     }
@@ -7506,38 +9212,11 @@ class BrushPen extends BrushStub {
     if (clickCount > 0) {
       var click = this.clicks[clickCount - 1];
       this.composite();
-      this.addClick(click.x, click.y);
+      this.addClick(click.x, click.y, click.p);
     }
   }
   colorChanged(unused) {
     this.setupSlate();
-  }
-  setupSlate() {
-    var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    var lineWidth = Math.max(this.getOption("size") * value, 1); // For the drawing canvas properties, use normal blend mode for better performance
-    this.surface.slate.setCanvasProperties({
-      linejoin: "round",
-      linecap: "round",
-      linewidth: lineWidth,
-      strokestyle: this.surface.drawColor,
-      alpha: 1,
-      blendmode: "normal",
-      blur: 0,
-      linedash: []
-    });
-
-    // For the CSS preview, check if transparency is locked
-    const lockTransparency = this.getOption("locktransparency");
-    const previewBlendMode = lockTransparency ? "source-atop" : this.getOption("blendmode") || "normal";
-    let blur = this.getOption("blur");
-    if (!this.surface.isMyself && !UI.userPreferences.getGroupOption("graphics", "renderblurotherusers", false)) {
-      blur = 0;
-    }
-    this.surface.slate.setCSSProperties({
-      alpha: this.getOption("alpha"),
-      blendmode: previewBlendMode,
-      blur: blur
-    });
   }
   compositeSpacing() {
     var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
@@ -7546,7 +9225,7 @@ class BrushPen extends BrushStub {
 
     // If pressure is ON and transparency is locked, use source-atop only
     // Otherwise use user's blend mode
-    const isPressureEnabled = this.getOption("pressure")[0] || this.getOption("togglepressureopacity");
+    const isPressureEnabled = this.getOption("pressure")[0];
     const userBlendMode = this.getOption("blendmode") || "normal";
     const blendMode = isPressureEnabled && lockTransparency ? "source-atop" : userBlendMode;
     var ctx = room.board.getContext(this.surface.currentLayer);
@@ -7622,7 +9301,7 @@ class BrushPen extends BrushStub {
 
     // If pressure is ON and transparency is locked, use source-atop only
     // Otherwise use user's blend mode
-    const isPressureEnabled = this.getOption("pressure")[0] || this.getOption("togglepressureopacity");
+    const isPressureEnabled = this.getOption("pressure")[0];
     const userBlendMode = this.getOption("blendmode") || "normal";
     const blendMode = isPressureEnabled && lockTransparency ? "source-atop" : userBlendMode;
     var ctx = room.board.getContext(this.surface.currentLayer);
@@ -7726,7 +9405,7 @@ class BrushPen extends BrushStub {
 
     // If pressure is ON and transparency is locked, use source-atop only
     // Otherwise use user's blend mode
-    const isPressureEnabled = this.getOption("pressure")[0] || this.getOption("togglepressureopacity");
+    const isPressureEnabled = this.getOption("pressure")[0];
     const userBlendMode = this.getOption("blendmode") || "normal";
     const blendMode = isPressureEnabled && lockTransparency ? "source-atop" : userBlendMode;
     var ctx = room.board.getContext(this.surface.currentLayer);
@@ -7841,8 +9520,37 @@ class BrushPen extends BrushStub {
       ctx.stroke();
     }
   }
+  compositeVariable() {
+    this.settleFirstPressure();
+    if (this.getOption("spacing") == 0 && this.getOption("smooth") > 0 && this.clicks.length >= 3) {
+      var smooth = parseInt(this.getOption("smooth") > this.clicks.length / 3 ? this.clicks.length / 3 : this.getOption("smooth") + 1);
+      var last = this.clicks.length - 1;
+      var kept = this.clicks.filter((click, index) => index % smooth == 0 || index == last);
+      this.clearSlate();
+      this.slateBounds = null;
+      this.setupOpacity();
+      this.fillSlate(this.pressureStroke(kept));
+    } else if (this.getOption("spacing") == 0) {
+      this.fillSlateTail();
+    }
+    var canvas = this.contextSlate.canvas;
+    var rect = this.pressureRect(this.slateBounds, canvas);
+    if (!rect) {
+      return;
+    }
+    // The whole stroke is one image here, so locked transparency is a plain source-atop draw
+    const lockTransparency = this.getOption("locktransparency");
+    room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
+      alpha: this.getOption("alpha"),
+      blendmode: lockTransparency ? "source-atop" : this.getOption("blendmode") || "normal",
+      blur: this.getOption("blur")
+    });
+    room.board.getContext(this.surface.currentLayer).drawImage(canvas, rect.x, rect.y, rect.width, rect.height, rect.x, rect.y, rect.width, rect.height);
+  }
   composite() {
-    if (this.getOption("spacing") > 0) {
+    if (this.variableWidth) {
+      this.compositeVariable();
+    } else if (this.getOption("spacing") > 0) {
       this.compositeSpacing();
     } else if (this.getOption("smooth") > 0 && this.clicks.length >= 3) {
       this.compositeSmooth();
@@ -7850,42 +9558,59 @@ class BrushPen extends BrushStub {
       this.compositeRegular();
     }
     this.clearSlate();
+    this.slateBounds = null;
     this.removeClicks();
+    if (this.opacityMode) {
+      this.maskContext.clearRect(0, 0, this.maskCanvas.width, this.maskCanvas.height);
+    }
   }
-  addClick(x, y) {
-    this.clicks.push({
+  addClick(x, y, pressure = this.surface.pointPressure) {
+    var click = {
       x: x,
       y: y
-    });
+    };
+    if (this.variableWidth) {
+      click.p = pressure;
+    }
+    this.clicks.push(click);
   }
   removeClicks() {
     this.clicks = [];
   }
   setupSlate() {
     var value = this.getOption("pressure")[0] ? this.getOption("pressure")[1] : 1;
-    var lineWidth = Math.max(this.getOption("size") * value, 1);
+    var lineWidth = Math.max(this.getOption("size") * value, 1); // For the drawing canvas properties, use normal blend mode for better performance
     this.surface.slate.setCanvasProperties({
       linejoin: "round",
       linecap: "round",
       linewidth: lineWidth,
       strokestyle: this.surface.drawColor,
+      fillstyle: this.surface.drawColor,
       alpha: 1,
       blendmode: "normal",
       blur: 0,
       linedash: []
     });
 
-    // For the CSS preview, use special blend mode if transparency locked
+    // For the CSS preview, check if transparency is locked
     const lockTransparency = this.getOption("locktransparency");
     const previewBlendMode = lockTransparency ? "source-atop" : this.getOption("blendmode") || "normal";
+    let blur = this.getOption("blur");
+    if (!this.surface.isMyself && !UI.userPreferences.getGroupOption("graphics", "renderblurotherusers", false)) {
+      blur = 0;
+    }
     this.surface.slate.setCSSProperties({
       alpha: this.getOption("alpha"),
       blendmode: previewBlendMode,
-      blur: this.getOption("blur")
+      blur: blur
     });
   }
   clearSlate() {
     this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
+  }
+  releaseScratch() {
+    super.releaseScratch();
+    this.maskContext = null;
   }
   cancel() {
     this.clearSlate();
@@ -7899,8 +9624,12 @@ class BrushPen extends BrushStub {
   }
   setSync(syncData) {
     if (syncData.clicks.length > 0) {
+      this.surface.pointPressure = this.surface.readPressure(syncData.clicks[0].p);
       this.drawStart(syncData.clicks[0].x, syncData.clicks[0].y, this.surface.drawColor);
       for (var i = 1; i < syncData.clicks.length; i++) {
+        if (this.variableWidth) {
+          this.surface.pointPressure = this.surface.readPressure(syncData.clicks[i].p);
+        }
         this.drawStep(new Point(syncData.clicks[i - 1].x, syncData.clicks[i - 1].y), new Point(syncData.clicks[i].x, syncData.clicks[i].y), this.surface.drawColor);
       }
     }
@@ -7938,6 +9667,8 @@ class BrushPen extends BrushStub {
     }
   }
 }
+BrushPen.frozenStep = 32;
+
 class BrushText extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -7989,6 +9720,13 @@ class BrushText extends BrushStub {
       clearInterval(this.flipXInterval);
     }
   }
+  slateAttached() {
+    this.surface.slate.setCSSProperties({
+      alpha: this.getOption("alpha"),
+      blendmode: "normal",
+      blur: 0
+    });
+  }
   brushStart() {
     this.disabledCursor = '<span class="disabledCursor">' + textManager.getString("global.lblClickOrEnterToChat", null, false) + "</span>";
     this.surface.cursor.changePointer("invisible");
@@ -8029,7 +9767,9 @@ class BrushText extends BrushStub {
     });
     this.textfield.hide();
     this.positionText();
-    this.textfield.fadeIn(500);
+    if (!this.surface.uploadMode) {
+      this.textfield.fadeIn(500);
+    }
   }
   brushStop() {
     this.textfield.remove();
@@ -8072,6 +9812,20 @@ class BrushText extends BrushStub {
       }
     }
   }
+  uploadModeChanged(uploadMode) {
+    if (uploadMode) {
+      if (this.enabled) {
+        this.disable();
+      }
+      this.textfield.hide();
+      if (mirroredText && this.mirroredField) {
+        this.mirroredField.hide();
+      }
+    } else {
+      this.positionText();
+      this.textfield.show();
+    }
+  }
   drawEnd(x, y, drawColor) {
     var plainText = this.getPlainText();
     if (plainText != "" && this.enabled) {
@@ -8106,6 +9860,9 @@ class BrushText extends BrushStub {
     }
   }
   onModifierDown(value) {
+    if (this.surface.uploadMode) {
+      return;
+    }
     if (value == 13) {
       if (this.enabled) {
         if (this.isEmpty()) {
@@ -8239,6 +9996,7 @@ class BrushText extends BrushStub {
     }
   }
 }
+
 class BrushRect extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -8457,6 +10215,7 @@ class BrushRect extends BrushStub {
     }
   }
 }
+
 class BrushLine extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -8661,6 +10420,7 @@ class BrushLine extends BrushStub {
     }
   }
 }
+
 class BrushEllipse extends BrushStub {
   constructor(surface) {
     super(surface);
@@ -8900,11 +10660,11 @@ class BrushEllipse extends BrushStub {
     }
   }
 }
+
 class BrushFill extends BrushStub {
   constructor(surface) {
     super(surface);
     this.start;
-    this.colorLayer;
     this.filledPixels;
     this.maxPixels = 100000;
     this.options = {};
@@ -8930,14 +10690,45 @@ class BrushFill extends BrushStub {
     var ctx = room.board.getContext(this.surface.currentLayer);
     var canvasWidth = room.board.canvasWidth;
     var canvasHeight = room.board.canvasHeight;
-    this.colorLayer = ctx.getImageData(0, 0, canvasWidth, canvasHeight);
-    var pixels = this.colorLayer.data;
-    var key = (this.start.y * canvasWidth + this.start.x) * 4;
+    var startX = this.start.x;
+    var startY = this.start.y;
+    if (!(startX >= 0 && startX < canvasWidth && startY >= 0 && startY < canvasHeight)) {
+      return;
+    }
+    var tileShift = BrushFill.tileShift;
+    var tileSize = 1 << tileShift;
+    var tilesX = Math.ceil(canvasWidth / tileSize);
+    var words = new Uint32Array(canvasWidth * canvasHeight);
+    var tileLoaded = new Uint8Array(tilesX * Math.ceil(canvasHeight / tileSize));
+    var tiles = [];
+    var loadTile = function (tileX, tileY) {
+      var x = tileX << tileShift;
+      var y = tileY << tileShift;
+      var width = Math.min(tileSize, canvasWidth - x);
+      var height = Math.min(tileSize, canvasHeight - y);
+      var image = ctx.getImageData(x, y, width, height);
+      var tileWords = new Uint32Array(image.data.buffer);
+      for (var row = 0; row < height; row++) {
+        words.set(tileWords.subarray(row * width, row * width + width), (y + row) * canvasWidth + x);
+      }
+      tileLoaded[tileY * tilesX + tileX] = 1;
+      tiles.push({
+        image: image,
+        words: tileWords,
+        x: x,
+        y: y
+      });
+    };
+    loadTile(startX >> tileShift, startY >> tileShift);
+    var bytes4 = new Uint8ClampedArray(4);
+    var word4 = new Uint32Array(bytes4.buffer);
+    var targetWord = words[startY * canvasWidth + startX];
+    word4[0] = targetWord;
     var rgb = {
-      r: pixels[key],
-      g: pixels[key + 1],
-      b: pixels[key + 2],
-      a: pixels[key + 3]
+      r: bytes4[0],
+      g: bytes4[1],
+      b: bytes4[2],
+      a: bytes4[3]
     };
     var hex = this.surface.drawColor;
     if (this.surface.drawColor[0] != "#") {
@@ -8949,103 +10740,124 @@ class BrushFill extends BrushStub {
       rgb2 = rgba2rgb(rgb2.r, rgb2.g, rgb2.b, rgb2.a / 255);
       rgb2.a = 255;
     }
-    if (!this.sameColor(rgb, rgb2)) {
-      var value = Math.min(canvasWidth * canvasHeight, 1000000);
-      var values = new Int32Array(value * 2);
-      var value2 = 0;
-      values[value2++] = this.start.x;
-      values[value2++] = this.start.y;
-      var length = Math.ceil(canvasWidth * canvasHeight / 8);
-      var bytes = new Uint8Array(length);
-      var value3 = 0;
-      var value4 = canvasHeight - 1;
-      while (value2 > 0) {
-        var value5 = values[--value2];
-        var value6 = values[--value2];
-        if (value6 < 0 || value6 >= canvasWidth || value5 < value3 || value5 > value4) {
-          continue;
+    bytes4[0] = rgb2.r;
+    bytes4[1] = rgb2.g;
+    bytes4[2] = rgb2.b;
+    bytes4[3] = rgb2.a;
+    var fillWord = word4[0];
+    if (this.sameColor(rgb, rgb2) || fillWord === targetWord) {
+      return;
+    }
+    var stack = [startX, startY];
+    var visited = new Uint8Array(Math.ceil(canvasWidth * canvasHeight / 8));
+    var minX = canvasWidth;
+    var maxX = -1;
+    var minY = canvasHeight;
+    var maxY = -1;
+    var scanRow = function (y, fromX, toX) {
+      var rowStart = y * canvasWidth;
+      var tileRow = (y >> tileShift) * tilesX;
+      var inRun = false;
+      for (var x = fromX; x <= toX; x++) {
+        if (!tileLoaded[tileRow + (x >> tileShift)]) {
+          loadTile(x >> tileShift, y >> tileShift);
         }
-        var key = (value5 * canvasWidth + value6) * 4;
-        var value7 = value5 * canvasWidth + value6;
-        var value8 = value7 >> 3;
-        var value9 = 1 << (value7 & 7);
-        if (bytes[value8] & value9) {
-          continue;
-        }
-        if (pixels[key] !== rgb.r || pixels[key + 1] !== rgb.g || pixels[key + 2] !== rgb.b || pixels[key + 3] !== rgb.a) {
-          continue;
-        }
-        var value10 = value6;
-        while (value10 > 0) {
-          var value11 = (value5 * canvasWidth + (value10 - 1)) * 4;
-          if (pixels[value11] === rgb.r && pixels[value11 + 1] === rgb.g && pixels[value11 + 2] === rgb.b && pixels[value11 + 3] === rgb.a) {
-            value10--;
-          } else {
-            break;
+        var index = rowStart + x;
+        if (!(visited[index >> 3] & 1 << (index & 7)) && words[index] === targetWord) {
+          if (!inRun) {
+            stack.push(x, y);
+            inRun = true;
           }
-        }
-        var value12 = value6;
-        while (value12 < canvasWidth - 1) {
-          var value13 = (value5 * canvasWidth + (value12 + 1)) * 4;
-          if (pixels[value13] === rgb.r && pixels[value13 + 1] === rgb.g && pixels[value13 + 2] === rgb.b && pixels[value13 + 3] === rgb.a) {
-            value12++;
-          } else {
-            break;
-          }
-        }
-        for (var value14 = value10; value14 <= value12; value14++) {
-          var value15 = (value5 * canvasWidth + value14) * 4;
-          pixels[value15] = rgb2.r;
-          pixels[value15 + 1] = rgb2.g;
-          pixels[value15 + 2] = rgb2.b;
-          pixels[value15 + 3] = rgb2.a;
-          var value16 = value5 * canvasWidth + value14;
-          bytes[value16 >> 3] |= 1 << (value16 & 7);
-          this.filledPixels++;
-          if (this.filledPixels >= this.maxPixels) {
-            if (this.surface.isMyself) {
-              UI.dialogHandler.showAlert(textManager.getString("alerts.txtAreaTooBig"));
-            }
-            return;
-          }
-        }
-        var value17 = value5 > value3;
-        var value18 = value5 < value4;
-        for (var value14 = value10; value14 <= value12; value14++) {
-          if (value17) {
-            var value19 = ((value5 - 1) * canvasWidth + value14) * 4;
-            var value20 = (value5 - 1) * canvasWidth + value14;
-            if (!(bytes[value20 >> 3] & 1 << (value20 & 7)) && pixels[value19] === rgb.r && pixels[value19 + 1] === rgb.g && pixels[value19 + 2] === rgb.b && pixels[value19 + 3] === rgb.a) {
-              if (value2 < value * 2 - 1) {
-                values[value2++] = value14;
-                values[value2++] = value5 - 1;
-              }
-            }
-          }
-          if (value18) {
-            var value21 = ((value5 + 1) * canvasWidth + value14) * 4;
-            var value22 = (value5 + 1) * canvasWidth + value14;
-            if (!(bytes[value22 >> 3] & 1 << (value22 & 7)) && pixels[value21] === rgb.r && pixels[value21 + 1] === rgb.g && pixels[value21 + 2] === rgb.b && pixels[value21 + 3] === rgb.a) {
-              if (value2 < value * 2 - 1) {
-                values[value2++] = value14;
-                values[value2++] = value5 + 1;
-              }
-            }
-          }
+        } else {
+          inRun = false;
         }
       }
-      if (this.filledPixels < this.maxPixels) {
-        ctx.putImageData(this.colorLayer, 0, 0);
+    };
+    while (stack.length > 0) {
+      var y = stack.pop();
+      var x = stack.pop();
+      var rowStart = y * canvasWidth;
+      var tileRow = (y >> tileShift) * tilesX;
+      var index = rowStart + x;
+      if (visited[index >> 3] & 1 << (index & 7) || words[index] !== targetWord) {
+        continue;
       }
+      var left = x;
+      while (left > 0) {
+        if (!tileLoaded[tileRow + (left - 1 >> tileShift)]) {
+          loadTile(left - 1 >> tileShift, y >> tileShift);
+        }
+        if (words[rowStart + left - 1] !== targetWord) {
+          break;
+        }
+        left--;
+      }
+      var right = x;
+      while (right < canvasWidth - 1) {
+        if (!tileLoaded[tileRow + (right + 1 >> tileShift)]) {
+          loadTile(right + 1 >> tileShift, y >> tileShift);
+        }
+        if (words[rowStart + right + 1] !== targetWord) {
+          break;
+        }
+        right++;
+      }
+      if (left < minX) {
+        minX = left;
+      }
+      if (right > maxX) {
+        maxX = right;
+      }
+      if (y < minY) {
+        minY = y;
+      }
+      if (y > maxY) {
+        maxY = y;
+      }
+      for (var fillX = left; fillX <= right; fillX++) {
+        index = rowStart + fillX;
+        words[index] = fillWord;
+        visited[index >> 3] |= 1 << (index & 7);
+        this.filledPixels++;
+        if (this.filledPixels >= this.maxPixels) {
+          if (this.surface.isMyself) {
+            UI.dialogHandler.showAlert(textManager.getString("alerts.txtAreaTooBig"));
+          }
+          return;
+        }
+      }
+      if (y > 0) {
+        scanRow(y - 1, left, right);
+      }
+      if (y < canvasHeight - 1) {
+        scanRow(y + 1, left, right);
+      }
+    }
+    for (var i = 0; i < tiles.length; i++) {
+      var tile = tiles[i];
+      var fromX = Math.max(minX, tile.x);
+      var toX = Math.min(maxX + 1, tile.x + tile.image.width);
+      var fromY = Math.max(minY, tile.y);
+      var toY = Math.min(maxY + 1, tile.y + tile.image.height);
+      if (toX <= fromX || toY <= fromY) {
+        continue;
+      }
+      for (var row = fromY; row < toY; row++) {
+        var rowOffset = row * canvasWidth;
+        tile.words.set(words.subarray(rowOffset + tile.x, rowOffset + tile.x + tile.image.width), (row - tile.y) * tile.image.width);
+      }
+      ctx.putImageData(tile.image, tile.x, tile.y, fromX - tile.x, fromY - tile.y, toX - fromX, toY - fromY);
     }
   }
   sameColor(rgb, rgb2) {
     return rgb.r == rgb2.r && rgb.g == rgb2.g && rgb.b == rgb2.b && rgb.a == rgb2.a;
   }
 }
+BrushFill.tileShift = 8;
+
 class BrushBlend extends BrushStub {
-  constructor(surface) {
-    super(surface);
+  constructor(v1_1) {
+    super(v1_1);
     this.lastX;
     this.lastY;
     this.options = {};
@@ -9053,246 +10865,2248 @@ class BrushBlend extends BrushStub {
     this.options.alpha = new AlphaOption();
     this.options.blur = new BlurOption();
     this.options.blendmode = new BlendModeOption();
+    this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306();
     this.options.cursor = new CursorOption("circle");
   }
   brushStart() {
     this.surface.cursor.changePointer(this.getOption("cursor"));
   }
-  optionChanged(type, cursor) {
-    if (type == "cursor") {
-      this.surface.cursor.changePointer(cursor);
+  optionChanged(v1_1, v1_2) {
+    if (v1_1 == "cursor") {
+      this.surface.cursor.changePointer(v1_2);
     }
   }
-  drawStart(x, y, drawColor) {
-    this.plotCircle(x, y);
-    this.lastX = x;
-    this.lastY = y;
+  drawStart(v1_1, v1_2, v1_3) {
+    this.startPressure = this.surface.pointPressure;
+    this.firstPlotted = this.startPressure === undefined;
+    if (this.firstPlotted) {
+      this.plotCircle(v1_1, v1_2, undefined);
+    }
+    this.lastX = v1_1;
+    this.lastY = v1_2;
   }
-  drawStep(point, point2, drawColor) {
-    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.getOption("size") / 4) {
-      this.plotCircle(point.x, point.y);
-      this.lastX = point.x;
-      this.lastY = point.y;
+  drawStep(v1_1, v1_2, v1_3) {
+    var v1_4 = this.surface.pointPressure;
+    if (!this.firstPlotted) {
+      this.firstPlotted = true;
+      this.plotCircle(this.lastX, this.lastY, v1_4 === undefined ? this.startPressure : Math.min(this.startPressure, v1_4));
+    }
+    if (this.getDistance(v1_1.x, v1_1.y, this.lastX, this.lastY) >= this.dabSize(v1_4) / 4) {
+      this.plotCircle(v1_1.x, v1_1.y, v1_4);
+      this.lastX = v1_1.x;
+      this.lastY = v1_1.y;
     }
   }
-  onBrushParameter(value) {
-    if (value && value.type == "plot") {
+  drawEnd(v1_1, v1_2, v1_3) {
+    if (!this.firstPlotted) {
+      this.firstPlotted = true;
+      this.plotCircle(this.lastX, this.lastY, this.startPressure);
+    }
+  }
+  dabSize(v1_1) {
+    if (v1_1 !== undefined && v1_1 !== null && isFinite(v1_1) && this.pressureAffects("size")) {
+      return Math.max(1, this.getOption("size") * v1_1);
+    }
+    return this.getOption("size");
+  }
+  onBrushParameter(v1_1) {
+    if (v1_1 && v1_1.type == "plot") {
+      var v1_2 = parseFloat(v1_1.p);
+      var v1_3 = this.getOption("alpha");
+      if (isFinite(v1_2)) {
+        if (this.pressureAffects("opacity")) {
+          v1_3 *= Math.max(0, Math.min(1, v1_2));
+        }
+      }
       room.board.layers[this.surface.currentLayer].advCanvas.setCanvasProperties({
         linejoin: "round",
         linecap: "round",
-        linewidth: this.getOption("size"),
-        strokestyle: value.color,
-        alpha: this.getOption("alpha"),
+        linewidth: this.dabSize(isFinite(v1_2) ? v1_2 : undefined),
+        strokestyle: v1_1.color,
+        alpha: v1_3,
         blendmode: this.getOption("blendmode") || "normal",
         blur: this.getOption("blur")
       });
-      var ctx = room.board.getContext(this.surface.currentLayer);
-      ctx.beginPath();
-      ctx.moveTo(value.x - 0.5, value.y - 0.5);
-      ctx.lineTo(value.x + 0.5, value.y + 0.5);
-      ctx.stroke();
+      var v1_4 = room.board.getContext(this.surface.currentLayer);
+      v1_4.beginPath();
+      v1_4.moveTo(v1_1.x - 0.5, v1_1.y - 0.5);
+      v1_4.lineTo(v1_1.x + 0.5, v1_1.y + 0.5);
+      v1_4.stroke();
     }
   }
-  plotCircle(x, y) {
+  plotCircle(v1_1, v1_2, v1_3) {
     if (this.surface.isMyself) {
-      var radialAvg = getRadialAvg(room.board.getImageData(this.surface.currentLayer), x, y, Math.max(this.getOption("size") / 2, 1), room.board.backgroundColor);
-      if (!isNaN(radialAvg[0])) {
-        radialAvg = rgba2rgb(radialAvg[0], radialAvg[1], radialAvg[2], radialAvg[3] / 255);
-        var hex = rgb2hex("rgb(" + radialAvg.r + "," + radialAvg.g + "," + radialAvg.b + ")");
-        var options = {
+      var v1_4 = room.board;
+      var v1_5 = Math.max(this.dabSize(v1_3) / 2, 1);
+      var v1_6 = Math.max(0, Math.floor(v1_1 - v1_5));
+      var v1_7 = Math.max(0, Math.floor(v1_2 - v1_5));
+      var v1_8 = Math.min(v1_4.canvasWidth, Math.floor(v1_1 + v1_5) + 1);
+      var v1_9 = Math.min(v1_4.canvasHeight, Math.floor(v1_2 + v1_5) + 1);
+      if (v1_8 <= v1_6 || v1_9 <= v1_7) {
+        return;
+      }
+      var v1_10 = v1_4.getImageData(this.surface.currentLayer, v1_6, v1_7, v1_8 - v1_6, v1_9 - v1_7);
+      var v1_11 = getRadialAvg(v1_10, v1_1, v1_2, v1_5, v1_4.backgroundColor, v1_6, v1_7, v1_4.canvasWidth, v1_4.canvasHeight);
+      if (!isNaN(v1_11[0])) {
+        v1_11 = rgba2rgb(v1_11[0], v1_11[1], v1_11[2], v1_11[3] / 255);
+        var v1_12 = rgb2hex("rgb(" + v1_11.r + "," + v1_11.g + "," + v1_11.b + ")");
+        var v1_13 = {
           type: "plot",
-          color: hex,
-          x: x,
-          y: y
+          color: v1_12,
+          x: v1_1,
+          y: v1_2
         };
-        this.surface.brushParameter(options);
+        if (v1_3 !== undefined) {
+          if (v1_3 !== null) {
+            v1_13.p = formatNumber(v1_3, 2);
+          }
+        }
+        this.surface.brushParameter(v1_13);
       }
     }
   }
 }
-class BrushCustom extends BrushStub {
-  constructor(surface) {
-    super(surface);
+
+class NewClassL5961_brushStart extends BrushStub {
+  constructor(v1_1) {
+    super(v1_1);
     this.clicks = [];
     this.options = {};
+    this.options.brushpreview = new BrushpreviewOption(newFnL11253, "brushcatalog.tipOpen");
     this.options.size = new SizeOption();
     this.options.alpha = new AlphaOption();
     this.options.blendmode = new BlendModeOption();
-    this.options.spacing = new SpacingOption(15);
-    this.options.tint = new TintOption();
-    this.options.randomrotation = new RandomRotationOption();
-    this.options.rotationvalue = new RotationValueOption();
-    this.options.gallery = new GalleryOption(openBrushGallery);
-    this.options.customize = new CustomizeOption(openBrushDesigner);
+    this.options.stabilizer = new StabilizerOption();
+    this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306(["brush", "none", "size", "opacity", "both"], "brush");
+    this.options.customize = new CustomizeOption(openBrushGallery);
     this.options.rightclick = new RightClickOption("custom");
-    this.options.cursor = new CursorOption("square");
-    this.options.image = new ImageOption(null);
+    this.options.cursor = new CursorOption("circle");
+    this.options.flow = new FlowOption().inEditor("tip");
+    this.options.hardness = new HardnessOption().inEditor("tip");
+    this.options.spacing = new SpacingOption(5, false, 150).inEditor("tip");
+    this.options.angle = new AngleOption();
+    this.options.roundness = new RoundnessOption();
+    this.options.tint = new TintOption();
+    this.options.direction = new DirectionOption("random");
+    this.options.brushpressure = new BrushpressureOption();
+    this.options.taperstart = new TaperstartOption();
+    this.options.taperend = new TaperendOption();
+    this.options.tiltroundness = new TiltroundnessOption();
+    this.options.pressureminsize = new PressureminsizeOption();
+    this.options.pressureminopacity = new PressureminopacityOption();
+    this.options.fade = new FadeOption();
+    this.options.fadetarget = new FadetargetOption();
+    this.options.wetedges = new WetedgesOption();
+    this.options.sizejitter = new SizejitterOption();
+    this.options.anglejitter = new AnglejitterOption();
+    this.options.opacityjitter = new OpacityjitterOption();
+    this.options.roundnessjitter = new RoundnessjitterOption();
+    this.options.scatter = new ScatterOption();
+    this.options.scatteralong = new ScatteralongOption();
+    this.options.count = new CountOption();
+    this.options.countjitter = new CountjitterOption();
+    this.options.flip = new FlipOption();
+    this.options.randomrotation = new RandomRotationOption();
+    this.options.colormix = new ColormixOption();
+    this.options.colormixcontrol = new ColormixcontrolOption();
+    this.options.huejitter = new HuejitterOption();
+    this.options.huecontrol = new HuecontrolOption();
+    this.options.saturationjitter = new SaturationjitterOption();
+    this.options.saturationcontrol = new SaturationcontrolOption();
+    this.options.brightnessjitter = new BrightnessjitterOption();
+    this.options.brightnesscontrol = new BrightnesscontrolOption();
+    this.options.colorlength = new ColorlengthOption();
+    this.options.colorperstroke = new ColorperstrokeOption();
+    this.options.texture = new TextureOption();
+    this.options.texturemode = new TexturemodeOption();
+    this.options.textureinvert = new TextureinvertOption();
+    this.options.texturescale = new TexturescaleOption();
+    this.options.texturedepth = new TexturedepthOption();
+    this.options.texturecontrast = new TexturecontrastOption();
+    this.options.dualtip = new DualtipOption();
+    this.options.dualsize = new DualsizeOption();
+    this.options.dualspacing = new DualspacingOption();
+    this.options.dualscatter = new DualscatterOption();
+    this.options.dualcount = new DualcountOption();
+    this.options.dualdirection = new DualdirectionOption();
+    this.options.dualanglejitter = new DualanglejitterOption();
+    this.options.dualsizejitter = new DualsizejitterOption();
+    this.options.dualdepth = new DualdepthOption();
+    this.options.dualinvert = new DualinvertOption();
+    this.options.rotationvalue = new RotationValueOption();
+    this.options.seed = new SeedOption();
+    this.options.mixcolor = new MixcolorOption();
+    this.options.image = new ImageOption(NewClassL5961_brushStart.defaultTip);
     this.brushImage = null;
     this.brushCacheMap = new Map();
     this.compositing = false;
     this.distance;
+    if (!NewClassL5961_brushStart.newOptions) {
+      NewClassL5961_brushStart.newOptions = this.getOptions();
+    }
+    this.optionChanged("image", this.getOption("image"));
   }
   brushStart() {
     this.surface.cursor.changePointer(this.getOption("cursor"));
     this.cache(this.getOption("size"), this.getOption("tint"), this.surface.drawColor);
   }
-  optionChanged(type, cursor) {
-    if (type == "cursor") {
-      this.surface.cursor.changePointer(cursor);
-    } else if (type == "image") {
-      var self = this;
-      this.brushCacheMap.clear();
-      loadImage(cursor).then(img => {
-        self.brushImage = img;
-        self.cache(self.getOption("size"), self.getOption("tint"), self.surface.drawColor);
-      });
+  optionChanged(v1_1, v1_2) {
+    if (this.surface.isMyself && (v1_1 == "direction" || v1_1 == "randomrotation")) {
+      var v1_3 = this.getOption("direction");
+      var v1_4 = !!this.getOption("randomrotation");
+      if (v1_1 == "direction" && v1_4 != (v1_3 == "random")) {
+        this.surface.setBrushOption("randomrotation", v1_3 == "random");
+      } else {
+        if (v1_1 == "randomrotation" && v1_4 && v1_3 != "random") {
+          this.surface.setBrushOption("direction", "random");
+        } else {
+          if (v1_1 == "randomrotation" && !v1_4) {
+            if (v1_3 == "random") {
+              this.surface.setBrushOption("direction", "none");
+            }
+          }
+        }
+      }
+    }
+    if (v1_1 == "cursor") {
+      this.surface.cursor.changePointer(v1_2);
+    } else {
+      if (v1_1 == "dualtip") {
+        var v1_5 = this;
+        var v1_6 = this.dualTipSource();
+        var v1_7 = NewClassL5961_brushStart.sharedTip(v1_6);
+        this.awaitingDual = null;
+        if (v1_7 && !v1_7.image) {
+          var v1_8 = this.awaitingDual = {
+            since: performance.now()
+          };
+          v1_7.decoding.then(function () {}, function () {}).then(function () {
+            if (v1_5.awaitingDual === v1_8) {
+              v1_5.awaitingDual = null;
+            }
+          });
+        }
+      } else {
+        if (v1_1 == "image") {
+          var v1_5 = this;
+          var v1_7 = NewClassL5961_brushStart.sharedTip(v1_2);
+          this.brushCacheMap.clear();
+          this.variants = null;
+          if (v1_7 && v1_7.image) {
+            this.awaitingImage = null;
+            this.brushImage = v1_7.image;
+            this.cache(this.getOption("size"), this.getOption("tint"), this.surface.drawColor);
+            return;
+          }
+          var v1_8 = this.awaitingImage = {
+            since: performance.now()
+          };
+          var v1_9 = v1_7 ? v1_7.decoding : loadImage(v1_2);
+          v1_9.then(function (v5_1) {
+            if (v1_5.getOption("image") === v1_2) {
+              v1_5.brushImage = v5_1;
+              v1_5.brushCacheMap.clear();
+              v1_5.variants = null;
+              v1_5.cache(v1_5.getOption("size"), v1_5.getOption("tint"), v1_5.surface.drawColor);
+            }
+          }).catch(function () {}).then(function () {
+            if (v1_5.awaitingImage === v1_8) {
+              v1_5.awaitingImage = null;
+            }
+          });
+        }
+      }
     }
   }
-  cache(height, tint, hex) {
+  static sharedTip(v1_1) {
+    if (typeof v1_1 != "string" || v1_1 == "") {
+      return null;
+    }
+    var v1_2 = NewClassL5961_brushStart.sharedTips || (NewClassL5961_brushStart.sharedTips = new Map());
+    var v1_3 = v1_2.get(v1_1);
+    if (v1_3) {
+      v1_2.delete(v1_1);
+      v1_2.set(v1_1, v1_3);
+      return v1_3;
+    }
+    v1_3 = {
+      image: null,
+      levels: new Map()
+    };
+    v1_3.decoding = loadImage(v1_1).then(function (v2_1) {
+      v1_3.image = v2_1;
+      return v2_1;
+    });
+    v1_3.decoding.catch(function () {
+      v1_2.delete(v1_1);
+    });
+    v1_2.set(v1_1, v1_3);
+    if (v1_2.size > NewClassL5961_brushStart.sharedTipLimit) {
+      v1_2.delete(v1_2.keys().next().value);
+    }
+    return v1_3;
+  }
+  static tipKey(v1_1, v1_2, v1_3, v1_4) {
+    return v1_1 + "_" + v1_2 + "_" + (v1_2 ? v1_3 : "") + "_" + v1_4;
+  }
+  cache(v1_1, v1_2, v1_3) {
     if (!this.brushImage) {
       return;
     }
-    var value = height + "_" + tint + "_" + hex;
-    if (this.brushCacheMap.has(value)) {
+    var v1_4 = this.hardness();
+    var v1_5 = NewClassL5961_brushStart.tipKey(v1_1, v1_2, v1_3, v1_4);
+    if (this.brushCacheMap.has(v1_5)) {
       return;
     }
-    var rgb;
-    if (hex[0] == "#") {
-      rgb = hex2rgb(hex);
-    } else {
-      rgb = rgb2obj(hex);
+    var v1_6 = NewClassL5961_brushStart.sharedTips ? NewClassL5961_brushStart.sharedTips.get(this.getOption("image")) : null;
+    if (v1_6 && v1_6.image === this.brushImage && v1_6.levels.has(v1_5)) {
+      this.brushCacheMap.set(v1_5, v1_6.levels.get(v1_5));
+      this.trimCache();
+      return;
     }
-    if (rgb) {
-      var canvas = new AdvancedCanvas(height, height);
-      var ctx = canvas.getContext();
-      canvas.drawImage(this.brushImage, 0, 0, height, height);
-      if (tint) {
-        var imageData = ctx.getImageData(0, 0, height, height);
-        var data = imageData.data;
-        for (var i = 0; i < data.length; i += 4) {
-          let value = parseInt((data[i] + data[i + 1] + data[i + 2]) / 3);
-          data[i] = value + rgb.r;
-          data[i + 1] = value + rgb.g;
-          data[i + 2] = value + rgb.b;
+    var v1_7;
+    if (v1_3[0] == "#") {
+      v1_7 = hex2rgb(v1_3);
+    } else {
+      v1_7 = rgb2obj(v1_3);
+    }
+    if (v1_7) {
+      var v1_8 = new AdvancedCanvas(v1_1, v1_1);
+      var v1_9 = v1_8.getContext(true);
+      v1_9.imageSmoothingEnabled = true;
+      v1_9.imageSmoothingQuality = "high";
+      v1_9.drawImage(this.brushImage, 0, 0, v1_1, v1_1);
+      if (v1_2) {
+        var v1_10 = v1_9.getImageData(0, 0, v1_1, v1_1);
+        var v1_11 = v1_10.data;
+        for (var v1_12 = 0; v1_12 < v1_11.length; v1_12 += 4) {
+          let v5_1 = (v1_11[v1_12] + v1_11[v1_12 + 1] + v1_11[v1_12 + 2]) / 3;
+          v1_11[v1_12] = v1_7.r + (255 - v1_7.r) * v5_1 / 255;
+          v1_11[v1_12 + 1] = v1_7.g + (255 - v1_7.g) * v5_1 / 255;
+          v1_11[v1_12 + 2] = v1_7.b + (255 - v1_7.b) * v5_1 / 255;
         }
-        ctx.putImageData(imageData, 0, 0);
+        v1_9.putImageData(v1_10, 0, 0);
       }
-      this.brushCacheMap.set(value, canvas.canvas[0]);
-      if (this.brushCacheMap.size > 10) {
-        var value2 = this.brushCacheMap.keys().next().value;
-        this.brushCacheMap.delete(value2);
+      if (v1_4 < 100) {
+        this.soften(v1_9, v1_1, v1_4);
+      }
+      var v1_13 = this.mipmaps(v1_8.canvas[0]);
+      this.brushCacheMap.set(v1_5, v1_13);
+      this.trimCache();
+      if (v1_6) {
+        if (v1_6.image === this.brushImage) {
+          v1_6.levels.set(v1_5, v1_13);
+          if (v1_6.levels.size > NewClassL5961_brushStart.sharedLevelLimit) {
+            v1_6.levels.delete(v1_6.levels.keys().next().value);
+          }
+        }
       }
     }
   }
-  getBrushCache() {
-    var size = this.getOption("size");
-    var tint = this.getOption("tint");
-    var drawColor = this.surface.drawColor;
-    var value = size + "_" + tint + "_" + drawColor;
-    var brushCacheMap = this.brushCacheMap.get(value);
-    if (brushCacheMap && brushCacheMap.width > 0 && brushCacheMap.height > 0) {
-      return brushCacheMap;
+  trimCache() {
+    if (this.brushCacheMap.size > 10) {
+      this.brushCacheMap.delete(this.brushCacheMap.keys().next().value);
     }
-    if (!this.brushCacheMap.has(value)) {
-      this.cache(size, tint, drawColor);
-      return this.brushCacheMap.get(value) || null;
+  }
+  hardness() {
+    return Math.max(0, Math.min(100, Math.round(parseFloat(this.getOption("hardness"))))) || 0;
+  }
+  soften(v1_1, v1_2, v1_3) {
+    var v1_4 = v1_1.getImageData(0, 0, v1_2, v1_2);
+    var v1_5 = v1_4.data;
+    var v1_6 = v1_2 / 2;
+    var v1_7 = v1_3 / 100;
+    for (var v1_8 = 0; v1_8 < v1_2; v1_8++) {
+      for (var v1_9 = 0; v1_9 < v1_2; v1_9++) {
+        var v1_10 = (v1_9 + 0.5 - v1_6) / v1_6;
+        var v1_11 = (v1_8 + 0.5 - v1_6) / v1_6;
+        var v1_12 = Math.sqrt(v1_10 * v1_10 + v1_11 * v1_11);
+        if (v1_12 <= v1_7) {
+          continue;
+        }
+        var v1_13 = v1_12 >= 1 ? 0 : 0.5 + Math.cos(Math.PI * (v1_12 - v1_7) / (1 - v1_7)) * 0.5;
+        var v1_14 = (v1_8 * v1_2 + v1_9) * 4 + 3;
+        v1_5[v1_14] = v1_5[v1_14] * v1_13;
+      }
+    }
+    v1_1.putImageData(v1_4, 0, 0);
+  }
+  mipmaps(v1_1) {
+    var v1_2 = [v1_1];
+    while (v1_1.width > 2) {
+      var v1_3 = document.createElement("canvas");
+      v1_3.width = Math.ceil(v1_1.width / 2);
+      v1_3.height = Math.ceil(v1_1.height / 2);
+      var v1_4 = v1_3.getContext("2d", {
+        willReadFrequently: true
+      });
+      v1_4.imageSmoothingEnabled = true;
+      v1_4.imageSmoothingQuality = "high";
+      v1_4.drawImage(v1_1, 0, 0, v1_3.width, v1_3.height);
+      v1_2.push(v1_3);
+      v1_1 = v1_3;
+    }
+    return v1_2;
+  }
+  mipmapFor(v1_1, v1_2) {
+    var v1_3 = v1_1[0];
+    for (var v1_4 = 1; v1_4 < v1_1.length && v1_1[v1_4].width >= v1_2; v1_4++) {
+      v1_3 = v1_1[v1_4];
+    }
+    return v1_3;
+  }
+  getBrushCache() {
+    var v1_1 = this.getOption("size");
+    var v1_2 = this.getOption("tint");
+    var v1_3 = this.surface.drawColor;
+    var v1_4 = NewClassL5961_brushStart.tipKey(v1_1, v1_2, v1_3, this.hardness());
+    var v1_5 = this.brushCacheMap.get(v1_4);
+    if (v1_5 && v1_5[0].width > 0 && v1_5[0].height > 0) {
+      return v1_5;
+    }
+    if (!this.brushCacheMap.has(v1_4)) {
+      this.cache(v1_1, v1_2, v1_3);
+      return this.brushCacheMap.get(v1_4) || null;
     }
     return null;
   }
-  drawStart(x, y, drawColor) {
-    var img = this.getBrushCache();
-    if (img) {
-      var size = this.getOption("size");
+  drawStart(v1_1, v1_2, v1_3) {
+    var v1_4 = this.getBrushCache();
+    if (v1_4) {
+      var v1_5 = this.getOption("size");
       this.surface.slate.setCanvasProperties({
         linejoin: "round",
         linecap: "round",
-        linewidth: size,
+        linewidth: v1_5,
         strokestyle: this.surface.drawColor,
         alpha: 1,
         blendmode: "normal",
         blur: 0,
         linedash: []
       });
-      let blur = this.getOption("blur");
-      if (!this.surface.isMyself && !UI.userPreferences.getGroupOption("graphics", "renderblurotherusers", false)) {
-        blur = 0;
+      let v2_1 = this.getOption("blur");
+      if (!this.surface.isMyself) {
+        if (!UI.userPreferences.getGroupOption("graphics", "renderblurotherusers", false)) {
+          v2_1 = 0;
+        }
       }
       this.surface.slate.setCSSProperties({
         alpha: this.getOption("alpha"),
         blendmode: this.getOption("blendmode") || "normal",
-        blur: blur
+        blur: v2_1
       });
+      this.perPointPressure = this.surface.pointPressure !== undefined;
+      this.firstStamped = false;
+      this.firstPressureSettled = false;
+      this.stampCount = 0;
+      this.headingX = 0;
+      this.headingY = 0;
+      this.headingTravelled = 0;
+      this.headingAngle = null;
+      this.initialHeading = null;
+      this.pendingSegments = [];
+      this.curveMid = null;
+      this.curveLast = null;
+      this.patch = null;
+      this.patchSeed = {
+        x: v1_1,
+        y: v1_2
+      };
+      this.setupOpacity(this.perPointPressure);
+      this.setupDual();
+      this.showPaper();
       this.removeClicks();
-      this.addClick(x, y);
-      if (this.getOption("randomrotation")) {
-        if (this.surface.isMyself) {
+      this.addClick(v1_1, v1_2, this.surface.pointPressure);
+      if (this.surface.isMyself) {
+        if (this.getOption("randomrotation")) {
           this.surface.setBrushOption("rotationvalue", randomInt(0, 360));
         }
-        var angle = parseInt(this.getOption("rotationvalue")) * (Math.PI / 180);
-        this.contextSlate.translate(x, y);
-        this.contextSlate.rotate(angle);
-        this.contextSlate.drawImage(img, -size / 2, -size / 2, size, size);
-        this.contextSlate.rotate(-angle);
-        this.contextSlate.translate(-x, -y);
-      } else {
-        this.contextSlate.drawImage(img, x - size / 2, y - size / 2);
+        if (this.isRandom()) {
+          this.surface.setBrushOption("seed", randomInt(1, 2147483646));
+        }
+        var v1_6 = UI.sidebar && UI.sidebar.colorBox ? UI.sidebar.colorBox.secondaryColor : null;
+        if (this.jitter("colormix", 100) > 0 && this.getOption("tint") && v1_6) {
+          if (v1_6 != this.getOption("mixcolor")) {
+            this.surface.setBrushOption("mixcolor", v1_6);
+          }
+        }
+      }
+      if (!this.perPointPressure) {
+        if (!this.followsDirection()) {
+          this.stampFirst();
+        }
       }
       this.distance = 0;
     }
   }
-  drawStep(point, point2, drawColor) {
-    var img = this.getBrushCache();
-    if (!img || this.compositing) {
+  drawStep(v1_1, v1_2, v1_3) {
+    var v1_4 = this.getBrushCache();
+    if (!v1_4 || this.compositing) {
       return;
     }
-    if (this.getOption("randomrotation") && this.surface.isMyself) {
-      this.surface.setBrushOption("rotationvalue", randomInt(0, 360));
-    }
-    var point3 = new Point(point2.x - point.x, point2.y - point.y);
-    var distance = Math.sqrt(point3.x * point3.x + point3.y * point3.y);
-    var size = this.getOption("size");
-    var value = this.getOption("spacing") * 4;
-    let line = this.calculateLine(point.x, point.y, point2.x, point2.y);
-    var self = this;
-    $.each(line, function (key, point) {
-      if (++self.distance >= size * value / 100) {
-        self.addClick(point.x, point.y);
-        if (self.getOption("randomrotation")) {
-          var angle = parseInt(loopValue(self.getOption("rotationvalue") + key * 25, 360)) * (Math.PI / 180);
-          self.contextSlate.translate(point.x, point.y);
-          self.contextSlate.rotate(angle);
-          self.contextSlate.drawImage(img, -size / 2, -size / 2, size, size);
-          self.contextSlate.rotate(-angle);
-          self.contextSlate.translate(-point.x, -point.y);
-        } else {
-          self.contextSlate.drawImage(img, point.x - size / 2, point.y - size / 2);
+    var v1_5 = this.lastPressure;
+    var v1_6 = this.surface.pointPressure;
+    if (!this.firstPressureSettled) {
+      this.firstPressureSettled = true;
+      if (this.perPointPressure && v1_6 !== undefined) {
+        if (this.clicks.length > 0) {
+          this.clicks[0].p = Math.min(this.clicks[0].p, v1_6);
+          v1_5 = this.clicks[0].p;
         }
-        self.distance = 0;
       }
+    }
+    var v1_7 = this.curvePieces(v1_1, v1_2, v1_5, v1_6);
+    var v1_8 = 1000;
+    for (var v1_9 = 0; v1_9 < v1_7.length && v1_8 > 0; v1_9++) {
+      this.followHeading(v1_7[v1_9].from, v1_7[v1_9].to);
+      if (!this.firstStamped) {
+        if (this.followsDirection() && this.headingTravelled < 4) {
+          this.pendingSegments.push(v1_7[v1_9]);
+          continue;
+        }
+        this.stampFirst();
+      }
+      v1_8 -= this.stampSegment(v1_4, v1_7[v1_9].from, v1_7[v1_9].to, v1_7[v1_9].startPressure, v1_7[v1_9].endPressure, v1_8);
+    }
+    if (!this.firstStamped) {
+      this.lastPressure = v1_6;
+      return;
+    }
+    this.resolveOpacity();
+    this.scheduleResolve();
+    this.lastPressure = v1_6;
+  }
+  curvePieces(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = function (v2_1) {
+      return typeof v2_1 == "number" && isFinite(v2_1);
+    };
+    var v1_6 = {
+      x: (v1_1.x + v1_2.x) / 2,
+      y: (v1_1.y + v1_2.y) / 2,
+      p: v1_5(v1_3) && v1_5(v1_4) ? (v1_3 + v1_4) / 2 : v1_5(v1_4) ? v1_4 : v1_3
+    };
+    var v1_7 = this.curveMid;
+    var v1_8 = [];
+    this.curveMid = v1_6;
+    this.curveLast = {
+      x: v1_2.x,
+      y: v1_2.y,
+      p: v1_4
+    };
+    if (!v1_7) {
+      v1_8.push({
+        from: v1_1,
+        to: v1_6,
+        startPressure: v1_3,
+        endPressure: v1_6.p
+      });
+      return v1_8;
+    }
+    var v1_9 = Math.hypot(v1_1.x - v1_7.x, v1_1.y - v1_7.y) + Math.hypot(v1_6.x - v1_1.x, v1_6.y - v1_1.y);
+    var v1_10 = Math.max(1, Math.min(24, Math.ceil(v1_9 / 3)));
+    var v1_11 = v1_5(v1_7.p) && v1_5(v1_3) && v1_5(v1_6.p);
+    var v1_12 = v1_7;
+    for (var v1_13 = 1; v1_13 <= v1_10; v1_13++) {
+      var v1_14 = v1_13 / v1_10;
+      var v1_15 = (1 - v1_14) * (1 - v1_14);
+      var v1_16 = (1 - v1_14) * 2 * v1_14;
+      var v1_17 = v1_14 * v1_14;
+      var v1_18 = v1_13 == v1_10 ? v1_6 : {
+        x: v1_15 * v1_7.x + v1_16 * v1_1.x + v1_17 * v1_6.x,
+        y: v1_15 * v1_7.y + v1_16 * v1_1.y + v1_17 * v1_6.y,
+        p: v1_11 ? v1_15 * v1_7.p + v1_16 * v1_3 + v1_17 * v1_6.p : v1_6.p
+      };
+      v1_8.push({
+        from: v1_12,
+        to: v1_18,
+        startPressure: v1_12.p,
+        endPressure: v1_18.p
+      });
+      v1_12 = v1_18;
+    }
+    return v1_8;
+  }
+  finishCurve() {
+    var v1_1 = this.getBrushCache();
+    var v1_2 = this.curveMid;
+    var v1_3 = this.curveLast;
+    this.curveMid = null;
+    this.curveLast = null;
+    if (!v1_1 || !v1_2 || !v1_3 || this.compositing) {
+      return;
+    }
+    if (!this.firstStamped) {
+      this.followHeading(v1_2, v1_3);
+      this.pendingSegments.push({
+        from: v1_2,
+        to: v1_3,
+        startPressure: v1_2.p,
+        endPressure: v1_3.p
+      });
+      return;
+    }
+    this.followHeading(v1_2, v1_3);
+    this.stampSegment(v1_1, v1_2, v1_3, v1_2.p, v1_3.p);
+    this.resolveOpacity();
+  }
+  stampSegment(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6 = 1000) {
+    var v1_7 = this.spacingShare();
+    var v1_8 = v1_3.x - v1_2.x;
+    var v1_9 = v1_3.y - v1_2.y;
+    var v1_10 = Math.sqrt(v1_8 * v1_8 + v1_9 * v1_9);
+    var v1_11 = 0;
+    var v1_12 = 0;
+    if (!isFinite(this.distance)) {
+      this.distance = 0;
+    }
+    if (!isFinite(this.pathTravelled)) {
+      this.pathTravelled = 0;
+    }
+    if (!isFinite(v1_5)) {
+      v1_5 = v1_4;
+    }
+    if (!isFinite(v1_4)) {
+      v1_4 = v1_5;
+    }
+    var v1_13 = function (v2_1) {
+      if (!this.perPointPressure || !isFinite(v1_4)) {
+        return undefined;
+      }
+      return v1_4 + (v1_5 - v1_4) * v2_1;
+    }.bind(this);
+    while (v1_10 > 0) {
+      var v1_14 = Math.max(1, this.stampSize(v1_13(v1_11 / v1_10)) * v1_7 / 100);
+      var v1_15 = Math.max(0, v1_14 - this.distance);
+      if (v1_11 + v1_15 > v1_10) {
+        this.distance += v1_10 - v1_11;
+        break;
+      }
+      v1_11 += v1_15;
+      this.distance = 0;
+      var v1_16 = v1_11 / v1_10;
+      var v1_17 = v1_13(v1_16);
+      if (v1_17 !== undefined) {
+        v1_17 = Math.round(v1_17 * 1000) / 1000;
+      }
+      var v1_18 = v1_2.x + v1_8 * v1_16;
+      var v1_19 = v1_2.y + v1_9 * v1_16;
+      v1_12 += this.stampDabs(v1_1, v1_18, v1_19, v1_17, v1_8 / v1_10, v1_9 / v1_10, null, this.pathTravelled + v1_11);
+      if (v1_12 >= v1_6) {
+        this.distance = 0;
+        break;
+      }
+    }
+    this.pathTravelled += v1_10;
+    return v1_12;
+  }
+  stampDabs(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6, v1_7, v1_8) {
+    var v1_9 = this.dabCount();
+    var v1_10 = this.jitter("countjitter", 100);
+    if (v1_10 > 0) {
+      v1_9 = Math.round(v1_9 * (1 - this.random(this.stampCount, 8) * v1_10 / 100));
+      if (v1_9 < 1 && v1_7) {
+        v1_9 = 1;
+      } else {
+        if (v1_9 < 1) {
+          this.stampCount++;
+          return 0;
+        }
+      }
+    }
+    for (var v1_11 = 0; v1_11 < v1_9; v1_11++) {
+      var v1_12 = this.nextDab(v1_4, v1_5, v1_6, v1_8);
+      var v1_13 = Math.round((v1_2 + v1_12.offsetX) * 100) / 100;
+      var v1_14 = Math.round((v1_3 + v1_12.offsetY) * 100) / 100;
+      if (v1_7 && v1_11 == 0) {
+        v1_7.x = v1_13;
+        v1_7.y = v1_14;
+        this.setClickDab(v1_7, v1_12);
+      } else {
+        this.addClick(v1_13, v1_14, v1_4, v1_12);
+      }
+      this.stamp(v1_1, v1_13, v1_14, v1_4, v1_12.angle, v1_12.size, v1_12.opacity, v1_12.roundness, v1_12.flip, v1_12.color);
+      if (this.dual) {
+        this.dualAlong(v1_7 && v1_11 == 0 ? 0 : this.clicks.length - 1, this.stampSize(v1_4) * v1_12.size);
+      }
+    }
+    return v1_9;
+  }
+  dabCount() {
+    return Math.max(1, Math.min(5, parseInt(this.getOption("count")) || 1));
+  }
+  jitter(v1_1, v1_2) {
+    return Math.max(0, Math.min(v1_2, parseFloat(this.getOption(v1_1)) || 0));
+  }
+  signedJitter(v1_1, v1_2) {
+    return Math.max(-v1_2, Math.min(v1_2, parseFloat(this.getOption(v1_1)) || 0));
+  }
+  taper(v1_1) {
+    v1_1 = Math.max(0, Math.min(1, v1_1));
+    return Math.max(0.05, 1 - (1 - v1_1) * (1 - v1_1));
+  }
+  dabColor(v1_1, v1_2, v1_3) {
+    if (!this.getOption("tint")) {
+      return null;
+    }
+    var v1_4 = this.signedJitter("huejitter", 100);
+    var v1_5 = this.signedJitter("saturationjitter", 100);
+    var v1_6 = this.signedJitter("brightnessjitter", 100);
+    var v1_7 = this.jitter("colormix", 100);
+    if (v1_4 == 0 && v1_5 == 0 && v1_6 == 0 && v1_7 <= 0) {
+      return null;
+    }
+    var v1_8 = NewClassL5961_brushStart.parseColor(this.surface.drawColor);
+    if (!v1_8) {
+      return null;
+    }
+    var v1_9 = NewClassL5961_brushStart.strokeStamp - (this.getOption("colorperstroke") ? 0 : 1 + Math.floor(this.random(v1_1, 13) * NewClassL5961_brushStart.paletteSize));
+    var v1_10 = function (v2_1) {
+      return Math.round(v2_1 * 8) / 8;
+    };
+    var v1_11 = v1_8.r;
+    var v1_12 = v1_8.g;
+    var v1_13 = v1_8.b;
+    var v1_14 = Math.max(20, Math.min(3000, parseFloat(this.getOption("colorlength")) || 500));
+    var v1_15 = this;
+    var v1_16 = function (v2_1, v2_2) {
+      var v2_3 = v1_15.getOption(v2_1);
+      if (v2_3 == "pressure") {
+        if (v1_2 === undefined || v1_2 === null) {
+          return 0;
+        } else {
+          return Math.round(Math.max(0, Math.min(1, v1_2)) * 64) / 64;
+        }
+      } else {
+        if (v2_3 == "progress") {
+          if (v1_3 === undefined || v1_3 === null) {
+            return 0;
+          } else {
+            return Math.round(Math.max(0, Math.min(1, v1_3 / v1_14)) * 64) / 64;
+          }
+        }
+      }
+      return v1_10(v1_15.random(v1_9, v2_2) * 2 - 1);
+    };
+    if (v1_7 > 0) {
+      var v1_17 = 0;
+      var v1_18 = this.getOption("colormixcontrol");
+      if (v1_18 == "pressure") {
+        if (v1_2 !== undefined) {
+          if (v1_2 !== null) {
+            v1_17 = Math.round(v1_7 / 100 * (1 - Math.max(0, Math.min(1, v1_2))) * 64) / 64;
+          }
+        }
+      } else {
+        if (v1_18 == "progress") {
+          v1_17 = Math.round(v1_7 / 100 * v1_16("colormixcontrol", 12) * 64) / 64;
+        } else {
+          v1_17 = Math.round(this.random(v1_9, 12) * v1_7 / 100 * 16) / 16;
+        }
+      }
+      var v1_19 = NewClassL5961_brushStart.parseColor(this.getOption("mixcolor"));
+      if (v1_19) {
+        if (v1_17 > 0) {
+          v1_11 += (v1_19.r - v1_11) * v1_17;
+          v1_12 += (v1_19.g - v1_12) * v1_17;
+          v1_13 += (v1_19.b - v1_13) * v1_17;
+        }
+      }
+    }
+    if (v1_4 != 0 || v1_5 != 0 || v1_6 != 0) {
+      var v1_20 = NewClassL5961_brushStart.rgbToHsv(v1_11, v1_12, v1_13);
+      v1_20.h += v1_16("huecontrol", 9) * v1_4 / 100 * 3;
+      v1_20.h = (v1_20.h % 6 + 6) % 6;
+      v1_20.s = Math.max(0, Math.min(1, v1_20.s + v1_16("saturationcontrol", 10) * v1_5 / 100));
+      v1_20.v = Math.max(0, Math.min(1, v1_20.v + v1_16("brightnesscontrol", 11) * v1_6 / 100));
+      var v1_21 = NewClassL5961_brushStart.hsvToRgb(v1_20.h, v1_20.s, v1_20.v);
+      v1_11 = v1_21.r;
+      v1_12 = v1_21.g;
+      v1_13 = v1_21.b;
+    }
+    var v1_22 = NewClassL5961_brushStart.hex(v1_11, v1_12, v1_13);
+    if (v1_22 == NewClassL5961_brushStart.hex(v1_8.r, v1_8.g, v1_8.b)) {
+      return null;
+    } else {
+      return v1_22;
+    }
+  }
+  colored(v1_1, v1_2, v1_3) {
+    var v1_4 = this.grayLevels();
+    var v1_5 = v1_1.indexOf(v1_2);
+    if (!v1_4 || v1_5 < 0) {
+      return v1_2;
+    }
+    var v1_6 = v1_4[Math.min(v1_5, v1_4.length - 1)];
+    var v1_7 = this.grayKey + "|" + v1_5 + "|" + v1_3;
+    var v1_8 = this.variants || (this.variants = new Map());
+    var v1_9 = v1_8.get(v1_7);
+    if (v1_9) {
+      v1_8.delete(v1_7);
+      v1_8.set(v1_7, v1_9);
+      return v1_9;
+    }
+    v1_9 = document.createElement("canvas");
+    v1_9.width = v1_6.width;
+    v1_9.height = v1_6.height;
+    var v1_10 = v1_9.getContext("2d", {
+      willReadFrequently: true
+    });
+    v1_10.drawImage(v1_6, 0, 0);
+    v1_10.globalCompositeOperation = "screen";
+    v1_10.fillStyle = v1_3;
+    v1_10.fillRect(0, 0, v1_9.width, v1_9.height);
+    v1_10.globalCompositeOperation = "destination-in";
+    v1_10.drawImage(v1_6, 0, 0);
+    v1_8.set(v1_7, v1_9);
+    if (v1_8.size > NewClassL5961_brushStart.variantLimit) {
+      v1_8.delete(v1_8.keys().next().value);
+    }
+    return v1_9;
+  }
+  grayLevels() {
+    var v1_1 = this.getOption("size");
+    var v1_2 = this.grayKey = NewClassL5961_brushStart.tipKey(v1_1, true, "#000000", this.hardness());
+    if (!this.brushCacheMap.has(v1_2)) {
+      this.cache(v1_1, true, "#000000");
+    }
+    return this.brushCacheMap.get(v1_2) || null;
+  }
+  static parseColor(v1_1) {
+    if (typeof v1_1 != "string" || v1_1 == "") {
+      return null;
+    }
+    try {
+      var v1_2 = v1_1[0] == "#" ? hex2rgb(v1_1) : rgb2obj(v1_1);
+      if (v1_2 && isFinite(v1_2.r) && isFinite(v1_2.g) && isFinite(v1_2.b)) {
+        return v1_2;
+      } else {
+        return null;
+      }
+    } catch (v2_1) {
+      return null;
+    }
+  }
+  static hex(v1_1, v1_2, v1_3) {
+    var v1_4 = function (v2_1) {
+      return Math.max(0, Math.min(255, Math.round(v2_1)));
+    };
+    return "#" + (1 << 24 | v1_4(v1_1) << 16 | v1_4(v1_2) << 8 | v1_4(v1_3)).toString(16).slice(1);
+  }
+  static rgbToHsv(v1_1, v1_2, v1_3) {
+    v1_1 /= 255;
+    v1_2 /= 255;
+    v1_3 /= 255;
+    var v1_4 = Math.max(v1_1, v1_2, v1_3);
+    var v1_5 = Math.min(v1_1, v1_2, v1_3);
+    var v1_6 = v1_4 - v1_5;
+    var v1_7 = 0;
+    if (v1_6 > 0) {
+      if (v1_4 == v1_1) {
+        v1_7 = (v1_2 - v1_3) / v1_6;
+      } else {
+        if (v1_4 == v1_2) {
+          v1_7 = (v1_3 - v1_1) / v1_6 + 2;
+        } else {
+          v1_7 = (v1_1 - v1_2) / v1_6 + 4;
+        }
+      }
+      v1_7 = (v1_7 % 6 + 6) % 6;
+    }
+    return {
+      h: v1_7,
+      s: v1_4 > 0 ? v1_6 / v1_4 : 0,
+      v: v1_4
+    };
+  }
+  static hsvToRgb(v1_1, v1_2, v1_3) {
+    var v1_4 = Math.floor(v1_1) % 6;
+    var v1_5 = v1_1 - Math.floor(v1_1);
+    var v1_6 = v1_3 * (1 - v1_2);
+    var v1_7 = v1_3 * (1 - v1_2 * v1_5);
+    var v1_8 = v1_3 * (1 - v1_2 * (1 - v1_5));
+    var v1_9 = [[v1_3, v1_8, v1_6], [v1_7, v1_3, v1_6], [v1_6, v1_3, v1_8], [v1_6, v1_7, v1_3], [v1_8, v1_6, v1_3], [v1_3, v1_6, v1_7]][v1_4];
+    return {
+      r: v1_9[0] * 255,
+      g: v1_9[1] * 255,
+      b: v1_9[2] * 255
+    };
+  }
+  fadeShare(v1_1) {
+    var v1_2 = this.jitter("fade", 2000);
+    if (v1_2 <= 0 || v1_1 === undefined || v1_1 === null) {
+      return 1;
+    }
+    var v1_3 = Math.max(0, Math.min(1, v1_1 / v1_2));
+    return 1 - v1_3 * v1_3;
+  }
+  spacingShare() {
+    return Math.max(3, this.jitter("spacing", 150) * 3);
+  }
+  pressureTarget() {
+    var v1_1 = this.getOption("pressuretarget");
+    if (v1_1 == "brush") {
+      return this.getOption("brushpressure");
+    } else {
+      return v1_1;
+    }
+  }
+  pressureAffects(v1_1) {
+    var v1_2 = this.pressureTarget();
+    return v1_2 == v1_1 || v1_2 == "both";
+  }
+  stampShare(v1_1) {
+    if (v1_1 >= 1) {
+      return 1;
+    }
+    if (v1_1 <= 0) {
+      return 0;
+    }
+    var v1_2 = this.tipLines();
+    var v1_3 = this.spacingShare() / 100;
+    var v1_4 = Math.max(5, Math.min(100, parseFloat(this.getOption("roundness")) || 100)) / 100;
+    var v1_5 = [v1_3 * v1_2.width, v1_3 / Math.sqrt(1 / (v1_2.width * v1_2.width) + v1_4 * v1_4 / (v1_2.height * v1_2.height)), v1_3 * v1_2.height / v1_4, v1_3 / Math.sqrt(1 / (v1_2.width * v1_2.width) + v1_4 * v1_4 / (v1_2.height * v1_2.height))];
+    var v1_6 = this.tipWays();
+    var v1_7 = v1_2.id + "|" + v1_6.join(",") + "|" + Math.round(v1_3 * 1000) + "|" + Math.round(v1_4 * 100) + "|" + Math.round(v1_1 * 1000);
+    var v1_8 = NewClassL5961_brushStart.stampShares || (NewClassL5961_brushStart.stampShares = new Map());
+    if (v1_8.has(v1_7)) {
+      return v1_8.get(v1_7);
+    }
+    var v1_9 = new Array(32);
+    var v1_10 = function (v2_1) {
+      for (var v2_2 = 0; v2_2 < 32; v2_2++) {
+        v1_9[v2_2] = Math.log(1 - ((v2_2 << 3) + 4) / 256 * v2_1);
+      }
+      var v2_3 = 0;
+      for (var v2_4 = 0; v2_4 < 4; v2_4++) {
+        if (v1_6[v2_4] > 0) {
+          v2_3 += v1_6[v2_4] * NewClassL5961_brushStart.lineCoverage(v1_2.ways[v2_4], v1_9, v1_5[v2_4]);
+        }
+      }
+      return v2_3;
+    };
+    var v1_11 = Math.round(v1_1 * 1000) / 1000 * v1_10(1);
+    var v1_12 = 0;
+    var v1_13 = 1;
+    for (var v1_14 = 0; v1_14 < 16; v1_14++) {
+      var v1_15 = (v1_12 + v1_13) / 2;
+      if (v1_10(v1_15) < v1_11) {
+        v1_12 = v1_15;
+      } else {
+        v1_13 = v1_15;
+      }
+    }
+    var v1_16 = Math.round((v1_12 + v1_13) / 2 * 10000) / 10000;
+    if (v1_8.size > 4000) {
+      v1_8.clear();
+    }
+    v1_8.set(v1_7, v1_16);
+    return v1_16;
+  }
+  tipWays() {
+    var v1_1 = this.getOption("direction");
+    var v1_2 = [0.25, 0.25, 0.25, 0.25];
+    if (v1_1 != "stroke" && v1_1 != "initial" || this.getOption("randomrotation") || this.jitter("anglejitter", 180) >= 45) {
+      return v1_2;
+    }
+    var v1_3 = parseFloat(this.getOption("angle")) || 0;
+    var v1_4 = (-v1_3 % 180 + 180) % 180 / 45;
+    var v1_5 = Math.floor(v1_4) % 4;
+    var v1_6 = Math.round((v1_4 - Math.floor(v1_4)) * 100) / 100;
+    var v1_7 = [0, 0, 0, 0];
+    v1_7[v1_5] += 1 - v1_6;
+    v1_7[(v1_5 + 1) % 4] += v1_6;
+    return v1_7;
+  }
+  static lineCoverage(v1_1, v1_2, v1_3) {
+    var v1_4 = 0;
+    for (var v1_5 = 0; v1_5 < v1_1.length; v1_5++) {
+      var v1_6 = v1_1[v1_5];
+      var v1_7 = 0;
+      for (var v1_8 = 0; v1_8 < v1_6.bins.length; v1_8++) {
+        v1_7 += v1_6.counts[v1_8] * v1_2[v1_6.bins[v1_8]];
+      }
+      var v1_9 = v1_6.length / v1_3;
+      var v1_10 = v1_9 >= 1 ? 1 - Math.exp(v1_7 / v1_3) : v1_9 * (1 - Math.exp(v1_7 / v1_6.length));
+      v1_4 += v1_6.weight * v1_10;
+    }
+    return v1_4;
+  }
+  tipLines() {
+    var v1_1 = this.brushImage;
+    if (!NewClassL5961_brushStart.opaqueLines) {
+      var v1_2 = [{
+        bins: [31],
+        counts: [32],
+        length: 32,
+        weight: 1
+      }];
+      NewClassL5961_brushStart.opaqueLines = {
+        id: 0,
+        width: 32,
+        height: 32,
+        ways: [v1_2, v1_2, v1_2, v1_2]
+      };
+    }
+    if (!v1_1) {
+      return NewClassL5961_brushStart.opaqueLines;
+    }
+    var v1_3 = NewClassL5961_brushStart.tipLineCounts || (NewClassL5961_brushStart.tipLineCounts = new WeakMap());
+    if (v1_3.has(v1_1)) {
+      return v1_3.get(v1_1);
+    }
+    var v1_4 = NewClassL5961_brushStart.opaqueLines;
+    try {
+      var v1_5 = v1_1.naturalWidth || v1_1.width;
+      var v1_6 = v1_1.naturalHeight || v1_1.height;
+      var v1_7 = document.createElement("canvas");
+      v1_7.width = v1_5;
+      v1_7.height = v1_6;
+      var v1_8 = v1_7.getContext("2d", {
+        willReadFrequently: true
+      });
+      v1_8.drawImage(v1_1, 0, 0);
+      var v1_9 = v1_8.getImageData(0, 0, v1_5, v1_6).data;
+      var v1_10 = [[], [], [], []];
+      for (var v1_11 = 0; v1_11 < v1_6; v1_11++) {
+        v1_10[0].push([0, v1_11]);
+        v1_10[1].push([0, v1_11]);
+        v1_10[3].push([v1_5 - 1, v1_11]);
+      }
+      for (var v1_12 = 0; v1_12 < v1_5; v1_12++) {
+        v1_10[2].push([v1_12, 0]);
+        if (v1_12 > 0) {
+          v1_10[1].push([v1_12, 0]);
+        }
+        if (v1_12 < v1_5 - 1) {
+          v1_10[3].push([v1_12, 0]);
+        }
+      }
+      var v1_13 = [[1, 0], [1, 1], [0, 1], [-1, 1]];
+      var v1_14 = [];
+      for (var v1_15 = 0; v1_15 < 4; v1_15++) {
+        var v1_16 = new Map();
+        var v1_17 = 0;
+        for (var v1_18 = 0; v1_18 < v1_10[v1_15].length; v1_18++) {
+          var v1_19 = new Array(32).fill(0);
+          var v1_20 = 0;
+          for (var v1_21 = v1_10[v1_15][v1_18][0], v1_22 = v1_10[v1_15][v1_18][1]; v1_21 >= 0 && v1_21 < v1_5 && v1_22 < v1_6; v1_21 += v1_13[v1_15][0], v1_22 += v1_13[v1_15][1]) {
+            var v1_23 = v1_9[(v1_22 * v1_5 + v1_21) * 4 + 3];
+            if (v1_23 > 0) {
+              v1_19[v1_23 >> 3]++;
+              v1_20++;
+            }
+          }
+          if (v1_20 == 0) {
+            continue;
+          }
+          var v1_24 = v1_19.join(",");
+          var v1_25 = v1_16.get(v1_24);
+          if (!v1_25) {
+            v1_25 = {
+              bins: [],
+              counts: [],
+              length: v1_20,
+              weight: 0
+            };
+            for (var v1_26 = 0; v1_26 < 32; v1_26++) {
+              if (v1_19[v1_26] > 0) {
+                v1_25.bins.push(v1_26);
+                v1_25.counts.push(v1_19[v1_26]);
+              }
+            }
+            v1_16.set(v1_24, v1_25);
+          }
+          v1_25.weight++;
+          v1_17++;
+        }
+        var v1_27 = Array.from(v1_16.values());
+        v1_27.forEach(function (v5_1) {
+          v5_1.weight /= v1_17;
+        });
+        v1_14.push(v1_27);
+      }
+      if (v1_14.every(function (v3_1) {
+        return v3_1.length > 0;
+      })) {
+        NewClassL5961_brushStart.tipLineIds = (NewClassL5961_brushStart.tipLineIds || 0) + 1;
+        v1_4 = {
+          id: NewClassL5961_brushStart.tipLineIds,
+          width: v1_5,
+          height: v1_6,
+          ways: v1_14
+        };
+      }
+    } catch (v2_1) {}
+    v1_3.set(v1_1, v1_4);
+    return v1_4;
+  }
+  flipping() {
+    var v1_1 = this.getOption("flip");
+    return v1_1 == "x" || v1_1 == "y" || v1_1 == "both";
+  }
+  isRandom() {
+    var v1_1 = this;
+    var v1_2 = function (v2_1, v2_2) {
+      return v1_1.signedJitter(v2_1, 100) != 0 && v1_1.getOption(v2_2) != "pressure" && v1_1.getOption(v2_2) != "progress";
+    };
+    return this.getOption("randomrotation") || this.jitter("anglejitter", 180) > 0 || this.jitter("sizejitter", 100) > 0 || this.jitter("opacityjitter", 100) > 0 || this.jitter("scatter", 150) > 0 || this.jitter("scatteralong", 150) > 0 || this.dualTipSource() !== null || this.jitter("roundnessjitter", 100) > 0 || this.jitter("countjitter", 100) > 0 || this.flipping() || v1_2("huejitter", "huecontrol") || v1_2("saturationjitter", "saturationcontrol") || v1_2("brightnessjitter", "brightnesscontrol") || v1_2("colormix", "colormixcontrol");
+  }
+  random(v1_1, v1_2) {
+    var v1_3 = (parseInt(this.getOption("seed")) || 0) ^ Math.imul(parseInt(this.getOption("rotationvalue")) || 0, 668265261);
+    v1_3 = Math.imul(v1_3 ^ Math.imul(v1_1 + 1, 2654435761) ^ Math.imul(v1_2 + 1, 2146121005), 2246822507);
+    v1_3 ^= v1_3 >>> 13;
+    v1_3 = Math.imul(v1_3, 3266489909);
+    v1_3 ^= v1_3 >>> 16;
+    return (v1_3 >>> 0) / 4294967296;
+  }
+  followsDirection() {
+    var v1_1 = this.getOption("direction");
+    var v1_2 = this.getOption("dualdirection");
+    return v1_1 == "stroke" || v1_1 == "initial" || (v1_2 == "stroke" || v1_2 == "initial") && this.dualTipSource() !== null;
+  }
+  directionTurn(v1_1) {
+    if (v1_1 == "stroke" || v1_1 == "initial" && this.initialHeading === null) {
+      var v1_2 = this.headingAngle === null ? 0 : this.headingAngle;
+      if (v1_1 == "initial") {
+        this.initialHeading = v1_2;
+      }
+      return v1_2;
+    } else {
+      if (v1_1 == "initial") {
+        return this.initialHeading;
+      } else {
+        if (v1_1 == "tilt" || v1_1 == "twist") {
+          var v1_3 = this.surface.pointPose;
+          var v1_4 = v1_3 ? v1_1 == "tilt" ? v1_3.a : v1_3.w : null;
+          if (v1_4 !== null && v1_4 !== undefined) {
+            return v1_4;
+          } else {
+            return 0;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  followHeading(v1_1, v1_2) {
+    if (!this.followsDirection()) {
+      return;
+    }
+    var v1_3 = v1_2.x - v1_1.x;
+    var v1_4 = v1_2.y - v1_1.y;
+    var v1_5 = Math.sqrt(v1_3 * v1_3 + v1_4 * v1_4);
+    if (v1_5 == 0) {
+      return;
+    }
+    var v1_6 = Math.exp(-v1_5 / 8);
+    this.headingX = this.headingX * v1_6 + v1_3;
+    this.headingY = this.headingY * v1_6 + v1_4;
+    this.headingTravelled += v1_5;
+    if (this.headingX * this.headingX + this.headingY * this.headingY >= 9) {
+      this.headingAngle = Math.atan2(this.headingY, this.headingX) * 180 / Math.PI;
+    }
+  }
+  nextDab(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = this.stampCount++;
+    var v1_6 = parseFloat(this.getOption("angle")) || 0;
+    var v1_7 = v1_6 != 0;
+    var v1_8 = this.getOption("direction");
+    var v1_9 = this.directionTurn(v1_8);
+    if (v1_9 !== null) {
+      v1_6 += v1_9;
+      v1_7 = true;
+    }
+    if (this.getOption("randomrotation") || v1_8 == "random") {
+      v1_6 += this.random(v1_5, 0) * 360;
+      v1_7 = true;
+    }
+    var v1_10 = this.jitter("anglejitter", 180);
+    if (v1_10 > 0) {
+      v1_6 += (this.random(v1_5, 1) * 2 - 1) * v1_10;
+      v1_7 = true;
+    }
+    var v1_11 = {
+      angle: null,
+      size: 1,
+      opacity: 1,
+      roundness: 1,
+      flip: 0,
+      color: null,
+      offsetX: 0,
+      offsetY: 0,
+      along: v1_4
+    };
+    var v1_12 = this.jitter("tiltroundness", 100);
+    var v1_13 = this.surface.pointPose;
+    if (v1_12 > 0 && v1_13) {
+      if (v1_13.l > 0) {
+        v1_11.roundness = Math.round(Math.max(0.05, 1 - v1_12 / 100 * v1_13.l) * 1000) / 1000;
+      }
+    }
+    var v1_14 = this.jitter("roundnessjitter", 100);
+    if (v1_14 > 0) {
+      v1_11.roundness = Math.round(Math.max(0.05, v1_11.roundness * (1 - this.random(v1_5, 5) * v1_14 / 100)) * 1000) / 1000;
+    }
+    var v1_15 = this.getOption("flip");
+    if (v1_15 == "x" || v1_15 == "both") {
+      if (this.random(v1_5, 6) < 0.5) {
+        v1_11.flip |= 1;
+      }
+    }
+    if (v1_15 == "y" || v1_15 == "both") {
+      if (this.random(v1_5, 7) < 0.5) {
+        v1_11.flip |= 2;
+      }
+    }
+    if (v1_7) {
+      v1_11.angle = Math.round((v1_6 % 360 + 360) % 360 * 10) / 10;
+    }
+    var v1_16 = this.jitter("sizejitter", 100);
+    if (v1_16 > 0) {
+      v1_11.size = 1 - this.random(v1_5, 2) * v1_16 / 100;
+    }
+    var v1_17 = this.jitter("taperstart", 300);
+    if (v1_17 > 0) {
+      if (v1_4 < v1_17) {
+        v1_11.size *= this.taper(v1_4 / v1_17);
+      }
+    }
+    var v1_18 = this.fadeShare(v1_4);
+    var v1_19 = this.getOption("fadetarget");
+    if (v1_18 < 1) {
+      if (v1_19 != "opacity") {
+        v1_11.size *= Math.max(0.05, v1_18);
+      }
+    }
+    v1_11.size = Math.round(v1_11.size * 1000) / 1000;
+    var v1_20 = this.jitter("opacityjitter", 100);
+    if (v1_20 > 0) {
+      v1_11.opacity = 1 - this.random(v1_5, 3) * v1_20 / 100;
+    }
+    if (v1_18 < 1) {
+      if (v1_19 != "size") {
+        v1_11.opacity *= this.stampShare(v1_18);
+      }
+    }
+    v1_11.opacity = Math.round(v1_11.opacity * 1000) / 1000;
+    v1_11.color = this.dabColor(v1_5, v1_1, v1_4);
+    var v1_21 = this.jitter("scatter", 150);
+    var v1_22 = this.jitter("scatteralong", 150);
+    if (v1_21 > 0 || v1_22 > 0) {
+      var v1_23 = this.stampSize(v1_1) / 2;
+      var v1_24 = v1_21 > 0 ? (this.random(v1_5, 4) * 2 - 1) * v1_21 / 100 * v1_23 : 0;
+      var v1_25 = v1_22 > 0 ? (this.random(v1_5, 14) * 2 - 1) * v1_22 / 100 * v1_23 : 0;
+      v1_11.offsetX = -v1_3 * v1_24 + v1_2 * v1_25;
+      v1_11.offsetY = v1_2 * v1_24 + v1_3 * v1_25;
+    }
+    return v1_11;
+  }
+  stampFirst() {
+    var v1_1 = this.getBrushCache();
+    if (!v1_1 || this.clicks.length == 0) {
+      return;
+    }
+    var v1_2 = this.clicks[0];
+    var v1_3 = 1;
+    var v1_4 = 0;
+    if (this.headingAngle !== null) {
+      if (this.headingAngle !== undefined) {
+        v1_3 = Math.cos(this.headingAngle * Math.PI / 180);
+        v1_4 = Math.sin(this.headingAngle * Math.PI / 180);
+      }
+    }
+    this.pathTravelled = 0;
+    this.stampDabs(v1_1, v1_2.x, v1_2.y, v1_2.p, v1_3, v1_4, v1_2, 0);
+    this.firstStamped = true;
+    this.lastPressure = v1_2.p;
+    this.distance = 0;
+    var v1_5 = this.pendingSegments || [];
+    this.pendingSegments = [];
+    for (var v1_6 = 0; v1_6 < v1_5.length; v1_6++) {
+      this.stampSegment(v1_1, v1_5[v1_6].from, v1_5[v1_6].to, v1_5[v1_6].startPressure, v1_5[v1_6].endPressure);
+    }
+    this.resolveOpacity();
+    this.scheduleResolve();
+  }
+  stampSize(v1_1) {
+    var v1_2 = this.getOption("size");
+    if (v1_1 !== undefined && v1_1 !== null && this.pressureAffects("size")) {
+      var v1_3 = this.jitter("pressureminsize", 100) / 100;
+      return Math.max(1, v1_2 * (v1_3 + (1 - v1_3) * v1_1));
+    }
+    return v1_2;
+  }
+  stamp(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6, v1_7, v1_8, v1_9, v1_10) {
+    var v1_11 = this.stampSize(v1_4) * (v1_6 === undefined ? 1 : v1_6);
+    this.coverPatch(v1_2, v1_3, v1_11);
+    var v1_12 = this.mipmapFor(v1_1, v1_11);
+    var v1_13 = this.opacityMode ? this.accumContext : this.primaryContext();
+    var v1_14 = v1_10 ? this.colored(v1_1, v1_12, v1_10) : v1_12;
+    var v1_15 = Math.max(1, Math.min(100, parseFloat(this.getOption("flow")) || 100)) / 100;
+    var v1_16 = v1_15 * (v1_7 === undefined ? 1 : Math.max(0, v1_7));
+    if (v1_16 < 1) {
+      v1_13.globalAlpha = v1_16;
+      this.drawTip(v1_13, v1_14, v1_2, v1_3, v1_11, v1_5, v1_8, v1_9);
+      v1_13.globalAlpha = 1;
+    } else {
+      this.drawTip(v1_13, v1_14, v1_2, v1_3, v1_11, v1_5, v1_8, v1_9);
+    }
+    if (this.primaryCtx) {
+      this.growDirty(v1_2, v1_3, v1_11);
+    }
+    if (this.opacityMode) {
+      var v1_17 = v1_4 === undefined || v1_4 === null ? 1 : Math.max(0, Math.min(1, v1_4));
+      var v1_18 = this.jitter("pressureminopacity", 100) / 100;
+      v1_17 = v1_18 + (1 - v1_18) * v1_17;
+      this.drawTip(this.maskContext, this.pressureTip(v1_12, v1_17), v1_2, v1_3, v1_11, v1_5, v1_8, v1_9);
+      this.growOpacityRect(v1_2, v1_3, v1_11);
+    }
+  }
+  paper() {
+    var v1_1 = NewClassL3086_list.get(this.getOption("texture"));
+    if (!v1_1) {
+      return null;
+    }
+    var v1_2 = !!this.getOption("textureinvert");
+    var v1_3 = Math.round(this.jitter("texturecontrast", 100));
+    return {
+      name: this.getOption("texture"),
+      invert: v1_2,
+      contrast: v1_3,
+      darkens: this.getOption("texturemode") == "multiply",
+      source: NewClassL3086_list.source(this.getOption("texture"), v1_2, v1_3),
+      depth: Math.max(0, Math.min(100, parseFloat(this.getOption("texturedepth")) || 0)) / 100,
+      scale: Math.max(25, Math.min(400, parseFloat(this.getOption("texturescale")) || 100)) / 100
+    };
+  }
+  paperDarkens() {
+    var v1_1 = this.paper();
+    return !!(v1_1 && v1_1.darkens && v1_1.depth > 0);
+  }
+  showPaper(v1_1 = true) {
+    var v1_2 = v1_1 ? this.paper() : null;
+    var v1_3 = v1_2 && v1_2.depth > 0 && !v1_2.darkens ? v1_2.name + v1_2.invert + v1_2.depth + v1_2.scale + "_" + v1_2.contrast : "";
+    if (v1_3 === (this.paperShown || "")) {
+      return;
+    }
+    this.paperShown = v1_3;
+    var v1_4 = {
+      "-webkit-mask-image": "",
+      "mask-image": ""
+    };
+    if (v1_3) {
+      var v1_5 = "url(" + NewClassL3086_list.maskURL(v1_2.name, v1_2.invert, v1_2.depth, v1_2.contrast) + ")";
+      var v1_6 = Math.round(NewClassL3086_list.size * v1_2.scale * 100) / 100 + "px";
+      v1_4 = {
+        "-webkit-mask-image": v1_5,
+        "mask-image": v1_5,
+        "-webkit-mask-size": v1_6 + " " + v1_6,
+        "mask-size": v1_6 + " " + v1_6,
+        "-webkit-mask-repeat": "repeat",
+        "mask-repeat": "repeat",
+        "-webkit-mask-position": "0 0",
+        "mask-position": "0 0"
+      };
+    }
+    this.surface.slate.canvas.css(v1_4);
+  }
+  pressPaper(v1_1, v1_2) {
+    var v1_3 = this.paper();
+    if (!v1_3 || v1_3.depth <= 0 || !v1_2 || v1_2.width <= 0 || v1_2.height <= 0) {
+      return;
+    }
+    v1_1.save();
+    v1_1.beginPath();
+    v1_1.rect(v1_2.x, v1_2.y, v1_2.width, v1_2.height);
+    v1_1.clip();
+    v1_1.setTransform(v1_3.scale, 0, 0, v1_3.scale, 0, 0);
+    v1_1.globalCompositeOperation = v1_3.darkens ? "source-atop" : "destination-out";
+    v1_1.globalAlpha = Math.round(v1_3.depth * 100) / 100;
+    v1_1.fillStyle = v1_1.createPattern(v1_3.source, "repeat");
+    v1_1.fillRect(v1_2.x / v1_3.scale, v1_2.y / v1_3.scale, v1_2.width / v1_3.scale, v1_2.height / v1_3.scale);
+    v1_1.restore();
+  }
+  strokeRect() {
+    var v1_1 = this.contextSlate.canvas.width;
+    var v1_2 = this.contextSlate.canvas.height;
+    var v1_3 = Infinity;
+    var v1_4 = Infinity;
+    var v1_5 = -Infinity;
+    var v1_6 = -Infinity;
+    for (var v1_7 = 0; v1_7 < this.clicks.length; v1_7++) {
+      var v1_8 = this.clicks[v1_7];
+      var v1_9 = Math.ceil(this.stampSize(v1_8.p) * (v1_8.s === undefined ? 1 : v1_8.s) * Math.SQRT1_2) + 2;
+      v1_3 = Math.min(v1_3, v1_8.x - v1_9);
+      v1_4 = Math.min(v1_4, v1_8.y - v1_9);
+      v1_5 = Math.max(v1_5, v1_8.x + v1_9);
+      v1_6 = Math.max(v1_6, v1_8.y + v1_9);
+    }
+    if (v1_5 < v1_3) {
+      return null;
+    }
+    var v1_10 = {
+      x: Math.max(0, Math.floor(v1_3)),
+      y: Math.max(0, Math.floor(v1_4))
+    };
+    v1_10.width = Math.min(v1_1, Math.ceil(v1_5)) - v1_10.x;
+    v1_10.height = Math.min(v1_2, Math.ceil(v1_6)) - v1_10.y;
+    return v1_10;
+  }
+  dualTipSource() {
+    return NewClassL5961_brushStart.dualTipSource(this.getOption("dualtip"));
+  }
+  static dualTipSource(v1_1) {
+    return NewClassL5961_brushStart.tipSource(v1_1);
+  }
+  static tipSource(v1_1) {
+    var v1_2 = "data:image/png;base64,";
+    if (typeof v1_1 != "string" || v1_1.indexOf(v1_2) != 0 || v1_1.length > NewClassL5961_brushStart.tipDataLimit) {
+      return null;
+    }
+    var v1_3;
+    try {
+      v1_3 = atob(v1_1.substr(v1_2.length, 32));
+    } catch (v2_1) {
+      return null;
+    }
+    if (v1_3.length < 24 || v1_3.substr(0, 8) != "PNG\r\n\u001a\n" || v1_3.substr(12, 4) != "IHDR") {
+      return null;
+    }
+    var v1_4 = function (v2_1) {
+      return (v1_3.charCodeAt(v2_1) << 24 | v1_3.charCodeAt(v2_1 + 1) << 16 | v1_3.charCodeAt(v2_1 + 2) << 8 | v1_3.charCodeAt(v2_1 + 3)) >>> 0;
+    };
+    var v1_5 = v1_4(16);
+    var v1_6 = v1_4(20);
+    if (v1_5 > 0 && v1_6 > 0 && v1_5 <= NewClassL5961_brushStart.tipSideLimit && v1_6 <= NewClassL5961_brushStart.tipSideLimit) {
+      return v1_1;
+    } else {
+      return null;
+    }
+  }
+  static dualTipLevels(v1_1) {
+    var v1_2 = NewClassL5961_brushStart.sharedTip(v1_1);
+    if (!v1_2 || !v1_2.image) {
+      return null;
+    }
+    if (!v1_2.levels.has("dual")) {
+      var v1_3 = v1_2.image;
+      var v1_4 = Math.min(1, 140 / Math.max(v1_3.width, v1_3.height, 1));
+      var v1_5 = document.createElement("canvas");
+      v1_5.width = Math.max(1, Math.round(v1_3.width * v1_4));
+      v1_5.height = Math.max(1, Math.round(v1_3.height * v1_4));
+      var v1_6 = v1_5.getContext("2d", {
+        willReadFrequently: true
+      });
+      v1_6.imageSmoothingEnabled = true;
+      v1_6.imageSmoothingQuality = "high";
+      v1_6.drawImage(v1_3, 0, 0, v1_5.width, v1_5.height);
+      v1_2.levels.set("dual", NewClassL5961_brushStart.prototype.mipmaps(v1_5));
+    }
+    return v1_2.levels.get("dual");
+  }
+  static loadDualTip(v1_1) {
+    var v1_2 = NewClassL5961_brushStart.sharedTip(v1_1);
+    if (v1_2) {
+      return v1_2.decoding.then(function () {
+        return NewClassL5961_brushStart.dualTipLevels(v1_1);
+      });
+    } else {
+      return Promise.reject();
+    }
+  }
+  pending() {
+    var v1_1 = this.awaitingImage || this.awaitingDual;
+    if (v1_1 && performance.now() - v1_1.since > NewClassL5961_brushStart.pendingLimit) {
+      console.warn("Custom brush: a tip did not decode in time, drawing without it");
+      this.awaitingImage = this.awaitingDual = null;
+      return false;
+    }
+    return !!v1_1;
+  }
+  setupDual() {
+    var v1_1 = this.dualTipSource();
+    this.dual = v1_1 ? NewClassL5961_brushStart.dualTipLevels(v1_1) : null;
+    this.liveDirty = null;
+    this.liveSkip = 0;
+    this.dualNext = null;
+    this.dualStamps = 0;
+    var v1_2 = !!((this.dual || this.wetShare() > 0 || this.paperDarkens()) && this.surface.isMyself);
+    var v1_3 = this.contextSlate.canvas.width;
+    var v1_4 = this.contextSlate.canvas.height;
+    this.primaryCtx = v1_2 ? this.patchCanvas("primaryCanvas", false, null) : null;
+    if (this.dual) {
+      this.dualCtx = this.patchCanvas("dualCanvas", true, null);
+      this.primeDual();
+    } else {
+      this.dualCtx = null;
+    }
+  }
+  releaseScratch() {
+    super.releaseScratch();
+    this.primaryCtx = null;
+    this.dualCtx = null;
+    this.accumContext = null;
+    this.maskContext = null;
+    this.opacityRect = null;
+    this.patch = null;
+    this.patchLocked = false;
+  }
+  slateAttached() {
+    this.paperShown = "";
+  }
+  release() {
+    super.release();
+    this.brushCacheMap.clear();
+    this.variants = null;
+  }
+  needsSettle() {
+    return true;
+  }
+  settle() {
+    super.settle();
+    if (this.dualCtx) {
+      BrushStub.settleCanvas(this.dualCtx.canvas);
+    }
+    if (this.primaryCtx) {
+      BrushStub.settleCanvas(this.primaryCtx.canvas);
+    }
+  }
+  primeDual() {
+    var v1_1 = this.dualCtx;
+    var v1_2 = this.dualPrime();
+    v1_1.save();
+    v1_1.setTransform(1, 0, 0, 1, 0, 0);
+    v1_1.clearRect(0, 0, v1_1.canvas.width, v1_1.canvas.height);
+    if (v1_2) {
+      v1_1.globalCompositeOperation = "source-over";
+      v1_1.globalAlpha = 1;
+      v1_1.fillStyle = v1_2;
+      v1_1.fillRect(0, 0, v1_1.canvas.width, v1_1.canvas.height);
+    }
+    v1_1.restore();
+  }
+  dualDepth() {
+    var v1_1 = Math.max(0, Math.min(100, parseFloat(this.getOption("dualdepth"))));
+    if (isFinite(v1_1)) {
+      return v1_1;
+    } else {
+      return 100;
+    }
+  }
+  primaryContext() {
+    return this.primaryCtx || this.contextSlate;
+  }
+  patchFor(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = NewClassL5961_brushStart.patchBlock;
+    var v1_6 = this.contextSlate.canvas;
+    var v1_7 = Math.min(v1_6.width, Math.ceil(v1_3 / v1_5) * v1_5);
+    var v1_8 = Math.min(v1_6.height, Math.ceil(v1_4 / v1_5) * v1_5);
+    return {
+      x: 0,
+      y: 0,
+      width: Math.max(1, v1_7),
+      height: Math.max(1, v1_8)
+    };
+  }
+  coverPatch(v1_1, v1_2, v1_3) {
+    if (this.patchLocked || !this.accumContext && !this.primaryCtx && !this.dualCtx) {
+      return;
+    }
+    var v1_4 = Math.ceil(v1_3 * Math.SQRT1_2) + 2;
+    this.coverRect({
+      x: v1_1 - v1_4,
+      y: v1_2 - v1_4,
+      width: v1_4 * 2,
+      height: v1_4 * 2
     });
   }
-  drawEnd(x, y, drawColor) {
+  coverRect(v1_1) {
+    var v1_2 = this.contextSlate.canvas;
+    var v1_3 = this.patch;
+    var v1_4 = NewClassL5961_brushStart.patchMargin;
+    var v1_5 = Math.max(0, v1_1.x - v1_4);
+    var v1_6 = Math.max(0, v1_1.y - v1_4);
+    var v1_7 = Math.min(v1_2.width, v1_1.x + v1_1.width + v1_4);
+    var v1_8 = Math.min(v1_2.height, v1_1.y + v1_1.height + v1_4);
+    if (v1_7 <= v1_5 || v1_8 <= v1_6 || v1_3 && v1_5 >= v1_3.x && v1_6 >= v1_3.y && v1_7 <= v1_3.x + v1_3.width && v1_8 <= v1_3.y + v1_3.height) {
+      return;
+    }
+    if (v1_3) {
+      v1_5 = Math.min(v1_5, v1_3.x);
+      v1_6 = Math.min(v1_6, v1_3.y);
+      v1_7 = Math.max(v1_7, v1_3.x + v1_3.width);
+      v1_8 = Math.max(v1_8, v1_3.y + v1_3.height);
+    }
+    this.resizePatch(this.patchFor(v1_5, v1_6, v1_7, v1_8));
+  }
+  patchCanvas(v1_1, v1_2, v1_3) {
+    if (!this.patch) {
+      var v1_4 = this.patchSeed || {
+        x: 0,
+        y: 0
+      };
+      this.patch = this.patchFor(v1_4.x - 1, v1_4.y - 1, v1_4.x + 1, v1_4.y + 1);
+    }
+    if (!this.scratches[v1_1]) {
+      this.patchRegrow(v1_1, v1_2, v1_3, null);
+    }
+    return this.scratches[v1_1].getContext("2d");
+  }
+  dualPrime() {
+    var v1_1 = this.dualDepth();
+    if (v1_1 < 100 && !this.getOption("dualinvert")) {
+      return "rgba(0, 0, 0, " + Math.round(100 - v1_1) / 100 + ")";
+    } else {
+      return null;
+    }
+  }
+  resizePatch(v1_1) {
+    var v1_2 = this.patch;
+    if (v1_2 && v1_2.x == v1_1.x && v1_2.y == v1_1.y && v1_2.width == v1_1.width && v1_2.height == v1_1.height) {
+      return;
+    }
+    this.patch = v1_1;
+    if (this.scratches.accumCanvas) {
+      this.accumContext = this.patchRegrow("accumCanvas", false, null, v1_2);
+      this.maskContext = this.patchRegrow("maskCanvas", false, "#000000", v1_2);
+      this.maskContext.globalCompositeOperation = "lighten";
+    }
+    if (this.scratches.primaryCanvas) {
+      this.primaryCtx = this.patchRegrow("primaryCanvas", false, null, v1_2);
+    }
+    if (this.scratches.dualCanvas) {
+      this.dualCtx = this.patchRegrow("dualCanvas", true, this.dualPrime(), v1_2);
+    }
+  }
+  patchRegrow(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = this.patch;
+    var v1_6 = this.scratches[v1_1] || null;
+    var v1_7 = v1_2 ? Math.ceil(v1_5.width / 2) : v1_5.width;
+    var v1_8 = v1_2 ? Math.ceil(v1_5.height / 2) : v1_5.height;
+    if (v1_6) {
+      delete this.scratches[v1_1];
+    }
+    var v1_9 = this.borrow(v1_1, v1_7, v1_8, true);
+    var v1_10 = v1_9.getContext("2d");
+    v1_10.setTransform(1, 0, 0, 1, 0, 0);
+    if (v1_3) {
+      v1_10.globalCompositeOperation = "source-over";
+      v1_10.globalAlpha = 1;
+      v1_10.fillStyle = v1_3;
+      v1_10.fillRect(0, 0, v1_7, v1_8);
+    }
+    if (v1_6 && v1_4) {
+      var v1_11 = v1_2 ? (v1_4.x - v1_5.x) / 2 : v1_4.x - v1_5.x;
+      var v1_12 = v1_2 ? (v1_4.y - v1_5.y) / 2 : v1_4.y - v1_5.y;
+      v1_10.save();
+      v1_10.beginPath();
+      v1_10.rect(v1_11, v1_12, v1_6.width, v1_6.height);
+      v1_10.clip();
+      v1_10.globalCompositeOperation = "copy";
+      v1_10.imageSmoothingEnabled = false;
+      v1_10.drawImage(v1_6, v1_11, v1_12);
+      v1_10.restore();
+      v1_6.width = v1_6.height = 0;
+    }
+    v1_10.setTransform(1, 0, 0, 1, v1_2 ? -v1_5.x / 2 : -v1_5.x, v1_2 ? -v1_5.y / 2 : -v1_5.y);
+    return v1_10;
+  }
+  dualAlong(v1_1, v1_2) {
+    var v1_3 = this.clicks[v1_1];
+    if (!v1_3) {
+      return;
+    }
+    var v1_4 = Math.max(10, Math.min(200, parseFloat(this.getOption("dualsize")) || 100)) / 100;
+    var v1_5 = Math.max(5, Math.min(200, parseFloat(this.getOption("dualspacing")) || 25)) / 100;
+    var v1_6 = Math.max(1, v1_2 * v1_4);
+    var v1_7 = Math.max(1, v1_6 * v1_5);
+    var v1_8 = v1_3.d !== undefined ? v1_3.d : 0;
+    var v1_9 = v1_1 > 0 ? this.clicks[v1_1 - 1] : v1_3;
+    var v1_10 = v1_9.d !== undefined ? v1_9.d : v1_8;
+    if (this.dualNext === null || this.dualNext === undefined) {
+      this.dualNext = v1_8;
+    }
+    for (var v1_11 = 0; v1_8 >= this.dualNext && v1_11 < 16; v1_11++) {
+      var v1_12 = v1_8 > v1_10 ? Math.max(0, Math.min(1, (this.dualNext - v1_10) / (v1_8 - v1_10))) : 1;
+      var v1_13 = v1_9.x + (v1_3.x - v1_9.x) * v1_12;
+      var v1_14 = v1_9.y + (v1_3.y - v1_9.y) * v1_12;
+      this.stampDualAt(this.dualStamps++, v1_13, v1_14, v1_6);
+      this.dualNext += v1_7;
+    }
+    if (v1_8 >= this.dualNext) {
+      this.dualNext = v1_8 + v1_7;
+    }
+  }
+  stampDualAt(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = Math.max(0, Math.min(150, parseFloat(this.getOption("dualscatter")) || 0)) / 100;
+    var v1_6 = Math.max(1, Math.min(4, parseInt(this.getOption("dualcount")) || 1));
+    var v1_7 = this.jitter("dualanglejitter", 180);
+    var v1_8 = this.getOption("dualdirection");
+    var v1_9 = this.directionTurn(v1_8) || 0;
+    var v1_10 = this.jitter("dualsizejitter", 100) / 100;
+    var v1_11 = this.dualCtx;
+    v1_11.imageSmoothingEnabled = true;
+    v1_11.imageSmoothingQuality = "low";
+    for (var v1_12 = 0; v1_12 < v1_6; v1_12++) {
+      var v1_13 = 0;
+      var v1_14 = 0;
+      for (var v1_15 = 0; v1_15 < 4; v1_15++) {
+        v1_13 = this.random(v1_1, 20 + v1_12 * 8 + v1_15 * 2) * 2 - 1;
+        v1_14 = this.random(v1_1, 21 + v1_12 * 8 + v1_15 * 2) * 2 - 1;
+        if (v1_13 * v1_13 + v1_14 * v1_14 <= 1) {
+          break;
+        }
+      }
+      var v1_16 = Math.max(1, v1_4 * (1 - v1_10 * this.random(v1_1, 70 + v1_12)));
+      var v1_17 = Math.round((v1_2 + v1_13 * v1_5 * v1_4) * 100) / 100;
+      var v1_18 = Math.round((v1_3 + v1_14 * v1_5 * v1_4) * 100) / 100;
+      var v1_19 = v1_9 + (this.random(v1_1, 60 + v1_12) * 2 - 1) * v1_7;
+      if (v1_8 == "random") {
+        v1_19 += this.random(v1_1, 90 + v1_12) * 360;
+      }
+      v1_19 = Math.round(v1_19 * 10) / 10;
+      var v1_20 = this.mipmapFor(this.dual, v1_16 / 2);
+      this.coverPatch(v1_17, v1_18, v1_16);
+      v1_11 = this.dualCtx;
+      v1_11.imageSmoothingEnabled = true;
+      v1_11.imageSmoothingQuality = "low";
+      v1_11.save();
+      v1_11.translate(v1_17 / 2, v1_18 / 2);
+      v1_11.rotate(v1_19 * Math.PI / 180);
+      v1_11.drawImage(v1_20, -v1_16 / 4, -v1_16 / 4, v1_16 / 2, v1_16 / 2);
+      v1_11.restore();
+      if (this.primaryCtx) {
+        this.growDirty(v1_17, v1_18, v1_16);
+      }
+    }
+  }
+  growDirty(v1_1, v1_2, v1_3) {
+    var v1_4 = Math.ceil(v1_3 * Math.SQRT1_2) + 2;
+    var v1_5 = Math.max(0, Math.floor(v1_1 - v1_4));
+    var v1_6 = Math.max(0, Math.floor(v1_2 - v1_4));
+    var v1_7 = Math.min(this.contextSlate.canvas.width, Math.ceil(v1_1 + v1_4));
+    var v1_8 = Math.min(this.contextSlate.canvas.height, Math.ceil(v1_2 + v1_4));
+    if (v1_7 <= v1_5 || v1_8 <= v1_6) {
+      return;
+    }
+    var v1_9 = this.liveDirty;
+    if (v1_9) {
+      v1_5 = Math.min(v1_5, v1_9.x);
+      v1_6 = Math.min(v1_6, v1_9.y);
+      v1_7 = Math.max(v1_7, v1_9.x + v1_9.width);
+      v1_8 = Math.max(v1_8, v1_9.y + v1_9.height);
+    }
+    this.liveDirty = {
+      x: v1_5,
+      y: v1_6,
+      width: v1_7 - v1_5,
+      height: v1_8 - v1_6
+    };
+  }
+  scheduleResolve() {
+    if (!this.primaryCtx || !this.liveDirty || this.liveFrame) {
+      return;
+    }
+    var v1_1 = this;
+    var v1_2 = function () {
+      if (v1_1.liveSkip > 0) {
+        v1_1.liveSkip--;
+        v1_1.liveFrame = requestAnimationFrame(v1_2);
+        return;
+      }
+      v1_1.liveFrame = null;
+      var v2_1 = performance.now();
+      v1_1.resolveStroke();
+      v1_1.liveSkip = Math.min(3, Math.floor((performance.now() - v2_1) / NewClassL5961_brushStart.liveBudget));
+    };
+    this.liveFrame = requestAnimationFrame(v1_2);
+  }
+  resolveStroke(v1_1, v1_2 = false) {
+    if (this.liveFrame) {
+      cancelAnimationFrame(this.liveFrame);
+      this.liveFrame = null;
+    }
+    var v1_3 = this.wetShare() > 0;
+    if (!this.primaryCtx) {
+      this.liveDirty = null;
+      if (v1_2 && v1_1 && v1_1.width > 0) {
+        if (v1_1.height > 0) {
+          if (this.dual) {
+            this.cutToDual(this.contextSlate, v1_1);
+          }
+          if (v1_3) {
+            this.wetEdges(v1_1, null);
+          }
+        }
+      }
+      return;
+    }
+    if (v1_2 && v1_3) {
+      if (v1_1) {
+        this.liveDirty = null;
+      }
+    }
+    if (v1_1 && this.liveDirty) {
+      var v1_4 = Math.min(v1_1.x, this.liveDirty.x);
+      var v1_5 = Math.min(v1_1.y, this.liveDirty.y);
+      var v1_6 = Math.max(v1_1.x + v1_1.width, this.liveDirty.x + this.liveDirty.width);
+      var v1_7 = Math.max(v1_1.y + v1_1.height, this.liveDirty.y + this.liveDirty.height);
+      v1_1 = {
+        x: v1_4,
+        y: v1_5,
+        width: v1_6 - v1_4,
+        height: v1_7 - v1_5
+      };
+    }
+    v1_1 = v1_1 || this.liveDirty;
+    this.liveDirty = null;
+    if (!v1_1 || v1_1.width <= 0 || v1_1.height <= 0) {
+      return;
+    }
+    var v1_8 = this.contextSlate;
+    if (v1_3) {
+      v1_1 = this.wetEdges(v1_1, this.primaryCtx.canvas);
+    } else {
+      v1_8.save();
+      v1_8.beginPath();
+      v1_8.rect(v1_1.x, v1_1.y, v1_1.width, v1_1.height);
+      v1_8.clip();
+      v1_8.globalAlpha = 1;
+      v1_8.globalCompositeOperation = "source-over";
+      v1_8.clearRect(v1_1.x, v1_1.y, v1_1.width, v1_1.height);
+      v1_8.drawImage(this.primaryCtx.canvas, v1_1.x - this.patch.x, v1_1.y - this.patch.y, v1_1.width, v1_1.height, v1_1.x, v1_1.y, v1_1.width, v1_1.height);
+      v1_8.restore();
+      if (this.dual) {
+        this.cutToDual(v1_8, v1_1);
+      }
+    }
+    if (!v1_2 && v1_1) {
+      if (this.paperDarkens()) {
+        this.pressPaper(v1_8, v1_1);
+      }
+    }
+  }
+  cutToDual(v1_1, v1_2, v1_3 = 0, v1_4 = 0) {
+    v1_1.save();
+    v1_1.beginPath();
+    v1_1.rect(v1_2.x - v1_3, v1_2.y - v1_4, v1_2.width, v1_2.height);
+    v1_1.clip();
+    v1_1.globalAlpha = 1;
+    v1_1.imageSmoothingEnabled = true;
+    v1_1.imageSmoothingQuality = "low";
+    if (this.getOption("dualinvert")) {
+      v1_1.globalAlpha = this.dualDepth() / 100;
+      v1_1.globalCompositeOperation = "destination-out";
+    } else {
+      v1_1.globalCompositeOperation = "destination-in";
+    }
+    v1_1.drawImage(this.dualCtx.canvas, (v1_2.x - this.patch.x) / 2, (v1_2.y - this.patch.y) / 2, v1_2.width / 2, v1_2.height / 2, v1_2.x - v1_3, v1_2.y - v1_4, v1_2.width, v1_2.height);
+    v1_1.restore();
+  }
+  wetShare() {
+    return Math.round(this.jitter("wetedges", 100) * 0.85) / 100;
+  }
+  wetReach() {
+    var v1_1 = parseFloat(this.getOption("size")) || 1;
+    return Math.max(2, Math.min(24, Math.round(v1_1 * 0.12)));
+  }
+  wetEdges(v1_1, v1_2) {
+    var v1_3 = this.wetReach();
+    var v1_4 = Math.max(1, Math.round(v1_3 / 2));
+    var v1_5 = this.contextSlate;
+    var v1_6 = v1_5.canvas.width;
+    var v1_7 = v1_5.canvas.height;
+    var v1_8 = function (v2_1, v2_2, v2_3) {
+      var v2_4 = v2_1.x - v2_2;
+      var v2_5 = v2_1.y - v2_2;
+      var v2_6 = v2_1.x + v2_1.width + v2_2;
+      var v2_7 = v2_1.y + v2_1.height + v2_2;
+      if (v2_3) {
+        v2_4 = Math.floor(v2_4 / v1_4) * v1_4;
+        v2_5 = Math.floor(v2_5 / v1_4) * v1_4;
+        v2_6 = Math.ceil(v2_6 / v1_4) * v1_4;
+        v2_7 = Math.ceil(v2_7 / v1_4) * v1_4;
+      } else {
+        v2_4 = Math.max(0, v2_4);
+        v2_5 = Math.max(0, v2_5);
+        v2_6 = Math.min(v1_6, v2_6);
+        v2_7 = Math.min(v1_7, v2_7);
+      }
+      return {
+        x: v2_4,
+        y: v2_5,
+        width: v2_6 - v2_4,
+        height: v2_7 - v2_5
+      };
+    };
+    var v1_9 = v1_8(v1_1, v1_3 * 2, false);
+    var v1_10 = v1_8(v1_9, v1_3 * 3, true);
+    if (v1_9.width <= 0 || v1_9.height <= 0) {
+      return null;
+    }
+    var v1_11 = v1_5.canvas;
+    if (v1_2) {
+      var v1_12 = this.borrow("wetScratch", v1_10.width, v1_10.height, true, true);
+      var v1_13 = v1_12.getContext("2d", {
+        willReadFrequently: true
+      });
+      v1_13.globalAlpha = 1;
+      v1_13.globalCompositeOperation = "source-over";
+      v1_13.clearRect(0, 0, v1_10.width, v1_10.height);
+      v1_13.drawImage(v1_2, v1_10.x - this.patch.x, v1_10.y - this.patch.y, v1_10.width, v1_10.height, 0, 0, v1_10.width, v1_10.height);
+      if (this.dual) {
+        this.cutToDual(v1_13, v1_10, v1_10.x, v1_10.y);
+      }
+      v1_5.save();
+      v1_5.globalAlpha = 1;
+      v1_5.globalCompositeOperation = "source-over";
+      v1_5.clearRect(v1_9.x, v1_9.y, v1_9.width, v1_9.height);
+      v1_5.drawImage(v1_12, v1_9.x - v1_10.x, v1_9.y - v1_10.y, v1_9.width, v1_9.height, v1_9.x, v1_9.y, v1_9.width, v1_9.height);
+      v1_5.restore();
+      v1_11 = v1_12;
+    }
+    var v1_14 = v1_10.width / v1_4;
+    var v1_15 = v1_10.height / v1_4;
+    var v1_16 = this.borrow("wetSmall", v1_14, v1_15, true, true);
+    var v1_17 = this.borrow("wetAcross", v1_14, v1_15, true, true);
+    var v1_18 = v1_16.getContext("2d", {
+      willReadFrequently: true
+    });
+    v1_18.globalCompositeOperation = "source-over";
+    v1_18.clearRect(0, 0, v1_14, v1_15);
+    v1_18.imageSmoothingEnabled = true;
+    v1_18.imageSmoothingQuality = "low";
+    if (v1_2) {
+      v1_18.drawImage(v1_11, 0, 0, v1_10.width, v1_10.height, 0, 0, v1_14, v1_15);
+    } else {
+      var v1_19 = v1_8(v1_10, 0, false);
+      if (v1_19.width > 0) {
+        if (v1_19.height > 0) {
+          v1_18.drawImage(v1_11, v1_19.x, v1_19.y, v1_19.width, v1_19.height, (v1_19.x - v1_10.x) / v1_4, (v1_19.y - v1_10.y) / v1_4, v1_19.width / v1_4, v1_19.height / v1_4);
+        }
+      }
+    }
+    var v1_20 = function (v2_1, v2_2, v2_3) {
+      v2_1.globalAlpha = 1;
+      v2_1.globalCompositeOperation = "source-over";
+      v2_1.clearRect(0, 0, v1_14, v1_15);
+      v2_1.globalCompositeOperation = "lighter";
+      v2_1.globalAlpha = 0.2;
+      v2_1.imageSmoothingEnabled = false;
+      for (var v2_4 = -2; v2_4 <= 2; v2_4++) {
+        v2_1.drawImage(v2_2, 0, 0, v1_14, v1_15, v2_3 ? v2_4 : 0, v2_3 ? 0 : v2_4, v1_14, v1_15);
+      }
+      v2_1.globalAlpha = 1;
+      v2_1.globalCompositeOperation = "source-over";
+    };
+    v1_20(v1_17.getContext("2d", {
+      willReadFrequently: true
+    }), v1_16, true);
+    v1_20(v1_18, v1_17, false);
+    v1_5.save();
+    v1_5.beginPath();
+    v1_5.rect(v1_9.x, v1_9.y, v1_9.width, v1_9.height);
+    v1_5.clip();
+    v1_5.globalCompositeOperation = "destination-out";
+    v1_5.globalAlpha = this.wetShare();
+    v1_5.imageSmoothingEnabled = true;
+    v1_5.imageSmoothingQuality = "low";
+    v1_5.drawImage(v1_16, 0, 0, v1_14, v1_15, v1_10.x, v1_10.y, v1_10.width, v1_10.height);
+    v1_5.restore();
+    return v1_9;
+  }
+  drawTip(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6, v1_7, v1_8) {
+    v1_1.imageSmoothingEnabled = true;
+    v1_1.imageSmoothingQuality = "low";
+    var v1_9 = Math.max(5, Math.min(100, parseFloat(this.getOption("roundness")) || 100)) / 100;
+    if (v1_7 !== undefined) {
+      if (v1_7 !== null) {
+        v1_9 = Math.max(0.05, v1_9 * Math.max(0.05, Math.min(1, v1_7)));
+      }
+    }
+    if (v1_6 !== null && v1_6 !== undefined || v1_9 < 1 || v1_8) {
+      var v1_10 = (parseFloat(v1_6) || 0) * (Math.PI / 180);
+      v1_1.save();
+      v1_1.translate(v1_3, v1_4);
+      v1_1.rotate(v1_10);
+      if (v1_8) {
+        v1_1.scale(v1_8 & 1 ? -1 : 1, v1_8 & 2 ? -1 : 1);
+      }
+      v1_1.drawImage(v1_2, -v1_5 / 2, -v1_5 * v1_9 / 2, v1_5, v1_5 * v1_9);
+      v1_1.restore();
+    } else {
+      v1_1.drawImage(v1_2, v1_3 - v1_5 / 2, v1_4 - v1_5 / 2, v1_5, v1_5);
+    }
+  }
+  setupOpacity(v1_1) {
+    this.opacityMode = v1_1 && this.pressureAffects("opacity");
+    if (!this.opacityMode) {
+      return;
+    }
+    var v1_2 = !this.scratches.accumCanvas;
+    this.accumContext = this.patchCanvas("accumCanvas", false, null);
+    this.maskContext = this.patchCanvas("maskCanvas", false, "#000000");
+    if (v1_2) {
+      this.opacityRect = null;
+      this.dirtyRect = null;
+    }
+    this.resetOpacity();
+  }
+  resetOpacity() {
+    var v1_1 = this.opacityRect;
+    if (v1_1) {
+      this.accumContext.clearRect(v1_1.x, v1_1.y, v1_1.width, v1_1.height);
+      this.maskContext.globalCompositeOperation = "source-over";
+      this.maskContext.fillStyle = "#000000";
+      this.maskContext.fillRect(v1_1.x, v1_1.y, v1_1.width, v1_1.height);
+    }
+    this.maskContext.globalCompositeOperation = "lighten";
+    this.opacityRect = null;
+    this.dirtyRect = null;
+  }
+  pressureTip(v1_1, v1_2) {
+    if (!v1_1.coverageTip) {
+      var v1_3 = document.createElement("canvas");
+      v1_3.width = v1_1.width;
+      v1_3.height = v1_1.height;
+      var v1_4 = v1_3.getContext("2d", {
+        willReadFrequently: true
+      });
+      v1_4.drawImage(v1_1, 0, 0);
+      var v1_5 = v1_4.getImageData(0, 0, v1_1.width, v1_1.height);
+      var v1_6 = v1_5.data;
+      for (var v1_7 = 0; v1_7 < v1_6.length; v1_7 += 4) {
+        v1_6[v1_7] = v1_6[v1_7 + 1] = v1_6[v1_7 + 3];
+        v1_6[v1_7 + 2] = 0;
+        v1_6[v1_7 + 3] = 255;
+      }
+      v1_4.putImageData(v1_5, 0, 0);
+      v1_1.coverageTip = v1_3;
+    }
+    var v1_8 = Math.round(v1_2 * 255);
+    if (!v1_1.opacityTip) {
+      v1_1.opacityTip = document.createElement("canvas");
+      v1_1.opacityTip.width = v1_1.width;
+      v1_1.opacityTip.height = v1_1.height;
+      v1_1.opacityTipContext = v1_1.opacityTip.getContext("2d", {
+        willReadFrequently: true
+      });
+    }
+    var v1_9 = v1_1.opacityTip;
+    var v1_4 = v1_1.opacityTipContext;
+    if (v1_9.opacity !== v1_8) {
+      v1_4.globalCompositeOperation = "copy";
+      v1_4.drawImage(v1_1.coverageTip, 0, 0);
+      if (v1_8 < 255) {
+        v1_4.globalCompositeOperation = "multiply";
+        v1_4.fillStyle = "rgb(" + v1_8 + ",255,255)";
+        v1_4.fillRect(0, 0, v1_9.width, v1_9.height);
+      }
+      v1_4.globalCompositeOperation = "source-over";
+      v1_9.opacity = v1_8;
+    }
+    return v1_9;
+  }
+  growOpacityRect(v1_1, v1_2, v1_3) {
+    var v1_4 = Math.ceil(v1_3 * Math.SQRT1_2) + 2;
+    var v1_5 = this.contextSlate.canvas.width;
+    var v1_6 = this.contextSlate.canvas.height;
+    var v1_7 = Math.max(0, Math.floor(v1_1 - v1_4));
+    var v1_8 = Math.max(0, Math.floor(v1_2 - v1_4));
+    var v1_9 = Math.min(v1_5, Math.ceil(v1_1 + v1_4));
+    var v1_10 = Math.min(v1_6, Math.ceil(v1_2 + v1_4));
+    if (v1_9 <= v1_7 || v1_10 <= v1_8) {
+      return;
+    }
+    var v1_11 = function (v2_1) {
+      if (!v2_1) {
+        return {
+          x: v1_7,
+          y: v1_8,
+          width: v1_9 - v1_7,
+          height: v1_10 - v1_8
+        };
+      }
+      var v2_2 = Math.min(v2_1.x, v1_7);
+      var v2_3 = Math.min(v2_1.y, v1_8);
+      var v2_4 = Math.max(v2_1.x + v2_1.width, v1_9);
+      var v2_5 = Math.max(v2_1.y + v2_1.height, v1_10);
+      return {
+        x: v2_2,
+        y: v2_3,
+        width: v2_4 - v2_2,
+        height: v2_5 - v2_3
+      };
+    };
+    this.dirtyRect = v1_11(this.dirtyRect);
+    this.opacityRect = v1_11(this.opacityRect);
+  }
+  resolveOpacity() {
+    var v1_1 = this.dirtyRect;
+    if (!this.opacityMode || !v1_1) {
+      return;
+    }
+    this.dirtyRect = null;
+    var v1_2 = this.patch;
+    var v1_3 = this.accumContext.getImageData(v1_1.x - v1_2.x, v1_1.y - v1_2.y, v1_1.width, v1_1.height);
+    var v1_4 = this.maskContext.getImageData(v1_1.x - v1_2.x, v1_1.y - v1_2.y, v1_1.width, v1_1.height).data;
+    var v1_5 = v1_3.data;
+    for (var v1_6 = 0; v1_6 < v1_5.length; v1_6 += 4) {
+      var v1_7 = v1_4[v1_6 + 1];
+      v1_5[v1_6 + 3] = v1_7 > 0 ? v1_5[v1_6 + 3] * Math.min(1, v1_4[v1_6] / v1_7) : 0;
+    }
+    if (this.primaryCtx) {
+      this.primaryCtx.putImageData(v1_3, v1_1.x - v1_2.x, v1_1.y - v1_2.y);
+    } else {
+      this.contextSlate.putImageData(v1_3, v1_1.x, v1_1.y);
+    }
+  }
+  drawEnd(v1_1, v1_2, v1_3) {
+    this.finishCurve();
+    if (!this.firstStamped) {
+      this.stampFirst();
+    }
+    this.taperEnd();
     this.composite();
   }
-  colorChange(drawColor) {
-    this.cache(this.getOption("size"), this.getOption("tint"), drawColor);
-  }
-  optionChange(type, size) {
-    if (type == "blendmode") {
-      this.surface.slate.canvas.css("mix-blend-mode", size);
-    } else if (type == "blur") {
-      this.contextSlate.filter = "blur(" + size + "px)";
-    } else if (type == "size") {
-      this.cache(size, this.getOption("tint"), this.surface.drawColor);
-    } else if (type == "tint") {
-      this.cache(this.getOption("size"), size, this.surface.drawColor);
+  taperEnd() {
+    var v1_1 = this.jitter("taperstart", 300);
+    var v1_2 = this.jitter("taperend", 300);
+    var v1_3 = this.getBrushCache();
+    if (v1_2 <= 0 && v1_1 <= 0 || !v1_3 || this.clicks.length == 0 || this.clicks[0].d === undefined) {
+      return;
     }
-    if (type != "rotationvalue") {
-      var clickCount = this.clicks.length;
-      if (clickCount > 0) {
-        var point = new Point(this.clicks[clickCount - 1].x, this.clicks[clickCount - 1].y);
+    var v1_4 = this.clicks[this.clicks.length - 1].d || 0;
+    var v1_5 = Math.min(1, v1_4 * 0.8 / (v1_1 + v1_2));
+    var v1_6 = v1_1 * v1_5;
+    var v1_7 = v1_2 * v1_5;
+    var v1_8 = v1_5 < 1 ? Math.min(1, v1_4 / Math.max(1, parseFloat(this.getOption("size")) || 1)) : 1;
+    if (v1_5 >= 1 && v1_2 <= 0) {
+      return;
+    }
+    var v1_9 = v1_5 < 1 ? -Infinity : v1_4 - v1_7;
+    var v1_10 = this;
+    var v1_11 = function (v2_1) {
+      return 1 - (1 - v1_10.taper(v2_1)) * v1_8;
+    };
+    var v1_12 = function (v2_1) {
+      var v2_2 = v2_1.s === undefined ? 1 : v2_1.s;
+      if (v2_1.d === undefined) {
+        return v2_2;
+      }
+      if (v1_5 < 1) {
+        if (v2_1.d < v1_1) {
+          v2_2 = Math.min(1, v2_2 / v1_10.taper(v2_1.d / v1_1) * (v1_6 > 0 ? v1_11(v2_1.d / v1_6) : 1));
+        }
+      }
+      if (v1_7 > 0) {
+        if (v2_1.d > v1_4 - v1_7) {
+          v2_2 *= v1_11((v1_4 - v2_1.d) / v1_7);
+        }
+      }
+      return v2_2;
+    };
+    var v1_13 = function (v2_1, v2_2) {
+      var v2_3 = v2_1.s === undefined ? 1 : v2_1.s;
+      return Math.ceil(v2_2 * Math.max(v2_3, v1_12(v2_1)) * Math.SQRT1_2) + 2;
+    };
+    var v1_14 = Infinity;
+    var v1_15 = Infinity;
+    var v1_16 = -Infinity;
+    var v1_17 = -Infinity;
+    var v1_18 = [];
+    for (var v1_19 = 0; v1_19 < this.clicks.length; v1_19++) {
+      var v1_20 = this.clicks[v1_19];
+      if (v1_20.d !== undefined && v1_20.d > v1_9) {
+        var v1_21 = v1_13(v1_20, this.stampSize(v1_20.p));
+        v1_14 = Math.min(v1_14, v1_20.x - v1_21);
+        v1_15 = Math.min(v1_15, v1_20.y - v1_21);
+        v1_16 = Math.max(v1_16, v1_20.x + v1_21);
+        v1_17 = Math.max(v1_17, v1_20.y + v1_21);
+        v1_18.push(v1_19);
+      }
+    }
+    if (v1_18.length == 0) {
+      return;
+    }
+    var v1_22 = this.contextSlate.canvas.width;
+    var v1_23 = this.contextSlate.canvas.height;
+    var v1_24 = {
+      x: Math.max(0, Math.floor(v1_14)),
+      y: Math.max(0, Math.floor(v1_15))
+    };
+    v1_24.width = Math.min(v1_22, Math.ceil(v1_16)) - v1_24.x;
+    v1_24.height = Math.min(v1_23, Math.ceil(v1_17)) - v1_24.y;
+    if (v1_24.width <= 0 || v1_24.height <= 0) {
+      return;
+    }
+    this.coverRect(v1_24);
+    this.patchLocked = true;
+    var v1_25 = this.opacityMode ? [this.accumContext, this.maskContext] : [this.primaryContext()];
+    if (this.opacityMode) {
+      this.accumContext.clearRect(v1_24.x, v1_24.y, v1_24.width, v1_24.height);
+      this.maskContext.globalCompositeOperation = "source-over";
+      this.maskContext.fillStyle = "#000000";
+      this.maskContext.fillRect(v1_24.x, v1_24.y, v1_24.width, v1_24.height);
+      this.maskContext.globalCompositeOperation = "lighten";
+    } else {
+      this.primaryContext().clearRect(v1_24.x, v1_24.y, v1_24.width, v1_24.height);
+    }
+    for (var v1_26 = 0; v1_26 < v1_25.length; v1_26++) {
+      v1_25[v1_26].save();
+      v1_25[v1_26].beginPath();
+      v1_25[v1_26].rect(v1_24.x, v1_24.y, v1_24.width, v1_24.height);
+      v1_25[v1_26].clip();
+    }
+    for (var v1_19 = 0; v1_19 < this.clicks.length; v1_19++) {
+      var v1_20 = this.clicks[v1_19];
+      var v1_27 = this.stampSize(v1_20.p);
+      var v1_21 = v1_13(v1_20, v1_27);
+      if (v1_20.x + v1_21 < v1_24.x || v1_20.x - v1_21 > v1_24.x + v1_24.width || v1_20.y + v1_21 < v1_24.y || v1_20.y - v1_21 > v1_24.y + v1_24.height) {
+        continue;
+      }
+      var v1_28 = v1_12(v1_20);
+      this.stamp(v1_3, v1_20.x, v1_20.y, v1_20.p, v1_20.a, v1_28, v1_20.o, v1_20.r, v1_20.f, v1_20.c);
+    }
+    for (var v1_26 = 0; v1_26 < v1_25.length; v1_26++) {
+      v1_25[v1_26].restore();
+    }
+    this.patchLocked = false;
+    if (this.opacityMode) {
+      this.dirtyRect = v1_24;
+      this.resolveOpacity();
+    }
+    this.resolveStroke(v1_24);
+  }
+  colorChange(v1_1) {
+    this.cache(this.getOption("size"), this.getOption("tint"), v1_1);
+  }
+  optionChange(v1_1, v1_2) {
+    if (v1_1 == "blendmode") {
+      this.surface.slate.canvas.css("mix-blend-mode", v1_2);
+    } else {
+      if (v1_1 == "size") {
+        this.cache(v1_2, this.getOption("tint"), this.surface.drawColor);
+      } else {
+        if (v1_1 == "tint") {
+          this.cache(this.getOption("size"), v1_2, this.surface.drawColor);
+        }
+      }
+    }
+    if (v1_1 == "pressure" && this.perPointPressure) {
+      return;
+    }
+    if (v1_1 != "rotationvalue" && v1_1 != "seed" && v1_1 != "mixcolor") {
+      var v1_3 = this.clicks.length;
+      if (v1_3 > 0) {
+        var v1_4 = this.clicks[v1_3 - 1];
         this.composite();
-        this.addClick(point.x, point.y);
+        this.setupOpacity(this.perPointPressure);
+        this.setupDual();
+        this.showPaper();
+        this.addClick(v1_4.x, v1_4.y, v1_4.p);
       }
     }
   }
@@ -9307,112 +13121,556 @@ class BrushCustom extends BrushStub {
         blur: 0,
         linedash: []
       });
-      var self = this;
-      loadImage(this.surface.slate.getData()).then(img => {
-        var ctx = room.board.getContext(self.surface.currentLayer);
-        var globalAlpha = ctx.globalAlpha;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, 0, 0);
-        self.clearSlate();
-        self.removeClicks();
-        self.compositing = false;
-      });
+      var v1_1 = room.board.getContext(this.surface.currentLayer);
+      var v1_2 = this.strokeRect();
+      v1_1.imageSmoothingEnabled = false;
+      this.resolveStroke(v1_2, true);
+      this.pressPaper(this.contextSlate, v1_2);
+      if (v1_2 && v1_2.width > 0) {
+        if (v1_2.height > 0) {
+          v1_1.drawImage(this.surface.slate.canvas[0], v1_2.x, v1_2.y, v1_2.width, v1_2.height, v1_2.x, v1_2.y, v1_2.width, v1_2.height);
+        }
+      }
+      this.clearSlate();
+      this.removeClicks();
+      this.showPaper(false);
+      this.compositing = false;
     }
   }
-  addClick(x, y) {
-    this.clicks.push({
-      x: x,
-      y: y
-    });
+  addClick(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = {
+      x: v1_1,
+      y: v1_2
+    };
+    if (this.perPointPressure) {
+      v1_5.p = v1_3;
+    }
+    if (v1_4) {
+      this.setClickDab(v1_5, v1_4);
+    }
+    this.clicks.push(v1_5);
+  }
+  setClickDab(v1_1, v1_2) {
+    if (v1_2.angle !== undefined) {
+      if (v1_2.angle !== null) {
+        v1_1.a = v1_2.angle;
+      }
+    }
+    if (v1_2.size !== 1) {
+      v1_1.s = v1_2.size;
+    }
+    if (v1_2.opacity !== 1) {
+      v1_1.o = v1_2.opacity;
+    }
+    if (v1_2.roundness !== undefined) {
+      if (v1_2.roundness !== 1) {
+        v1_1.r = v1_2.roundness;
+      }
+    }
+    if (v1_2.flip) {
+      v1_1.f = v1_2.flip;
+    }
+    if (v1_2.color) {
+      v1_1.c = v1_2.color;
+    }
+    if (v1_2.along !== undefined) {
+      if (this.jitter("taperend", 300) > 0 || this.jitter("taperstart", 300) > 0 || this.dual) {
+        v1_1.d = Math.round(v1_2.along * 10) / 10;
+      }
+    }
   }
   removeClicks() {
     this.clicks = [];
   }
   clearSlate() {
     this.contextSlate.clearRect(0, 0, this.contextSlate.canvas.width, this.contextSlate.canvas.height);
+    if (this.primaryCtx) {
+      this.primaryCtx.save();
+      this.primaryCtx.setTransform(1, 0, 0, 1, 0, 0);
+      this.primaryCtx.clearRect(0, 0, this.primaryCtx.canvas.width, this.primaryCtx.canvas.height);
+      this.primaryCtx.restore();
+    }
+    if (this.dual) {
+      this.primeDual();
+    }
+    this.liveDirty = null;
+    if (this.opacityMode) {
+      this.resetOpacity();
+    }
   }
   cancel() {
     this.clearSlate();
     this.removeClicks();
+    this.showPaper(false);
   }
   getSync() {
-    var options = {
-      clicks: this.clicks
+    var v1_1 = {
+      clicks: this.clicks,
+      state: {
+        distance: this.distance,
+        path: this.pathTravelled,
+        pressure: this.lastPressure,
+        heading: [this.headingX, this.headingY, this.headingAngle, this.headingTravelled, this.initialHeading],
+        stamps: this.stampCount,
+        pose: this.surface.pointPose,
+        curve: this.curveMid && this.curveLast ? [this.curveMid.x, this.curveMid.y, this.curveMid.p, this.curveLast.x, this.curveLast.y, this.curveLast.p] : null
+      }
     };
-    return options;
+    return v1_1;
   }
-  setSync(syncData) {
-    this.clicks = syncData.clicks;
+  setSync(v1_1) {
+    this.clicks = v1_1.clicks;
     this.redraw();
+    var v1_2 = v1_1.state;
+    if (v1_2 && typeof v1_2 == "object") {
+      var v1_3 = function (v3_1, v3_2) {
+        if (typeof v3_1 == "number" && !isNaN(v3_1)) {
+          return v3_1;
+        } else {
+          return v3_2;
+        }
+      };
+      this.distance = v1_3(v1_2.distance, this.distance);
+      this.pathTravelled = v1_3(v1_2.path, this.pathTravelled);
+      this.lastPressure = v1_3(v1_2.pressure, this.lastPressure);
+      this.stampCount = v1_3(v1_2.stamps, this.stampCount);
+      if (v1_2.pose !== undefined) {
+        this.surface.setPose(v1_2.pose);
+      }
+      if (Array.isArray(v1_2.heading)) {
+        if (v1_2.heading.length == 5) {
+          this.headingX = v1_3(v1_2.heading[0], this.headingX);
+          this.headingY = v1_3(v1_2.heading[1], this.headingY);
+          this.headingAngle = v1_2.heading[2] === null ? null : v1_3(v1_2.heading[2], this.headingAngle);
+          this.headingTravelled = v1_3(v1_2.heading[3], this.headingTravelled);
+          this.initialHeading = v1_2.heading[4] === null ? null : v1_3(v1_2.heading[4], this.initialHeading);
+        }
+      }
+      if (Array.isArray(v1_2.curve) && v1_2.curve.length == 6) {
+        if (v1_2.curve.slice(0, 2).concat(v1_2.curve.slice(3, 5)).every(v4_1 => typeof v4_1 == "number" && isFinite(v4_1))) {
+          this.curveMid = {
+            x: v1_2.curve[0],
+            y: v1_2.curve[1],
+            p: v1_3(v1_2.curve[2], undefined)
+          };
+          this.curveLast = {
+            x: v1_2.curve[3],
+            y: v1_2.curve[4],
+            p: v1_3(v1_2.curve[5], undefined)
+          };
+        }
+      }
+    }
   }
   redraw() {
-    var brushCache = this.getBrushCache();
-    if (brushCache) {
-      var size = this.getOption("size");
+    var v1_1 = this.getBrushCache();
+    if (v1_1) {
+      var v1_2 = this.getOption("size");
+      this.perPointPressure = this.clicks.some(v3_1 => v3_1.p !== undefined);
+      if (this.clicks.length > 0) {
+        this.patchSeed = {
+          x: this.clicks[0].x,
+          y: this.clicks[0].y
+        };
+      }
+      this.setupOpacity(this.perPointPressure);
+      this.setupDual();
+      this.showPaper();
+      var v1_3 = this.strokeRect();
+      if (v1_3) {
+        this.coverRect(v1_3);
+      }
       this.clearSlate();
       this.surface.slate.setCanvasProperties({
         linejoin: "round",
         linecap: "round",
-        linewidth: size,
+        linewidth: v1_2,
         strokestyle: this.surface.drawColor,
         alpha: 1,
         blendmode: "normal",
         blur: 0,
         linedash: []
       });
-      for (var i = 0; i < this.clicks.length; i++) {
-        this.contextSlate.drawImage(brushCache, this.clicks[i].x - size / 2, this.clicks[i].y - size / 2);
+      for (var v1_4 = 0; v1_4 < this.clicks.length; v1_4++) {
+        var v1_5 = this.clicks[v1_4];
+        this.stamp(v1_1, v1_5.x, v1_5.y, v1_5.p, v1_5.a, v1_5.s, v1_5.o, v1_5.r, v1_5.f, v1_5.c);
+        if (this.dual) {
+          this.dualAlong(v1_4, this.stampSize(v1_5.p) * (v1_5.s === undefined ? 1 : v1_5.s));
+        }
+      }
+      this.resolveOpacity();
+      this.resolveStroke();
+      this.stampCount = this.clicks.length;
+      this.firstStamped = this.clicks.length > 0;
+      this.pathTravelled = this.clicks.length > 0 && this.clicks[this.clicks.length - 1].d !== undefined ? this.clicks[this.clicks.length - 1].d : 0;
+      this.firstPressureSettled = true;
+      this.pendingSegments = [];
+      this.curveMid = null;
+      this.curveLast = null;
+      this.headingX = 0;
+      this.headingY = 0;
+      this.headingTravelled = 0;
+      this.headingAngle = null;
+      this.initialHeading = null;
+      this.distance = 0;
+      this.lastPressure = this.clicks.length > 0 ? this.clicks[this.clicks.length - 1].p : undefined;
+      var v1_6 = this.clicks.length;
+      if (v1_6 > 1) {
+        var v1_7 = this.clicks[0];
+        var v1_8 = this.clicks[v1_6 - 1];
+        var v1_9 = function (v4_1, v4_2) {
+          return (v4_1.x - v4_2.x) * (v4_1.x - v4_2.x) + (v4_1.y - v4_2.y) * (v4_1.y - v4_2.y) >= 256;
+        };
+        var v1_10 = this.clicks[1];
+        for (var v1_11 = 1; v1_11 < v1_6 && !v1_9(v1_7, v1_10); v1_11++) {
+          v1_10 = this.clicks[v1_11];
+        }
+        var v1_12 = this.clicks[v1_6 - 2];
+        for (var v1_11 = v1_6 - 2; v1_11 >= 0 && !v1_9(v1_8, v1_12); v1_11--) {
+          v1_12 = this.clicks[v1_11];
+        }
+        this.initialHeading = Math.atan2(v1_10.y - v1_7.y, v1_10.x - v1_7.x) * 180 / Math.PI;
+        this.headingX = v1_8.x - v1_12.x;
+        this.headingY = v1_8.y - v1_12.y;
+        this.headingAngle = Math.atan2(this.headingY, this.headingX) * 180 / Math.PI;
+        this.headingTravelled = Infinity;
       }
     }
   }
 }
-class BrushBlur extends BrushStub {
-  constructor(surface) {
-    super(surface);
+NewClassL5961_brushStart.patchBlock = 256;
+NewClassL5961_brushStart.patchMargin = 4;
+NewClassL5961_brushStart.sharedTipLimit = 40;
+NewClassL5961_brushStart.sharedLevelLimit = 8;
+NewClassL5961_brushStart.tipDataLimit = 300000;
+NewClassL5961_brushStart.tipSideLimit = 512;
+NewClassL5961_brushStart.pendingLimit = 3000;
+NewClassL5961_brushStart.variantLimit = 96;
+NewClassL5961_brushStart.strokeStamp = 2147483646;
+NewClassL5961_brushStart.paletteSize = 12;
+NewClassL5961_brushStart.liveBudget = 5;
+NewClassL5961_brushStart.defaultTip = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIwAAACMCAYAAACuwEE+AAAEs2lUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iWE1QIENvcmUgNS41LjAiPgogPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4KICA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIgogICAgeG1sbnM6dGlmZj0iaHR0cDovL25zLmFkb2JlLmNvbS90aWZmLzEuMC8iCiAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyIKICAgIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIKICAgIHhtbG5zOnhtcD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLyIKICAgIHhtbG5zOnhtcE1NPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvbW0vIgogICAgeG1sbnM6c3RFdnQ9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZUV2ZW50IyIKICAgdGlmZjpJbWFnZUxlbmd0aD0iMTQwIgogICB0aWZmOkltYWdlV2lkdGg9IjE0MCIKICAgdGlmZjpSZXNvbHV0aW9uVW5pdD0iMiIKICAgdGlmZjpYUmVzb2x1dGlvbj0iNzIuMCIKICAgdGlmZjpZUmVzb2x1dGlvbj0iNzIuMCIKICAgZXhpZjpQaXhlbFhEaW1lbnNpb249IjE0MCIKICAgZXhpZjpQaXhlbFlEaW1lbnNpb249IjE0MCIKICAgZXhpZjpDb2xvclNwYWNlPSIxIgogICBwaG90b3Nob3A6Q29sb3JNb2RlPSIzIgogICBwaG90b3Nob3A6SUNDUHJvZmlsZT0ic1JHQiBJRUM2MTk2Ni0yLjEiCiAgIHhtcDpNb2RpZnlEYXRlPSIyMDIwLTExLTE3VDIwOjM4OjUzKzAxOjAwIgogICB4bXA6TWV0YWRhdGFEYXRlPSIyMDIwLTExLTE3VDIwOjM4OjUzKzAxOjAwIj4KICAgPHhtcE1NOkhpc3Rvcnk+CiAgICA8cmRmOlNlcT4KICAgICA8cmRmOmxpCiAgICAgIHN0RXZ0OmFjdGlvbj0icHJvZHVjZWQiCiAgICAgIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFmZmluaXR5IFBob3RvIDEuOC41IgogICAgICBzdEV2dDp3aGVuPSIyMDIwLTExLTE3VDIwOjM4OjUzKzAxOjAwIi8+CiAgICA8L3JkZjpTZXE+CiAgIDwveG1wTU06SGlzdG9yeT4KICA8L3JkZjpEZXNjcmlwdGlvbj4KIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+Cjw/eHBhY2tldCBlbmQ9InIiPz67eRoLAAABgmlDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kb8vQ1EUxz8tUpSUMBgMjZQJoZKGxVChJBjaSvxa2ue1lbT18t4TEavE2oREWPwa+AtYJWaJhBCJmAxmwoI857VN2oiem3PP537vPSf3ngvOaFrJGNV9kMmaejgU9M7OzXtdL7hppoUu6mKKoU1FxqJUtM97HHa87bFrVT73r7mXVEMBR63wsKLppvC48OSaqdm8I9yqpGJLwmfC3bpcUPjO1uMFfrU5WeBvm/VoeAScTcLeZBnHy1hJ6RlheTm+THpVKd7HfkmDmp2JSOwQb8cgTIggXiYYZYQA/QzJHKAHP72yokJ+Xz5/mhXJVWTWWEdnmSQpTLpFXZXqqsSE6KqMNOt2///21UgM+AvVG4JQ82xZ753g2oafnGV9HVnWzzFUPcFltpS/cgiDH6LnSprvADybcH5V0uK7cLEFbY9aTI/lpSpxZyIBb6fQOActN1C/UOhZcZ+TB4huyFddw94+dMl5z+IvXrln4of+4VAAAAAJcEhZcwAACxMAAAsTAQCanBgAAANhSURBVHic7d1JctwwEETRbN//zvbC0Q6ZwQFJTFXAfweQQNaPIjcSP9rH784//9P554ew6kX2jqPUcvd3lQuKEsiT9Pc78wVkieRKynuf8dDZQzlKNYMsh10tkivh5xH9gLuEchR2LlEPtmsoR+HmE+1AhHIuzJyiHIRQykyf1/QDiFhcU2c285cTSp0ps5sVDLG0MXx+M4IhlraGznDkLyOUvobMclQwxDJG93mOCIZYxuo6097BEMsc3ebaMxhimavLbHsFQywxNJ9vj2CIJZamM24dDLHE1GzOLYMhltiazLpVMMSSQ/W8WwRDLLlUzbw2GGLJ6fXca4Ihltxezf5X61NgbW83DNtlDfb83wRDLGuxGnCDIZY1FXfAOwwszoZhu6ytqIXSYIhlD4898EiCpWTDsF32ctsEGwaWpw3DdtnTZRdsGFjuNgzbZW+nbbBhYLnaMGwXSCd9sGFgIRhYzh5JPI7w03+NsGFgOW4YtgvO/OuEDQMLwcDy85HE4wh3PhIbBiaCgYVgYPm+w/D+ghIfNgwsBAMLwcBCMLB8xAsvDGwYWAgGFoKBhWBgIRhYCAYWgoGFYGAhGFgIBhaCgYVgYCEYWAgGFoKBhWBgIRhYCAYWgoGFYGAhGFgIBhaCgYU/xoeDP8aHh2BgIRhYCAYW/osmSvFfNOEjGFgIBhY+ToESfJwC7xAMLHyRDU/4Ihve4zPEuMNniFGHYGC5eiRJPJZ2d9oGGwaWuw0jsWV2ddkFGwaWpw0jsWV2c9sEGwaWkg0jsWV28dgDGwaW0g0jsWVWV9SCE4xENKsq7oBHEizuhpHYMquxGngTjEQ0q7Dn/zYYiWiyezV73mFgqdkwElsmq9dzrw1GIppsqmbeIhiJaLKonnerYCSiia7JrFsGIxFNVM3m3DoYiWiiaTrjHsFIRBNF8/n2CkYimtm6zLZnMBLRzNJtrr2DkYhmtK4zHRGMRDSjdJ/nqGAkoultyCxHBvNFOG0NneGMYCSiaWX4/GYFIxFNrSmzmxnMF+F4ps4sQjAS0ZSaPq/pBzggnHNh5hTmIAeE81e4+YQ70MGu4YSdS9iDHewSTvh5hD/gidXiSTWDVIc9yB5Oynuf8tAnssST/n6nv4ALUQJa7v4ud0E3eke0xb38A+bPUcfvZyaFAAAAAElFTkSuQmCC";
+
+class NewClassL8750_brushStart extends BrushStub {
+  constructor(v1_1) {
+    super(v1_1);
     this.lastX;
     this.lastY;
-    this.advCanvas;
     this.options = {};
     this.options.size = new SizeOption();
+    this.options.blurstrength = new BlurstrengthOption();
+    this.options.pressure = new PressureOption([true, 1]);
+    this.options.pressuretarget = new NewClassL2306(["none", "size"]);
     this.options.cursor = new CursorOption("square");
   }
   brushStart() {
-    this.advCanvas = new AdvancedCanvas(this.getOption("size"), this.getOption("size"));
     this.surface.cursor.changePointer(this.getOption("cursor"));
   }
   brushStop() {
-    this.advCanvas.remove();
+    this.buffers = null;
   }
-  optionChanged(type, cursor) {
-    if (type == "cursor") {
-      this.surface.cursor.changePointer(cursor);
+  optionChanged(v1_1, v1_2) {
+    if (v1_1 == "cursor") {
+      this.surface.cursor.changePointer(v1_2);
     }
   }
-  drawStart(x, y, drawColor) {
-    this.drawBlur(x, y);
-    this.lastX = x;
-    this.lastY = y;
+  drawStart(v1_1, v1_2, v1_3) {
+    this.startPressure = this.surface.pointPressure;
+    this.firstBlurred = this.startPressure === undefined;
+    if (this.firstBlurred) {
+      this.blurDabs([{
+        x: v1_1,
+        y: v1_2,
+        size: this.dabSize(undefined)
+      }]);
+    }
+    this.lastX = v1_1;
+    this.lastY = v1_2;
   }
-  drawStep(point, point2, drawColor) {
-    if (this.getDistance(point.x, point.y, this.lastX, this.lastY) >= this.getOption("size") / 4) {
-      this.drawBlur(point.x, point.y);
-      this.lastX = point.x;
-      this.lastY = point.y;
+  drawStep(v1_1, v1_2, v1_3) {
+    var v1_4 = this.surface.pointPressure;
+    var v1_5 = [];
+    if (!this.firstBlurred) {
+      this.firstBlurred = true;
+      v1_5.push({
+        x: this.lastX,
+        y: this.lastY,
+        size: this.dabSize(v1_4 === undefined ? this.startPressure : Math.min(this.startPressure, v1_4))
+      });
+    }
+    var v1_6 = this.dabSize(v1_4);
+    var v1_7 = v1_2.x - this.lastX;
+    var v1_8 = v1_2.y - this.lastY;
+    var v1_9 = Math.sqrt(v1_7 * v1_7 + v1_8 * v1_8);
+    var v1_10 = Math.max(4, Math.floor(NewClassL8750_brushStart.dabBudget / (v1_6 * v1_6)));
+    var v1_11 = Math.max(1, v1_6 / 4, v1_9 / v1_10);
+    for (var v1_12 = 0; v1_9 >= v1_11 && v1_12 < 200; v1_12++) {
+      this.lastX += v1_7 / v1_9 * v1_11;
+      this.lastY += v1_8 / v1_9 * v1_11;
+      v1_5.push({
+        x: Math.round(this.lastX * 100) / 100,
+        y: Math.round(this.lastY * 100) / 100,
+        size: v1_6
+      });
+      v1_7 = v1_2.x - this.lastX;
+      v1_8 = v1_2.y - this.lastY;
+      v1_9 = Math.sqrt(v1_7 * v1_7 + v1_8 * v1_8);
+    }
+    this.blurDabs(v1_5);
+  }
+  drawEnd(v1_1, v1_2, v1_3) {
+    if (!this.firstBlurred) {
+      this.firstBlurred = true;
+      this.blurDabs([{
+        x: this.lastX,
+        y: this.lastY,
+        size: this.dabSize(this.startPressure)
+      }]);
     }
   }
-  drawBlur(lastX2, lastY2) {
-    var imageData = room.board.getImageData(this.surface.currentLayer, lastX2 - this.getOption("size") / 2, lastY2 - this.getOption("size") / 2, this.getOption("size"), this.getOption("size"));
-    var ctx = room.board.getContext(this.surface.currentLayer);
-    this.advCanvas.changeSize(this.getOption("size"), this.getOption("size"));
-    this.advCanvas.putImageData(imageData);
-    this.advCanvas.blur(1);
-    ctx.putImageData(this.advCanvas.getImageData(), lastX2 - this.getOption("size") / 2, lastY2 - this.getOption("size") / 2);
+  dabSize(v1_1) {
+    if (v1_1 !== undefined && v1_1 !== null && this.pressureAffects("size")) {
+      return Math.max(2, Math.round(this.getOption("size") * v1_1));
+    }
+    return Math.max(2, Math.round(this.getOption("size")));
+  }
+  buffer(v1_1, v1_2) {
+    var v1_3 = this.buffers || (this.buffers = {});
+    if (!v1_3[v1_1] || v1_3[v1_1].length < v1_2) {
+      v1_3[v1_1] = new Float32Array(v1_2);
+    }
+    return v1_3[v1_1];
+  }
+  blurDabs(v1_1) {
+    var v1_2 = room.board.getContext(this.surface.currentLayer);
+    var v1_3 = v1_2.canvas.width;
+    var v1_4 = v1_2.canvas.height;
+    var v1_5 = Math.max(1, Math.min(10, parseFloat(this.getOption("blurstrength")) || 3));
+    var v1_6 = Math.ceil(v1_5 * 3) + 1;
+    var v1_7 = v1_5 >= 3 ? Math.max(1, Math.floor(v1_5 / 1.5)) : 1;
+    var v1_8 = Infinity;
+    var v1_9 = Infinity;
+    var v1_10 = -Infinity;
+    var v1_11 = -Infinity;
+    for (var v1_12 = 0; v1_12 < v1_1.length; v1_12++) {
+      var v1_13 = v1_1[v1_12].size / 2 + v1_6 + v1_7 * 2;
+      v1_8 = Math.min(v1_8, v1_1[v1_12].x - v1_13);
+      v1_9 = Math.min(v1_9, v1_1[v1_12].y - v1_13);
+      v1_10 = Math.max(v1_10, v1_1[v1_12].x + v1_13);
+      v1_11 = Math.max(v1_11, v1_1[v1_12].y + v1_13);
+    }
+    v1_8 = Math.max(0, Math.floor(v1_8 / v1_7) * v1_7);
+    v1_9 = Math.max(0, Math.floor(v1_9 / v1_7) * v1_7);
+    v1_10 = Math.min(v1_3, Math.ceil(v1_10 / v1_7) * v1_7);
+    v1_11 = Math.min(v1_4, Math.ceil(v1_11 / v1_7) * v1_7);
+    var v1_14 = v1_10 - v1_8;
+    var v1_15 = v1_11 - v1_9;
+    if (v1_14 <= 0 || v1_15 <= 0) {
+      return;
+    }
+    var v1_16 = this.borrow("blurArea", v1_14, v1_15, true, true);
+    var v1_17 = v1_16.getContext("2d");
+    v1_17.globalCompositeOperation = "copy";
+    v1_17.drawImage(v1_2.canvas, v1_8, v1_9, v1_14, v1_15, 0, 0, v1_14, v1_15);
+    v1_17.globalCompositeOperation = "source-over";
+    var v1_18 = v1_17.getImageData(0, 0, v1_14, v1_15);
+    var v1_19 = v1_18.data;
+    var v1_20 = v1_14 * v1_15;
+    var v1_21 = this.buffer("paint", v1_20 * 4);
+    for (var v1_22 = 0; v1_22 < v1_20 * 4; v1_22 += 4) {
+      var v1_23 = v1_19[v1_22 + 3] / 255;
+      v1_21[v1_22] = v1_19[v1_22] * v1_23;
+      v1_21[v1_22 + 1] = v1_19[v1_22 + 1] * v1_23;
+      v1_21[v1_22 + 2] = v1_19[v1_22 + 2] * v1_23;
+      v1_21[v1_22 + 3] = v1_19[v1_22 + 3];
+    }
+    var v1_24 = new Uint8Array(v1_20);
+    for (var v1_12 = 0; v1_12 < v1_1.length; v1_12++) {
+      this.blurDab(v1_21, v1_24, v1_8, v1_9, v1_14, v1_15, v1_1[v1_12], v1_5, v1_6, v1_7);
+    }
+    var v1_25 = v1_14;
+    var v1_26 = v1_15;
+    var v1_27 = -1;
+    var v1_28 = -1;
+    for (var v1_29 = 0; v1_29 < v1_20; v1_29++) {
+      if (!v1_24[v1_29]) {
+        continue;
+      }
+      var v1_22 = v1_29 * 4;
+      var v1_30 = Math.max(0, Math.min(255, v1_21[v1_22 + 3]));
+      var v1_31 = Math.round(v1_30);
+      v1_19[v1_22 + 3] = v1_31;
+      for (var v1_32 = 0; v1_32 < 3; v1_32++) {
+        v1_19[v1_22 + v1_32] = v1_31 > 0 ? Math.max(0, Math.min(255, Math.round(v1_21[v1_22 + v1_32] * 255 / v1_30))) : 0;
+      }
+      var v1_33 = v1_29 % v1_14;
+      var v1_34 = (v1_29 - v1_33) / v1_14;
+      v1_25 = Math.min(v1_25, v1_33);
+      v1_26 = Math.min(v1_26, v1_34);
+      v1_27 = Math.max(v1_27, v1_33);
+      v1_28 = Math.max(v1_28, v1_34);
+    }
+    if (v1_27 < 0) {
+      return;
+    }
+    v1_17.putImageData(v1_18, 0, 0, v1_25, v1_26, v1_27 - v1_25 + 1, v1_28 - v1_26 + 1);
+    v1_2.save();
+    v1_2.setTransform(1, 0, 0, 1, 0, 0);
+    v1_2.globalAlpha = 1;
+    v1_2.filter = "none";
+    v1_2.globalCompositeOperation = "source-over";
+    v1_2.imageSmoothingEnabled = false;
+    v1_2.clearRect(v1_8 + v1_25, v1_9 + v1_26, v1_27 - v1_25 + 1, v1_28 - v1_26 + 1);
+    v1_2.drawImage(v1_16, v1_25, v1_26, v1_27 - v1_25 + 1, v1_28 - v1_26 + 1, v1_8 + v1_25, v1_9 + v1_26, v1_27 - v1_25 + 1, v1_28 - v1_26 + 1);
+    v1_2.restore();
+  }
+  blurDab(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6, v1_7, v1_8, v1_9, v1_10) {
+    var v1_11 = v1_7.size / 2;
+    var v1_12 = NewClassL8750_brushStart.tipTable;
+    var v1_13 = (v1_12.length - 1) / (v1_11 * v1_11);
+    var v1_14 = 1 / (v1_10 * v1_10);
+    var v1_15 = Math.ceil(v1_5 / v1_10);
+    var v1_16 = Math.ceil(v1_6 / v1_10);
+    var v1_17 = Math.max(0, Math.floor((v1_7.x - v1_11 - v1_9 - v1_3) / v1_10));
+    var v1_18 = Math.max(0, Math.floor((v1_7.y - v1_11 - v1_9 - v1_4) / v1_10));
+    var v1_19 = Math.min(v1_15, Math.ceil((v1_7.x + v1_11 + v1_9 - v1_3) / v1_10));
+    var v1_20 = Math.min(v1_16, Math.ceil((v1_7.y + v1_11 + v1_9 - v1_4) / v1_10));
+    var v1_21 = v1_19 - v1_17;
+    var v1_22 = v1_20 - v1_18;
+    if (v1_21 <= 0 || v1_22 <= 0) {
+      return;
+    }
+    var v1_23 = this.buffer("tipPaint", v1_21 * v1_22 * 4).fill(0, 0, v1_21 * v1_22 * 4);
+    var v1_24 = this.buffer("tipSum", v1_21 * v1_22).fill(0, 0, v1_21 * v1_22);
+    var v1_25 = Math.min(v1_5, v1_19 * v1_10);
+    var v1_26 = Math.min(v1_6, v1_20 * v1_10);
+    for (var v1_27 = v1_18 * v1_10; v1_27 < v1_26; v1_27++) {
+      var v1_28 = v1_4 + v1_27 + 0.5 - v1_7.y;
+      var v1_29 = (v1_27 / v1_10 | 0) - v1_18;
+      for (var v1_30 = v1_17 * v1_10; v1_30 < v1_25; v1_30++) {
+        var v1_31 = v1_3 + v1_30 + 0.5 - v1_7.x;
+        var v1_32 = (v1_31 * v1_31 + v1_28 * v1_28) * v1_13;
+        var v1_33 = v1_32 < v1_12.length - 1 ? v1_12[v1_32 | 0] : 0;
+        if (v1_33 <= 0) {
+          continue;
+        }
+        var v1_34 = v1_29 * v1_21 + (v1_30 / v1_10 | 0) - v1_17;
+        var v1_35 = (v1_27 * v1_5 + v1_30) * 4;
+        var v1_36 = v1_33 * v1_14;
+        v1_24[v1_34] += v1_36;
+        v1_23[v1_34 * 4] += v1_36 * v1_1[v1_35];
+        v1_23[v1_34 * 4 + 1] += v1_36 * v1_1[v1_35 + 1];
+        v1_23[v1_34 * 4 + 2] += v1_36 * v1_1[v1_35 + 2];
+        v1_23[v1_34 * 4 + 3] += v1_36 * v1_1[v1_35 + 3];
+      }
+    }
+    this.gauss(v1_23, v1_21, v1_22, 4, v1_8 / v1_10);
+    this.gauss(v1_24, v1_21, v1_22, 1, v1_8 / v1_10);
+    var v1_37 = Math.max(0, Math.floor(v1_7.x - v1_11) - v1_3);
+    var v1_38 = Math.max(0, Math.floor(v1_7.y - v1_11) - v1_4);
+    var v1_39 = Math.min(v1_5, Math.ceil(v1_7.x + v1_11) - v1_3);
+    var v1_40 = Math.min(v1_6, Math.ceil(v1_7.y + v1_11) - v1_4);
+    for (var v1_27 = v1_38; v1_27 < v1_40; v1_27++) {
+      var v1_28 = v1_4 + v1_27 + 0.5 - v1_7.y;
+      var v1_41 = Math.max(0, Math.min(v1_22 - 1, (v1_27 + 0.5) / v1_10 - 0.5 - v1_18));
+      var v1_42 = Math.floor(v1_41);
+      var v1_43 = Math.min(v1_22 - 1, v1_42 + 1);
+      var v1_44 = v1_41 - v1_42;
+      for (var v1_30 = v1_37; v1_30 < v1_39; v1_30++) {
+        var v1_31 = v1_3 + v1_30 + 0.5 - v1_7.x;
+        var v1_32 = (v1_31 * v1_31 + v1_28 * v1_28) * v1_13;
+        var v1_33 = v1_32 < v1_12.length - 1 ? v1_12[v1_32 | 0] : 0;
+        if (v1_33 <= 0) {
+          continue;
+        }
+        var v1_45 = Math.max(0, Math.min(v1_21 - 1, (v1_30 + 0.5) / v1_10 - 0.5 - v1_17));
+        var v1_46 = Math.floor(v1_45);
+        var v1_47 = Math.min(v1_21 - 1, v1_46 + 1);
+        var v1_48 = v1_45 - v1_46;
+        var v1_49 = v1_42 * v1_21 + v1_46;
+        var v1_50 = v1_42 * v1_21 + v1_47;
+        var v1_51 = v1_43 * v1_21 + v1_46;
+        var v1_52 = v1_43 * v1_21 + v1_47;
+        var v1_53 = (1 - v1_48) * (1 - v1_44);
+        var v1_54 = v1_48 * (1 - v1_44);
+        var v1_55 = (1 - v1_48) * v1_44;
+        var v1_56 = v1_48 * v1_44;
+        var v1_57 = v1_24[v1_49] * v1_53 + v1_24[v1_50] * v1_54 + v1_24[v1_51] * v1_55 + v1_24[v1_52] * v1_56;
+        var v1_35 = (v1_27 * v1_5 + v1_30) * 4;
+        for (var v1_58 = 0; v1_58 < 4; v1_58++) {
+          var v1_59 = v1_23[v1_49 * 4 + v1_58] * v1_53 + v1_23[v1_50 * 4 + v1_58] * v1_54 + v1_23[v1_51 * 4 + v1_58] * v1_55 + v1_23[v1_52 * 4 + v1_58] * v1_56;
+          v1_1[v1_35 + v1_58] += v1_33 * (v1_59 - v1_1[v1_35 + v1_58] * v1_57);
+        }
+        v1_2[v1_27 * v1_5 + v1_30] = 1;
+      }
+    }
+  }
+  gauss(v1_1, v1_2, v1_3, v1_4, v1_5) {
+    var v1_6 = this.buffer("gauss" + v1_4, v1_2 * v1_3 * v1_4);
+    var v1_7 = NewClassL8750_brushStart.boxes(v1_5);
+    for (var v1_8 = 0; v1_8 < v1_7.length; v1_8++) {
+      if (v1_7[v1_8] > 0) {
+        NewClassL8750_brushStart.box(v1_1, v1_6, v1_3, v1_2, v1_4, v1_7[v1_8], v1_4, v1_2 * v1_4);
+        NewClassL8750_brushStart.box(v1_6, v1_1, v1_2, v1_3, v1_4, v1_7[v1_8], v1_2 * v1_4, v1_4);
+      }
+    }
+  }
+  static box(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6, v1_7, v1_8) {
+    var v1_9 = 1 / (v1_6 * 2 + 1);
+    for (var v1_10 = 0; v1_10 < v1_3; v1_10++) {
+      for (var v1_11 = 0; v1_11 < v1_5; v1_11++) {
+        var v1_12 = v1_10 * v1_8 + v1_11;
+        var v1_13 = 0;
+        for (var v1_14 = 0; v1_14 <= v1_6 && v1_14 < v1_4; v1_14++) {
+          v1_13 += v1_1[v1_12 + v1_14 * v1_7];
+        }
+        for (var v1_14 = 0; v1_14 < v1_4; v1_14++) {
+          v1_2[v1_12 + v1_14 * v1_7] = v1_13 * v1_9;
+          if (v1_14 - v1_6 >= 0) {
+            v1_13 -= v1_1[v1_12 + (v1_14 - v1_6) * v1_7];
+          }
+          if (v1_14 + v1_6 + 1 < v1_4) {
+            v1_13 += v1_1[v1_12 + (v1_14 + v1_6 + 1) * v1_7];
+          }
+        }
+      }
+    }
+  }
+  static boxes(v1_1) {
+    var v1_2 = Math.sqrt(v1_1 * 12 * v1_1 / 3 + 1);
+    var v1_3 = Math.floor(v1_2);
+    if (v1_3 % 2 == 0) {
+      v1_3--;
+    }
+    var v1_4 = v1_3 + 2;
+    var v1_5 = Math.round((v1_1 * 12 * v1_1 - v1_3 * 3 * v1_3 - v1_3 * 12 - 9) / (-4 * v1_3 - 4));
+    var v1_6 = [];
+    for (var v1_7 = 0; v1_7 < 3; v1_7++) {
+      v1_6.push(Math.max(0, ((v1_7 < v1_5 ? v1_3 : v1_4) - 1) / 2));
+    }
+    return v1_6;
+  }
+  releaseScratch() {
+    super.releaseScratch();
+    this.buffers = null;
   }
 }
+NewClassL8750_brushStart.dabBudget = 40000;
+NewClassL8750_brushStart.tipTable = function () {
+  var v1 = new Float32Array(1025);
+  for (var v2 = 0; v2 <= 1024; v2++) {
+    var v3 = Math.sqrt(v2 / 1024);
+    v1[v2] = v3 >= 1 ? 0 : v3 <= 0.5 ? 1 - v3 * 0.3 : v3 <= 0.8 ? 0.85 - (v3 - 0.5) / 0.3 * 0.5 : 0.35 - (v3 - 0.8) / 0.2 * 0.35;
+  }
+  return v1;
+}();
+
 class BrushPixel extends BrushStub {
   constructor(surface) {
     super(surface);
     this.clicks = [];
+    this.clickCells = new Set();
+    this.erasedCells = new Set();
     this.options = {};
     this.options.size = new SizeOption();
     this.options.drawgrid = new DrawGridOption(true);
@@ -9431,35 +13689,29 @@ class BrushPixel extends BrushStub {
   drawStart(x, y, drawColor) {
     this.setupSlate();
     this.removeClicks();
+    this.erasedCells.clear();
     var size = this.getOption("size");
     var x2 = Math.floor(x / size);
     var y2 = Math.floor(y / size);
-    this.addClick(x2, y2);
     if (this.getOption("erasermode")) {
-      this.composite();
-      this.drawGrid();
+      this.eraseCell(x2, y2);
     } else {
+      this.addClick(x2, y2);
       this.contextSlate.fillRect(x2 * size, y2 * size, size, size);
     }
   }
   drawStep(point, point2, drawColor) {
     var size = this.getOption("size");
-    var line = [];
-    if (this.getOption("erasermode")) {
-      line.push(new Point(point2.x, point2.y));
-    } else {
-      line = this.calculateLine(point.x, point.y, point2.x, point2.y);
-    }
+    var line = this.calculateLine(point.x, point.y, point2.x, point2.y);
     var self = this;
     $.each(line, function (key, point) {
       var x = Math.floor(point.x / size);
       var y = Math.floor(point.y / size);
-      if (!self.clickExists(x, y)) {
-        self.addClick(x, y);
-        if (self.getOption("erasermode")) {
-          self.composite();
-          self.drawGrid();
-        } else {
+      if (self.getOption("erasermode")) {
+        self.eraseCell(x, y);
+      } else {
+        if (!self.clickExists(x, y)) {
+          self.addClick(x, y);
           self.contextSlate.fillRect(x * size, y * size, size, size);
         }
       }
@@ -9474,6 +13726,7 @@ class BrushPixel extends BrushStub {
     }
   }
   drawEnd(x, y, drawColor) {
+    this.erasedCells.clear();
     this.composite();
     this.clearSlate();
     this.drawGrid();
@@ -9483,17 +13736,14 @@ class BrushPixel extends BrushStub {
       x: x,
       y: y
     });
+    this.clickCells.add(x + "," + y);
   }
   removeClicks() {
     this.clicks = [];
+    this.clickCells.clear();
   }
   clickExists(x, y) {
-    for (var i = 0; i < this.clicks.length; i++) {
-      if (this.clicks[i].x == x && this.clicks[i].y == y) {
-        return true;
-      }
-    }
-    return false;
+    return this.clickCells.has(x + "," + y);
   }
   optionChanged(type, cursor) {
     if (type == "size") {
@@ -9514,9 +13764,16 @@ class BrushPixel extends BrushStub {
       this.surface.cursor.changePointer(cursor);
     }
   }
-  composite() {
+  eraseCell(x, y) {
+    var key = y * 65536 + x;
+    if (this.erasedCells.has(key)) {
+      return;
+    }
+    this.erasedCells.add(key);
     var size = this.getOption("size");
-
+    this.layerContext().fillRect(x * size, y * size, size, size);
+  }
+  layerContext() {
     // Determine the blend mode:
     // - If eraser mode is on, use destination-out (eraser takes precedence)
     // - If lock transparency is on, use source-atop
@@ -9534,7 +13791,11 @@ class BrushPixel extends BrushStub {
       blur: 0,
       linedash: []
     });
-    var ctx = room.board.getContext(this.surface.currentLayer);
+    return room.board.getContext(this.surface.currentLayer);
+  }
+  composite() {
+    var size = this.getOption("size");
+    var ctx = this.layerContext();
     for (var i = 0; i < this.clicks.length; i++) {
       ctx.fillRect(this.clicks[i].x * size, this.clicks[i].y * size, size, size);
     }
@@ -9595,9 +13856,11 @@ class BrushPixel extends BrushStub {
     return this.surface.isMyself && this.getOption("drawgrid");
   }
 }
+
 class Component {
   constructor() {}
 }
+
 class UIComponent extends Component {
   constructor(container) {
     super();
@@ -9622,6 +13885,7 @@ class UIComponent extends Component {
   }
   focus() {}
 }
+
 class ContextMenu extends UIComponent {
   constructor(container) {
     super(container);
@@ -10138,6 +14402,7 @@ class ContextMenu extends UIComponent {
     return -1;
   }
 }
+
 class Slider extends UIComponent {
   constructor(container, value = 10, max = 20, step = 1, labelCallback = null, namespace = "slider") {
     super(container);
@@ -10149,6 +14414,8 @@ class Slider extends UIComponent {
     this.selectedArea = $("<div />");
     this.selectedArea.addClass("fmSelectedArea");
     this.namespace = namespace;
+    Slider.instances = (Slider.instances || 0) + 1;
+    this.documentNamespace = namespace + "Slider" + Slider.instances;
     this.container.empty();
     this.container.append(this.thumb);
     this.container.append(this.selectedArea);
@@ -10187,7 +14454,7 @@ class Slider extends UIComponent {
         }
       }
     });
-    $(document).on(UI.pointerEvent("move", this.namespace), function (event) {
+    $(document).on(UI.pointerEvent("move", this.documentNamespace), function (event) {
       if (!self.readOnly) {
         if (self.isDragging) {
           if (self.steps > 1) {
@@ -10206,7 +14473,7 @@ class Slider extends UIComponent {
         }
       }
     });
-    $(document).on(UI.pointerEvent("up", this.namespace), function (event) {
+    $(document).on(UI.pointerEvent("up", this.documentNamespace), function (event) {
       event.preventDefault();
       if (!self.readOnly) {
         if (self.isDragging) {
@@ -10333,13 +14600,14 @@ class Slider extends UIComponent {
   destroy() {
     this.thumb.off("." + this.namespace);
     this.container.off("." + this.namespace);
-    $(document).off("." + this.namespace);
+    $(document).off("." + this.documentNamespace);
     this.container.empty();
   }
   focus() {
     UI.setFocusElement(this);
   }
 }
+
 class SliderCheck extends UIComponent {
   constructor(container, html = "", value = 10, max = 20, step = 1, value2 = null, labelCallback = null, namespace = "slidercheck") {
     super(container);
@@ -10397,6 +14665,1151 @@ class SliderCheck extends UIComponent {
     UI.setFocusElement(this);
   }
 }
+
+class NewClassL10220_setValue {
+  constructor(v1_1) {
+    this.container = $(v1_1);
+    this.canvas = $('<canvas class="curveEditorCanvas"></canvas>');
+    this.container.append(this.canvas);
+    this.value = "normal";
+    this.points = NewClassL1920_presets.pointsOf("normal");
+    this.edited = false;
+    this.dragging = -1;
+    this.marker = null;
+    this.padding = 14;
+    this.maxPoints = 10;
+    this.bindEvents();
+    this.draw();
+  }
+  setValue(v1_1) {
+    this.value = NewClassL1920_presets.normalise(v1_1);
+    this.points = NewClassL1920_presets.pointsOf(this.value);
+    this.edited = false;
+    this.draw();
+  }
+  currentValue() {
+    if (this.edited) {
+      return {
+        points: this.points.map(v3_1 => v3_1.slice())
+      };
+    } else {
+      return this.value;
+    }
+  }
+  setMarker(v1_1) {
+    this.marker = v1_1;
+    this.draw();
+  }
+  bindEvents() {
+    var v1_1 = this;
+    var v1_2 = this.canvas[0];
+    v1_2.addEventListener("pointerdown", function (v2_1) {
+      if (v2_1.button !== 0) {
+        return;
+      }
+      v2_1.preventDefault();
+      v2_1.stopPropagation();
+      var v2_2 = v1_1.toCurve(v2_1);
+      var v2_3 = v1_1.pointAt(v2_1);
+      if (v2_3 < 0 && v2_2.inside) {
+        if (v1_1.points.length < v1_1.maxPoints) {
+          v2_3 = v1_1.addPoint(v2_2.x, v2_2.y);
+        }
+      }
+      if (v2_3 >= 0) {
+        v1_1.dragging = v2_3;
+        v1_2.setPointerCapture(v2_1.pointerId);
+        v1_1.movePoint(v2_3, v2_2.x, v2_2.y);
+      }
+    });
+    v1_2.addEventListener("pointermove", function (v2_1) {
+      if (v1_1.dragging < 0) {
+        v1_2.style.cursor = v1_1.pointAt(v2_1) >= 0 ? "grab" : "crosshair";
+        return;
+      }
+      v2_1.preventDefault();
+      v2_1.stopPropagation();
+      var v2_2 = v1_1.toCurve(v2_1);
+      v1_1.movePoint(v1_1.dragging, v2_2.x, v2_2.y);
+    });
+    var v1_3 = function (v2_1) {
+      if (v1_1.dragging < 0) {
+        return;
+      }
+      v1_1.dragging = -1;
+      v1_1.changed("curveChanged");
+    };
+    v1_2.addEventListener("pointerup", v1_3);
+    v1_2.addEventListener("pointercancel", v1_3);
+    var v1_4 = function (v2_1) {
+      v2_1.preventDefault();
+      v2_1.stopPropagation();
+      var v2_2 = v1_1.pointAt(v2_1);
+      if (v2_2 > 0) {
+        if (v2_2 < v1_1.points.length - 1) {
+          v1_1.edited = true;
+          v1_1.points.splice(v2_2, 1);
+          v1_1.draw();
+          v1_1.changed("curveChanged");
+        }
+      }
+    };
+    v1_2.addEventListener("dblclick", v1_4);
+    v1_2.addEventListener("contextmenu", v1_4);
+    if (window.ResizeObserver) {
+      this.observer = new ResizeObserver(function () {
+        v1_1.draw();
+      });
+      this.observer.observe(this.container[0]);
+    } else {
+      $(window).on("resize.curveEditor", function () {
+        v1_1.draw();
+      });
+    }
+  }
+  destroy() {
+    if (this.observer) {
+      this.observer.disconnect();
+    }
+    $(window).off("resize.curveEditor");
+  }
+  changed(v1_1) {
+    var v1_2 = jQuery.Event(v1_1);
+    v1_2.points = this.points.map(v2_1 => v2_1.slice());
+    $(this).triggerHandler(v1_2);
+  }
+  addPoint(v1_1, v1_2) {
+    var v1_3 = 1;
+    while (v1_3 < this.points.length - 1 && this.points[v1_3][0] < v1_1) {
+      v1_3++;
+    }
+    this.edited = true;
+    this.points.splice(v1_3, 0, [v1_1, v1_2]);
+    return v1_3;
+  }
+  movePoint(v1_1, v1_2, v1_3) {
+    var v1_4 = this.points.length - 1;
+    var v1_5 = 0.02;
+    if (v1_1 == 0) {
+      v1_2 = 0;
+    } else {
+      if (v1_1 == v1_4) {
+        v1_2 = 1;
+      } else {
+        v1_2 = Math.max(this.points[v1_1 - 1][0] + v1_5, Math.min(this.points[v1_1 + 1][0] - v1_5, v1_2));
+      }
+    }
+    v1_3 = Math.max(0, Math.min(1, v1_3));
+    this.edited = true;
+    this.points[v1_1] = [v1_2, v1_3];
+    for (var v1_6 = v1_1 + 1; v1_6 <= v1_4; v1_6++) {
+      this.points[v1_6][1] = Math.max(this.points[v1_6][1], v1_3);
+    }
+    for (var v1_6 = v1_1 - 1; v1_6 >= 0; v1_6--) {
+      this.points[v1_6][1] = Math.min(this.points[v1_6][1], v1_3);
+    }
+    this.draw();
+    this.changed("curveChanging");
+  }
+  toCurve(v1_1) {
+    var v1_2 = this.canvas[0].getBoundingClientRect();
+    var v1_3 = v1_2.width - this.padding * 2;
+    var v1_4 = (v1_1.clientX - v1_2.left - this.padding) / v1_3;
+    var v1_5 = 1 - (v1_1.clientY - v1_2.top - this.padding) / v1_3;
+    return {
+      x: Math.max(0, Math.min(1, v1_4)),
+      y: Math.max(0, Math.min(1, v1_5)),
+      inside: v1_4 >= -0.02 && v1_4 <= 1.02 && v1_5 >= -0.02 && v1_5 <= 1.02
+    };
+  }
+  pointAt(v1_1) {
+    var v1_2 = this.canvas[0].getBoundingClientRect();
+    var v1_3 = v1_2.width - this.padding * 2;
+    var v1_4 = -1;
+    var v1_5 = 12;
+    for (var v1_6 = 0; v1_6 < this.points.length; v1_6++) {
+      var v1_7 = v1_2.left + this.padding + this.points[v1_6][0] * v1_3;
+      var v1_8 = v1_2.top + this.padding + (1 - this.points[v1_6][1]) * v1_3;
+      var v1_9 = Math.hypot(v1_1.clientX - v1_7, v1_1.clientY - v1_8);
+      if (v1_9 < v1_5) {
+        v1_4 = v1_6;
+        v1_5 = v1_9;
+      }
+    }
+    return v1_4;
+  }
+  colours() {
+    var v1_1 = getComputedStyle(this.container[0]).color || "#cccccc";
+    var v1_2 = v1_1;
+    var v1_3 = this.container.closest(".dynamicDialogArea").find(".btn-success").first();
+    if (v1_3.length) {
+      var v1_4 = getComputedStyle(v1_3[0]).backgroundColor;
+      if (v1_4 && v1_4 != "rgba(0, 0, 0, 0)") {
+        if (v1_4 != "transparent") {
+          v1_2 = v1_4;
+        }
+      }
+    }
+    return {
+      ink: v1_1,
+      accent: v1_2
+    };
+  }
+  draw() {
+    var v1_1 = this.canvas[0];
+    var v1_2 = this.container.width() || 240;
+    var v1_3 = Math.max(160, Math.min(260, v1_2));
+    var v1_4 = window.devicePixelRatio || 1;
+    v1_1.style.width = v1_3 + "px";
+    v1_1.style.height = v1_3 + "px";
+    if (v1_1.width != Math.round(v1_3 * v1_4)) {
+      v1_1.width = Math.round(v1_3 * v1_4);
+      v1_1.height = Math.round(v1_3 * v1_4);
+    }
+    var v1_5 = v1_1.getContext("2d");
+    v1_5.setTransform(v1_4, 0, 0, v1_4, 0, 0);
+    v1_5.clearRect(0, 0, v1_3, v1_3);
+    var v1_6 = this.colours();
+    var v1_7 = this.padding;
+    var v1_8 = v1_3 - v1_7 * 2;
+    var v1_9 = v2_1 => v1_7 + v2_1 * v1_8;
+    var v1_10 = v2_1 => v1_7 + (1 - v2_1) * v1_8;
+    v1_5.save();
+    v1_5.strokeStyle = v1_6.ink;
+    v1_5.lineWidth = 1;
+    v1_5.globalAlpha = 0.15;
+    for (var v1_11 = 0; v1_11 <= 4; v1_11++) {
+      var v1_12 = v1_11 / 4;
+      v1_5.beginPath();
+      v1_5.moveTo(v1_9(0), v1_10(v1_12));
+      v1_5.lineTo(v1_9(1), v1_10(v1_12));
+      v1_5.moveTo(v1_9(v1_12), v1_10(0));
+      v1_5.lineTo(v1_9(v1_12), v1_10(1));
+      v1_5.stroke();
+    }
+    v1_5.globalAlpha = 0.35;
+    v1_5.setLineDash([3, 4]);
+    v1_5.beginPath();
+    v1_5.moveTo(v1_9(0), v1_10(0));
+    v1_5.lineTo(v1_9(1), v1_10(1));
+    v1_5.stroke();
+    v1_5.restore();
+    var v1_13 = NewClassL1920_presets.compile(this.currentValue());
+    v1_5.save();
+    v1_5.strokeStyle = v1_6.accent;
+    v1_5.lineWidth = 2;
+    v1_5.lineJoin = "round";
+    v1_5.lineCap = "round";
+    v1_5.beginPath();
+    for (var v1_14 = 0; v1_14 <= 100; v1_14++) {
+      var v1_15 = v1_14 / 100;
+      if (v1_14 == 0) {
+        v1_5.moveTo(v1_9(v1_15), v1_10(v1_13(v1_15)));
+      } else {
+        v1_5.lineTo(v1_9(v1_15), v1_10(v1_13(v1_15)));
+      }
+    }
+    v1_5.stroke();
+    v1_5.restore();
+    if (this.marker !== null && this.marker !== undefined) {
+      var v1_16 = this.marker;
+      var v1_17 = v1_13(v1_16);
+      v1_5.save();
+      v1_5.strokeStyle = v1_6.ink;
+      v1_5.globalAlpha = 0.5;
+      v1_5.setLineDash([2, 3]);
+      v1_5.beginPath();
+      v1_5.moveTo(v1_9(v1_16), v1_10(0));
+      v1_5.lineTo(v1_9(v1_16), v1_10(v1_17));
+      v1_5.lineTo(v1_9(0), v1_10(v1_17));
+      v1_5.stroke();
+      v1_5.restore();
+      v1_5.beginPath();
+      v1_5.arc(v1_9(v1_16), v1_10(v1_17), 4, 0, Math.PI * 2);
+      v1_5.fillStyle = v1_6.ink;
+      v1_5.fill();
+    }
+    for (var v1_11 = 0; v1_11 < this.points.length; v1_11++) {
+      v1_5.beginPath();
+      v1_5.arc(v1_9(this.points[v1_11][0]), v1_10(this.points[v1_11][1]), v1_11 == this.dragging ? 7 : 5, 0, Math.PI * 2);
+      v1_5.fillStyle = v1_6.accent;
+      v1_5.fill();
+      v1_5.lineWidth = 2;
+      v1_5.strokeStyle = v1_6.ink;
+      v1_5.stroke();
+    }
+  }
+}
+
+class NewClassL10481_setBrushOption {
+  constructor(v1_1, v1_2) {
+    this.isMyself = false;
+    this.user = null;
+    this.penPressed = false;
+    this.currentLayer = 0;
+    this.drawColor = "#000000";
+    this.pointPressure = undefined;
+    this.pointPose = null;
+    this.slate = new AdvancedCanvas(v1_1, v1_2);
+    this.slate.getContext(true);
+    this.cursor = {
+      changePointer: function () {},
+      update: function () {}
+    };
+  }
+  setBrushOption() {}
+  setPose(v1_1) {
+    PenSurface.prototype.setPose.call(this, v1_1);
+  }
+}
+
+class NewClassL10499_follow {
+  constructor(v1_1) {
+    this.canvas = $(v1_1)[0];
+    this.surface = null;
+    this.timer = null;
+    this.handler = null;
+  }
+  follow(v1_1) {
+    var v1_2 = this;
+    this.surface = v1_1;
+    this.handler = function (v2_1) {
+      if (v2_1.type == "brushOptionChanged") {
+        var v2_2 = v1_1.brushHandler ? v1_1.brushHandler.brush : null;
+        var v2_3 = v2_2 && v2_2.options ? v2_2.options[v2_1.option] : null;
+        if (v2_3 && !v2_3.redrawsPreview) {
+          return;
+        }
+      }
+      v1_2.schedule();
+    };
+    this.lifted = function () {
+      if (v1_2.waiting) {
+        v1_2.waiting = false;
+        v1_2.schedule();
+      }
+    };
+    $(v1_1).on("brushOptionChanged colorChanged brushChanged", this.handler);
+    $(v1_1).on("penUp penCancel", this.lifted);
+    this.board = room ? room.board : null;
+    if (this.board) {
+      $(this.board).on("backgroundColorChanged", this.handler);
+    }
+    this.schedule();
+  }
+  schedule() {
+    var v1_1 = this;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(function () {
+      if (v1_1.surface && v1_1.surface.penPressed) {
+        v1_1.waiting = true;
+        return;
+      }
+      var v2_1 = v1_1.surface && v1_1.surface.brushHandler ? v1_1.surface.brushHandler.brush : null;
+      if (v2_1 instanceof NewClassL5961_brushStart) {
+        NewClassL10499_follow.draw(v1_1.canvas, v2_1.getOptions(), v1_1.surface.drawColor, v2_1.brushImage, v1_1.board ? v1_1.board.displayBackgroundColor : null);
+      }
+    }, 120);
+  }
+  destroy() {
+    clearTimeout(this.timer);
+    if (this.surface) {
+      if (this.handler) {
+        $(this.surface).off("brushOptionChanged colorChanged brushChanged", this.handler);
+        $(this.surface).off("penUp penCancel", this.lifted);
+      }
+    }
+    if (this.board) {
+      if (this.handler) {
+        $(this.board).off("backgroundColorChanged", this.handler);
+      }
+    }
+    this.surface = null;
+    this.board = null;
+  }
+  static draw(v1_1, v1_2, v1_3, v1_4, v1_5 = null) {
+    var v1_6 = Math.max(1, Math.round(v1_1.clientWidth || v1_1.width));
+    var v1_7 = Math.max(1, Math.round(v1_1.clientHeight || v1_1.height));
+    var v1_8 = Math.max(4, Math.round(v1_7 * 0.6));
+    var v1_9 = v1_6;
+    var v1_10 = v1_7;
+    var v1_11 = v1_8 * 0.8;
+    var v1_12 = Math.max(24, Math.round((v1_9 - v1_11 * 2) / 3));
+    var v1_13 = [];
+    for (var v1_14 = 0; v1_14 <= v1_12; v1_14++) {
+      var v1_15 = v1_14 / v1_12;
+      v1_13.push(new Point(v1_11 + v1_15 * (v1_9 - v1_11 * 2), v1_10 / 2 + Math.sin(v1_15 * Math.PI * 2) * (v1_10 / 2 - v1_8 * 0.6) * 0.6));
+    }
+    var v1_16 = v1_2.pressuretarget == "brush" || v1_2.pressuretarget === undefined ? v1_2.brushpressure : v1_2.pressuretarget;
+    var v1_17 = v1_16 && v1_16 != "none";
+    NewClassL10499_follow.render(v1_1, v1_6, v1_7, v1_2, v1_3, v1_4, v1_8, v1_13, v1_17 ? function (v2_1) {
+      return 0.35 + Math.sin(Math.PI * v2_1) * 0.65;
+    } : null, v1_5);
+  }
+  static drawStamp(v1_1, v1_2, v1_3, v1_4) {
+    var v1_5 = Math.max(1, Math.round(v1_1.clientWidth || v1_1.width));
+    var v1_6 = Math.max(1, Math.round(v1_1.clientHeight || v1_1.height));
+    var v1_7 = Math.max(4, Math.round(Math.min(v1_5, v1_6) * 0.7));
+    var v1_8 = {};
+    $.each(v1_2, function (v2_1, v2_2) {
+      if (NewClassL10499_follow.alongTheStroke.indexOf(v2_1) == -1) {
+        v1_8[v2_1] = v2_2;
+      }
+    });
+    v1_8.direction = "none";
+    var v1_9 = v1_5 / 2;
+    var v1_10 = v1_6 / 2;
+    NewClassL10499_follow.render(v1_1, v1_5, v1_6, v1_8, v1_3, v1_4, v1_7, [new Point(v1_9 - 0.5, v1_10), new Point(v1_9 + 0.5, v1_10)], null);
+  }
+  static render(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6, v1_7, v1_8, v1_9, v1_10 = null) {
+    var v1_11 = window.devicePixelRatio || 1;
+    v1_1.width = v1_2 * v1_11;
+    v1_1.height = v1_3 * v1_11;
+    var v1_12 = v1_1.getContext("2d");
+    v1_12.clearRect(0, 0, v1_1.width, v1_1.height);
+    if (v1_10) {
+      v1_12.fillStyle = v1_10;
+      v1_12.fillRect(0, 0, v1_1.width, v1_1.height);
+    }
+    if (!v1_6) {
+      return;
+    }
+    var v1_13 = new NewClassL10481_setBrushOption(v1_2, v1_3);
+    v1_13.drawColor = v1_5;
+    var v1_14 = UI.sidebar && UI.sidebar.colorBox ? UI.sidebar.colorBox.secondaryColor : null;
+    if (v1_14) {
+      v1_4 = $.extend({}, v1_4, {
+        mixcolor: v1_14
+      });
+    }
+    var v1_15 = new NewClassL5961_brushStart(v1_13);
+    $.each(v1_4, function (v2_1, v2_2) {
+      if (v1_15.options[v2_1] && v2_1 != "image") {
+        if (v2_1 != "size") {
+          v1_15.options[v2_1].value = v2_2;
+        }
+      }
+    });
+    if (v1_4.direction !== undefined) {
+      if (v1_4.randomrotation === undefined) {
+        v1_15.options.randomrotation.value = v1_4.direction == "random";
+      }
+    }
+    v1_15.options.size.value = v1_7;
+    v1_15.brushImage = v1_6;
+    v1_15.options.image.value = v1_4.image;
+    v1_15.brushCacheMap.clear();
+    try {
+      v1_13.pointPressure = v1_9 ? v1_9(0) : undefined;
+      v1_15.drawStart(v1_8[0].x, v1_8[0].y);
+      var v1_16 = v1_8[0];
+      for (var v1_17 = 1; v1_17 < v1_8.length; v1_17++) {
+        if (v1_9) {
+          v1_13.pointPressure = v1_9(v1_17 / (v1_8.length - 1));
+        }
+        v1_15.drawStep(v1_16, v1_8[v1_17]);
+        v1_16 = v1_8[v1_17];
+      }
+      v1_15.finishCurve();
+      v1_15.taperEnd();
+      var v1_18 = v1_15.strokeRect() || {
+        x: 0,
+        y: 0,
+        width: v1_2,
+        height: v1_3
+      };
+      v1_15.resolveStroke(v1_18, true);
+      v1_15.pressPaper(v1_15.contextSlate, v1_18);
+    } catch (v2_1) {}
+    v1_15.releaseScratch();
+    var v1_19 = parseFloat(v1_4.alpha);
+    v1_12.globalAlpha = isFinite(v1_19) ? Math.max(0, Math.min(1, v1_19)) : 1;
+    v1_12.imageSmoothingEnabled = true;
+    v1_12.imageSmoothingQuality = "high";
+    v1_12.globalCompositeOperation = v1_4.blendmode && v1_4.blendmode != "normal" ? v1_4.blendmode : "source-over";
+    v1_12.drawImage(v1_13.slate.canvas[0], 0, 0, v1_2, v1_3, 0, 0, v1_1.width, v1_1.height);
+    v1_12.globalCompositeOperation = "source-over";
+    v1_12.globalAlpha = 1;
+  }
+  static presetImage(v1_1) {
+    if (!v1_1 || !v1_1.options || !v1_1.options.image) {
+      return null;
+    }
+    var v1_2 = $.extend({}, v1_1.options);
+    delete v1_2.size;
+    delete v1_2.seed;
+    delete v1_2.rotationvalue;
+    var v1_3 = v1_1.color + "|" + JSON.stringify(v1_2);
+    var v1_4 = NewClassL10499_follow.presetCache || (NewClassL10499_follow.presetCache = new Map());
+    if (v1_4.has(v1_3)) {
+      return v1_4.get(v1_3);
+    }
+    v1_4.set(v1_3, null);
+    if (v1_4.size > 40) {
+      v1_4.delete(v1_4.keys().next().value);
+    }
+    loadImage(v1_1.options.image).then(function (v2_1) {
+      var v2_2 = document.createElement("canvas");
+      v2_2.width = 200;
+      v2_2.height = 36;
+      NewClassL10499_follow.draw(v2_2, v1_1.options, v1_1.color, v2_1);
+      v1_4.set(v1_3, v2_2.toDataURL("image/png"));
+    }).catch(function () {
+      v1_4.delete(v1_3);
+    });
+    return null;
+  }
+}
+NewClassL10499_follow.alongTheStroke = ["sizejitter", "anglejitter", "opacityjitter", "roundnessjitter", "scatter", "count", "countjitter", "flip", "randomrotation", "taperstart", "taperend", "fade", "huejitter", "saturationjitter", "brightnessjitter", "colormix", "rotationvalue", "seed"];
+
+class NewClassL10775_isVisible {
+  constructor() {
+    this.catalog = null;
+    this.loading = null;
+    this.files = {};
+    this.category = null;
+    this.anchor = null;
+    this.current = null;
+    this.container = $('<div class="brushCatalog"><div class="brushCatalogBackground"></div>' + '<div class="brushCatalogPanel"><div class="brushCatalogCategories"></div>' + '<div class="brushCatalogBody"><div class="brushCatalogHead"><h4 class="sub-title" name="categoryTitle"></h4><span name="categoryCount"></span>' + '<a href="#" name="close" class="brushCatalogClose"><i class="fas fa-times"></i></a></div>' + '<div class="brushCatalogScroll"><div class="brushCatalogGrid"></div></div>' + '<div class="brushCatalogFoot"><a href="#" name="edit" class="btn btn-sm btn-success textButton"><i class="fas fa-sliders"></i> <span data-i18n="brusheditor.title">Edit brush</span></a></div>' + "</div></div></div>");
+    this.scroll = null;
+    var v1_1 = this;
+    this.container.on(UI.pointerEvent("click"), '.brushCatalogBackground, a[name="close"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_1.hide();
+    });
+    this.container.on(UI.pointerEvent("click"), ".brushCatalogCategories a", function (v2_1) {
+      v2_1.preventDefault();
+      v1_1.showCategory($(this).data("category"));
+    });
+    this.container.on(UI.pointerEvent("click"), ".brushCatalogStar", function (v2_1) {
+      v2_1.preventDefault();
+      v2_1.stopPropagation();
+      v1_1.toggleFavorite($(this).closest(".brushCatalogTile").data("brush"));
+    });
+    this.container.on(UI.pointerEvent("click"), ".brushCatalogTile", function (v2_1) {
+      v2_1.preventDefault();
+      if ($(v2_1.target).closest(".brushCatalogStar").length) {
+        return;
+      }
+      v1_1.pick($(this).data("brush"));
+    });
+    this.container.on(UI.pointerEvent("click"), 'a[name="edit"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_1.hide();
+      openBrushGallery();
+    });
+    $(document).on("keydown.brushCatalog", function (v2_1) {
+      if (v2_1.key == "Escape") {
+        if (v1_1.isVisible()) {
+          v1_1.hide();
+        }
+      }
+    });
+    $(window).on("resize.brushCatalog", function () {
+      if (v1_1.isVisible()) {
+        v1_1.place();
+      }
+    });
+  }
+  isVisible() {
+    return this.container.is(":visible");
+  }
+  load() {
+    var v1_1 = this;
+    if (!this.loading) {
+      this.loading = fetch(UI.baseDir + NewClassL10775_isVisible.base + "catalog.json?v=" + UI.assetVersion).then(function (v3_1) {
+        if (!v3_1.ok) {
+          throw new Error(v3_1.status);
+        }
+        return v3_1.json();
+      }).then(function (v3_1) {
+        if (!v3_1 || !Array.isArray(v3_1.categories) || !Array.isArray(v3_1.brushes)) {
+          throw new Error("not a catalogue");
+        }
+        v1_1.catalog = v3_1;
+        return v3_1;
+      }).catch(function (v3_1) {
+        v1_1.loading = null;
+        throw v3_1;
+      });
+    }
+    return this.loading;
+  }
+  name(v1_1) {
+    if (!v1_1 || typeof v1_1 != "object") {
+      return String(v1_1 || "");
+    }
+    return v1_1[textManager.getLocale()] || v1_1.en || "";
+  }
+  show(v1_1) {
+    var v1_2 = this.brush();
+    if (!v1_2) {
+      return;
+    }
+    this.anchor = $(v1_1);
+    if (!this.container.parent().length) {
+      var v1_3 = $(".contentScreen > .fullscreen").first();
+      this.container.appendTo(v1_3.length ? v1_3 : $("body"));
+    }
+    var v1_4 = this;
+    this.load().then(function () {
+      v1_4.loadCategories();
+      var v2_1 = v1_4.currentEntry();
+      v1_4.showCategory(v2_1 ? v2_1.category : v1_4.category || v1_4.catalog.categories[0].id);
+      textManager.updateElement(v1_4.container);
+      v1_4.container.show();
+      if (!v1_4.scroll) {
+        v1_4.scroll = v1_4.container.find(".brushCatalogScroll").overlayScrollbars({
+          className: "os-theme-light",
+          overflowBehavior: {
+            x: "hidden"
+          }
+        }).overlayScrollbars();
+        v1_4.scroll.addExt("fmExtension");
+      }
+      v1_4.anchor.addClass("brushCatalogOpen");
+      v1_4.place();
+    }).catch(function () {
+      UI.dialogHandler.showAlert(textManager.getString("brushcatalog.txtLoadFailed"));
+    });
+  }
+  hide() {
+    this.container.hide();
+    if (this.anchor) {
+      this.anchor.removeClass("brushCatalogOpen");
+    }
+  }
+  toggle(v1_1) {
+    if (this.isVisible()) {
+      this.hide();
+    } else {
+      this.show(v1_1);
+    }
+  }
+  brush() {
+    var v1_1 = room && room.myself ? room.myself.surface.brushHandler.brush : null;
+    if (v1_1 instanceof NewClassL5961_brushStart) {
+      return v1_1;
+    } else {
+      return null;
+    }
+  }
+  loadCategories() {
+    var v1_1 = this.container.find(".brushCatalogCategories").empty();
+    var v1_2 = this;
+    if (this.favorites().length || this.recent().length) {
+      $('<a href="#"><i class="fas fa-star"></i></a>').data("category", NewClassL10775_isVisible.mineId).attr("data-tooltip", escapeHTML(textManager.getString("brushcatalog.lblMine", null, false))).appendTo(v1_1);
+    }
+    $.each(this.catalog.categories, function (v2_1, v2_2) {
+      var v2_3 = /^fa-[a-z0-9-]+$/.test(v2_2.icon) ? v2_2.icon : "fa-brush";
+      $('<a href="#"><i class="fas ' + v2_3 + '"></i></a>').data("category", v2_2.id).attr("data-tooltip", escapeHTML(v1_2.name(v2_2.name))).appendTo(v1_1);
+    });
+  }
+  showCategory(v1_1) {
+    var v1_2 = v1_1 == NewClassL10775_isVisible.mineId ? this.mine() : [];
+    var v1_3;
+    var v1_4;
+    if (v1_2.length) {
+      v1_3 = {
+        id: NewClassL10775_isVisible.mineId
+      };
+      v1_4 = textManager.getString("brushcatalog.lblMine", null, false);
+    } else {
+      v1_3 = this.catalog.categories.find(function (v3_1) {
+        return v3_1.id == v1_1;
+      }) || this.catalog.categories[0];
+      v1_2 = [{
+        title: null,
+        brushes: this.catalog.brushes.filter(function (v3_1) {
+          return v3_1.category == v1_3.id;
+        })
+      }];
+      v1_4 = this.name(v1_3.name);
+    }
+    var v1_5 = v1_2.reduce(function (v2_1, v2_2) {
+      return v2_1 + v2_2.brushes.length;
+    }, 0);
+    var v1_6 = this.favoriteIds();
+    var v1_7 = this.currentEntry();
+    var v1_8 = this;
+    this.category = v1_3.id;
+    this.container.find(".brushCatalogCategories a").each(function () {
+      $(this).toggleClass("selected", $(this).data("category") == v1_3.id);
+    });
+    this.container.find('[name="categoryTitle"]').text(v1_4);
+    this.container.find('[name="categoryCount"]').html(textManager.getString("brushcatalog.lblCount", v1_5));
+    var v1_9 = this.container.find(".brushCatalogGrid").empty();
+    if (this.scroll) {
+      this.scroll.scroll({
+        y: 0
+      });
+    }
+    $.each(v1_2, function (v2_1, v2_2) {
+      if (v2_2.title) {
+        $('<h5 class="brushCatalogSection"></h5>').text(v2_2.title).appendTo(v1_9);
+      }
+      $.each(v2_2.brushes, function (v3_1, v3_2) {
+        var v3_3 = $('<a href="#" class="brushCatalogTile"><img loading="lazy" alt=""><div class="brushCatalogTileName"><span></span>' + '<span class="brushCatalogStar" role="button"><i></i></span></div></a>').data("brush", v3_2).appendTo(v1_9);
+        v3_3.find("img").attr("src", UI.baseDir + NewClassL10775_isVisible.base + v3_2.preview + "?v=" + UI.assetVersion);
+        v3_3.find(".brushCatalogTileName span").first().text(v1_8.name(v3_2.name));
+        v3_3.toggleClass("selected", !!v1_7 && v1_7.id == v3_2.id);
+        v1_8.showStar(v3_3, v1_6.indexOf(v3_2.id) != -1);
+      });
+    });
+  }
+  mine() {
+    var v1_1 = this.favorites();
+    var v1_2 = v1_1.map(function (v2_1) {
+      return v2_1.id;
+    });
+    var v1_3 = this.recent().filter(function (v2_1) {
+      return v1_2.indexOf(v2_1.id) == -1;
+    });
+    var v1_4 = [];
+    if (v1_1.length) {
+      v1_4.push({
+        title: textManager.getString("brushcatalog.lblFavorites", null, false),
+        brushes: v1_1
+      });
+    }
+    if (v1_3.length) {
+      v1_4.push({
+        title: textManager.getString("brushcatalog.lblRecent", null, false),
+        brushes: v1_3
+      });
+    }
+    return v1_4;
+  }
+  showStar(v1_1, v1_2) {
+    var v1_3 = v1_1.find(".brushCatalogStar");
+    var v1_4 = textManager.getString(v1_2 ? "brushcatalog.tipFavoriteRemove" : "brushcatalog.tipFavoriteAdd", null, false);
+    v1_1.toggleClass("favorite", v1_2);
+    v1_3.attr({
+      "data-tooltip": escapeHTML(v1_4),
+      "aria-label": v1_4,
+      "aria-pressed": v1_2 ? "true" : "false"
+    });
+    v1_3.find("i").attr("class", (v1_2 ? "fas" : "far") + " fa-star");
+  }
+  toggleFavorite(v1_1) {
+    if (!v1_1) {
+      return;
+    }
+    var v1_2 = this.favoriteIds();
+    var v1_3 = v1_2.indexOf(v1_1.id) == -1;
+    if (v1_3) {
+      v1_2.push(v1_1.id);
+    } else {
+      v1_2 = v1_2.filter(function (v3_1) {
+        return v3_1 != v1_1.id;
+      });
+    }
+    storage.setParameter(NewClassL10775_isVisible.favoritesKey, JSON.stringify(v1_2));
+    var v1_4 = this;
+    this.container.find(".brushCatalogTile").each(function () {
+      if ($(this).data("brush") === v1_1) {
+        v1_4.showStar($(this), v1_3);
+      }
+    });
+    if (v1_3) {
+      if (!this.container.find(".brushCatalogCategories a").filter(function () {
+        return $(this).data("category") == NewClassL10775_isVisible.mineId;
+      }).length) {
+        this.loadCategories();
+        this.container.find(".brushCatalogCategories a").each(function () {
+          $(this).toggleClass("selected", $(this).data("category") == v1_4.category);
+        });
+      }
+    }
+  }
+  favoriteIds() {
+    var v1_1 = [];
+    try {
+      v1_1 = JSON.parse(storage.getParameter(NewClassL10775_isVisible.favoritesKey) || "[]");
+    } catch (v2_1) {}
+    if (Array.isArray(v1_1)) {
+      return v1_1.filter(function (v3_1) {
+        return typeof v3_1 == "string";
+      });
+    } else {
+      return [];
+    }
+  }
+  favorites() {
+    if (!this.catalog) {
+      return [];
+    }
+    var v1_1 = this.catalog.brushes;
+    return this.favoriteIds().map(function (v2_1) {
+      return v1_1.find(function (v3_1) {
+        return v3_1.id == v2_1;
+      });
+    }).filter(Boolean);
+  }
+  place() {
+    var v1_1 = this.container.find(".brushCatalogPanel");
+    var v1_2 = window.innerWidth < NewClassL10775_isVisible.sheetWidth || window.innerHeight < NewClassL10775_isVisible.sheetHeight;
+    this.container.toggleClass("brushCatalogSheet", v1_2);
+    if (v1_2) {
+      v1_1.css({
+        left: "",
+        top: "",
+        right: "",
+        bottom: ""
+      });
+      return;
+    }
+    var v1_3 = 8;
+    var v1_4 = this.anchor && this.anchor.length ? this.anchor[0].getBoundingClientRect() : {
+      left: window.innerWidth,
+      right: window.innerWidth,
+      top: 100,
+      height: 0
+    };
+    var v1_5 = $(".toolbar:visible").first();
+    var v1_6 = v1_5.length ? v1_5[0].getBoundingClientRect() : v1_4;
+    var v1_7 = v1_1.outerWidth();
+    var v1_8 = v1_1.outerHeight();
+    var v1_9 = v1_4.left + v1_4.width / 2 > window.innerWidth / 2 ? Math.min(v1_4.left, v1_6.left) - v1_3 - v1_7 : Math.max(v1_4.right, v1_6.right) + v1_3;
+    var v1_10 = v1_4.top - 40;
+    v1_9 = Math.max(v1_3, Math.min(window.innerWidth - v1_7 - v1_3, v1_9));
+    v1_10 = Math.max(v1_3, Math.min(window.innerHeight - v1_8 - v1_3, v1_10));
+    v1_1.css({
+      left: v1_9 + "px",
+      top: v1_10 + "px",
+      right: "",
+      bottom: ""
+    });
+  }
+  file(v1_1) {
+    if (!this.files[v1_1.file]) {
+      var v1_2 = this;
+      this.files[v1_1.file] = fetch(UI.baseDir + NewClassL10775_isVisible.base + v1_1.file + "?v=" + UI.assetVersion).then(function (v3_1) {
+        if (!v3_1.ok) {
+          throw new Error(v3_1.status);
+        }
+        return v3_1.text();
+      }).catch(function (v3_1) {
+        delete v1_2.files[v1_1.file];
+        throw v3_1;
+      });
+    }
+    return this.files[v1_1.file];
+  }
+  pick(v1_1) {
+    var v1_2 = this.brush();
+    if (!v1_2 || !v1_1) {
+      return;
+    }
+    var v1_3 = this;
+    this.container.find(".brushCatalogTile").each(function () {
+      $(this).toggleClass("loading", $(this).data("brush") === v1_1);
+    });
+    this.file(v1_1).then(function (v2_1) {
+      var v2_2 = UI.brushEditorDialog.readBrushFile(v2_1);
+      if (!v2_2 || v2_2.refused || !v1_3.brush()) {
+        throw new Error(v2_2 && v2_2.refused ? "newer" : "invalid");
+      }
+      delete v2_2.size;
+      delete v2_2.alpha;
+      room.myself.surface.setBrushOptions(v2_2);
+      v1_3.current = {
+        id: v1_1.id,
+        options: v2_2
+      };
+      v1_3.remember(v1_1);
+      v1_3.hide();
+      v1_3.updateLabel();
+    }).catch(function (v2_1) {
+      v1_3.container.find(".brushCatalogTile").removeClass("loading");
+      UI.dialogHandler.showAlert(textManager.getString(v2_1 && v2_1.message == "newer" ? "brusheditor.txtImportNewer" : "brushcatalog.txtLoadFailed"));
+    });
+  }
+  recent() {
+    var v1_1 = [];
+    try {
+      v1_1 = JSON.parse(storage.getParameter(NewClassL10775_isVisible.recentKey) || "[]");
+    } catch (v2_1) {}
+    if (!Array.isArray(v1_1) || !this.catalog) {
+      return [];
+    }
+    var v1_2 = this.catalog.brushes;
+    return v1_1.map(function (v2_1) {
+      return v1_2.find(function (v3_1) {
+        return v3_1.id == v2_1;
+      });
+    }).filter(Boolean);
+  }
+  remember(v1_1) {
+    var v1_2 = this.recent().map(function (v2_1) {
+      return v2_1.id;
+    }).filter(function (v2_1) {
+      return v2_1 != v1_1.id;
+    });
+    v1_2.unshift(v1_1.id);
+    storage.setParameter(NewClassL10775_isVisible.recentKey, JSON.stringify(v1_2.slice(0, NewClassL10775_isVisible.recentMax)));
+  }
+  currentEntry() {
+    var v1_1 = this.brush();
+    if (!this.current || !v1_1 || !this.catalog) {
+      return null;
+    }
+    var v1_2 = this.current.options;
+    var v1_3 = Object.keys(v1_2).every(function (v2_1) {
+      return matches(v1_1.getOption(v2_1), v1_2[v2_1]);
+    });
+    if (!v1_3) {
+      return null;
+    }
+    var v1_4 = this.current.id;
+    return this.catalog.brushes.find(function (v2_1) {
+      return v2_1.id == v1_4;
+    }) || null;
+  }
+  updateLabel() {
+    var v1_1 = this.currentEntry();
+    $(".brushPreviewRow .brushPreviewName").text(v1_1 ? this.name(v1_1.name) : "").toggle(!!v1_1);
+  }
+}
+NewClassL10775_isVisible.base = "brushes/catalog/";
+NewClassL10775_isVisible.mineId = "mine";
+NewClassL10775_isVisible.favoritesKey = "brushcatalog.favorites";
+NewClassL10775_isVisible.recentKey = "brushcatalog.recent";
+NewClassL10775_isVisible.recentMax = 15;
+NewClassL10775_isVisible.sheetWidth = 576;
+NewClassL10775_isVisible.sheetHeight = 480;
+
+function newFnL11253(v1) {
+  UI.brushCatalog = UI.brushCatalog || new NewClassL10775_isVisible();
+  UI.brushCatalog.toggle(v1 || $("#options .brushPreviewRow"));
+}
+
+class NewClassL11257_start {
+  constructor() {
+    this.active = false;
+    this.x = 0;
+    this.y = 0;
+    this.radius = 0;
+    this.view = null;
+    this.rope = null;
+    this.pointer = null;
+    this.frame = null;
+  }
+  start(v1_1, v1_2, v1_3) {
+    this.active = v1_3 > 0;
+    this.x = v1_1;
+    this.y = v1_2;
+    this.radius = v1_3;
+    if (this.active) {
+      this.showString(v1_1, v1_2);
+    }
+  }
+  move(v1_1, v1_2) {
+    if (!this.active) {
+      return {
+        x: v1_1,
+        y: v1_2
+      };
+    }
+    var v1_3 = v1_1 - this.x;
+    var v1_4 = v1_2 - this.y;
+    var v1_5 = Math.sqrt(v1_3 * v1_3 + v1_4 * v1_4);
+    if (v1_5 <= this.radius) {
+      return null;
+    }
+    var v1_6 = (v1_5 - this.radius) / v1_5;
+    this.x += v1_3 * v1_6;
+    this.y += v1_4 * v1_6;
+    return {
+      x: truncateToHundredths(this.x),
+      y: truncateToHundredths(this.y)
+    };
+  }
+  finish(v1_1, v1_2) {
+    if (!this.active) {
+      return {
+        x: v1_1,
+        y: v1_2
+      };
+    }
+    this.active = false;
+    this.hideString();
+    return {
+      x: truncateToHundredths(this.x),
+      y: truncateToHundredths(this.y)
+    };
+  }
+  stop() {
+    this.active = false;
+    this.hideString();
+  }
+  showString(v1_1, v1_2) {
+    if (!this.active || !room || !room.board) {
+      return;
+    }
+    this.pointer = {
+      x: v1_1,
+      y: v1_2
+    };
+    if (!this.view || !this.view.svg.isConnected) {
+      var v1_3 = "http://www.w3.org/2000/svg";
+      var v1_4 = document.createElementNS(v1_3, "svg");
+      v1_4.setAttribute("class", "stabilizerString noMouseInteraction");
+      var v1_5 = function (v3_1, v3_2) {
+        var v3_3 = document.createElementNS(v1_3, v3_1);
+        $.each(v3_2, function (v4_1, v4_2) {
+          v3_3.setAttribute(v4_1, v4_2);
+        });
+        v1_4.appendChild(v3_3);
+        return v3_3;
+      };
+      var v1_6 = {
+        fill: "none",
+        "vector-effect": "non-scaling-stroke",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round"
+      };
+      this.view = {
+        svg: v1_4,
+        lineEdge: v1_5("path", Object.assign({
+          stroke: "rgba(0, 0, 0, 0.6)",
+          "stroke-width": 4
+        }, v1_6)),
+        line: v1_5("path", Object.assign({
+          stroke: "rgba(255, 255, 255, 0.95)",
+          "stroke-width": 2
+        }, v1_6)),
+        dot: v1_5("circle", {
+          fill: "rgba(255, 255, 255, 0.95)",
+          stroke: "rgba(0, 0, 0, 0.6)",
+          "stroke-width": 1.5,
+          "vector-effect": "non-scaling-stroke"
+        })
+      };
+      room.board.canvasContainer.append(v1_4);
+    }
+    if (!this.rope) {
+      this.rope = [];
+      for (var v1_7 = 0; v1_7 <= NewClassL11257_start.SEGMENTS; v1_7++) {
+        var v1_8 = v1_7 / NewClassL11257_start.SEGMENTS;
+        var v1_9 = this.x + (v1_1 - this.x) * v1_8;
+        var v1_10 = this.y + (v1_2 - this.y) * v1_8;
+        this.rope.push({
+          x: v1_9,
+          y: v1_10,
+          px: v1_9,
+          py: v1_10
+        });
+      }
+    }
+    var v1_11 = this.view.svg;
+    v1_11.setAttribute("width", room.board.canvasWidth);
+    v1_11.setAttribute("height", room.board.canvasHeight);
+    v1_11.style.zIndex = room.board.getLayerZIndex(room.board.nLayers) + 2;
+    v1_11.style.display = "";
+    if (!this.frame) {
+      var v1_12 = this;
+      var v1_13 = function () {
+        if (!v1_12.active || !v1_12.rope) {
+          v1_12.frame = null;
+          return;
+        }
+        v1_12.simulate();
+        v1_12.drawRope();
+        v1_12.frame = requestAnimationFrame(v1_13);
+      };
+      this.frame = requestAnimationFrame(v1_13);
+    }
+  }
+  simulate() {
+    var v1_1 = this.rope;
+    var v1_2 = v1_1.length - 1;
+    var v1_3 = this.radius / NewClassL11257_start.SEGMENTS;
+    var v1_4 = UI.screenToBoard(0, 0);
+    var v1_5 = UI.screenToBoard(0, 1);
+    var v1_6 = {
+      x: (v1_5.x - v1_4.x) * 0.35,
+      y: (v1_5.y - v1_4.y) * 0.35
+    };
+    for (var v1_7 = 1; v1_7 < v1_2; v1_7++) {
+      var v1_8 = v1_1[v1_7];
+      var v1_9 = (v1_8.x - v1_8.px) * 0.94;
+      var v1_10 = (v1_8.y - v1_8.py) * 0.94;
+      v1_8.px = v1_8.x;
+      v1_8.py = v1_8.y;
+      v1_8.x += v1_9 + v1_6.x;
+      v1_8.y += v1_10 + v1_6.y;
+    }
+    for (var v1_11 = 0; v1_11 < 24; v1_11++) {
+      v1_1[0].x = this.x;
+      v1_1[0].y = this.y;
+      v1_1[v1_2].x = this.pointer.x;
+      v1_1[v1_2].y = this.pointer.y;
+      for (var v1_7 = 0; v1_7 < v1_2; v1_7++) {
+        var v1_12 = v1_1[v1_7];
+        var v1_13 = v1_1[v1_7 + 1];
+        var v1_14 = v1_13.x - v1_12.x;
+        var v1_15 = v1_13.y - v1_12.y;
+        var v1_16 = Math.sqrt(v1_14 * v1_14 + v1_15 * v1_15) || 0.0001;
+        var v1_17 = (v1_16 - v1_3) / v1_16 / 2;
+        var v1_18 = v1_14 * v1_17;
+        var v1_19 = v1_15 * v1_17;
+        if (v1_7 > 0) {
+          v1_12.x += v1_18;
+          v1_12.y += v1_19;
+        }
+        if (v1_7 + 1 < v1_2) {
+          v1_13.x -= v1_18;
+          v1_13.y -= v1_19;
+        }
+      }
+    }
+    v1_1[0].x = this.x;
+    v1_1[0].y = this.y;
+    v1_1[v1_2].x = this.pointer.x;
+    v1_1[v1_2].y = this.pointer.y;
+    var v1_14 = this.pointer.x - this.x;
+    var v1_15 = this.pointer.y - this.y;
+    if (Math.sqrt(v1_14 * v1_14 + v1_15 * v1_15) >= this.radius * 0.98) {
+      for (var v1_7 = 1; v1_7 < v1_2; v1_7++) {
+        v1_1[v1_7].x = v1_1[v1_7].px = this.x + v1_14 * v1_7 / v1_2;
+        v1_1[v1_7].y = v1_1[v1_7].py = this.y + v1_15 * v1_7 / v1_2;
+      }
+    }
+  }
+  drawRope() {
+    var v1_1 = this.view;
+    var v1_2 = this.rope;
+    var v1_3 = "M" + v1_2[0].x + " " + v1_2[0].y;
+    for (var v1_4 = 1; v1_4 < v1_2.length - 1; v1_4++) {
+      var v1_5 = (v1_2[v1_4].x + v1_2[v1_4 + 1].x) / 2;
+      var v1_6 = (v1_2[v1_4].y + v1_2[v1_4 + 1].y) / 2;
+      v1_3 += " Q" + v1_2[v1_4].x + " " + v1_2[v1_4].y + " " + v1_5 + " " + v1_6;
+    }
+    v1_3 += " L" + v1_2[v1_2.length - 1].x + " " + v1_2[v1_2.length - 1].y;
+    v1_1.lineEdge.setAttribute("d", v1_3);
+    v1_1.line.setAttribute("d", v1_3);
+    var v1_7 = this.pointer.x - this.x;
+    var v1_8 = this.pointer.y - this.y;
+    var v1_9 = Math.sqrt(v1_7 * v1_7 + v1_8 * v1_8) >= this.radius - 0.5;
+    v1_1.line.setAttribute("stroke-opacity", v1_9 ? 1 : 0.75);
+    v1_1.dot.setAttribute("cx", this.x);
+    v1_1.dot.setAttribute("cy", this.y);
+    v1_1.dot.setAttribute("r", 4 / (room.board.scale || 1));
+  }
+  hideString() {
+    if (this.frame) {
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+    this.rope = null;
+    if (this.view) {
+      this.view.svg.style.display = "none";
+    }
+  }
+}
+NewClassL11257_start.SEGMENTS = 16;
+
 class Button extends UIComponent {
   constructor(container, clickCallback = null, text = "...", namespace = "button") {
     super(container);
@@ -10433,6 +15846,7 @@ class Button extends UIComponent {
     this.container.empty();
   }
 }
+
 class List extends UIComponent {
   constructor(container, list, value, funcCallback = null, namespace = "list") {
     super(container);
@@ -10474,6 +15888,7 @@ class List extends UIComponent {
     this.select.focus();
   }
 }
+
 class Switch extends UIComponent {
   constructor(container, callback = null, namespace = "switch") {
     super(container);
@@ -10564,6 +15979,7 @@ class Switch extends UIComponent {
     UI.setFocusElement(this);
   }
 }
+
 class Checkbox extends UIComponent {
   constructor(container, html = "", labelCallback = null, namespace = "simplecheckbox") {
     super(container);
@@ -10646,6 +16062,7 @@ class Checkbox extends UIComponent {
     UI.setFocusElement(this);
   }
 }
+
 class Pagination extends UIComponent {
   constructor(container) {
     super(container);
@@ -10739,6 +16156,7 @@ class Pagination extends UIComponent {
     }
   }
 }
+
 class ReorderableImageGrid extends UIComponent {
   constructor(container) {
     super(container);
@@ -10821,7 +16239,8 @@ class ReorderableImageGrid extends UIComponent {
       id: tile.attr("data-id"),
       startX: event.clientX,
       startY: event.clientY,
-      moved: false
+      moved: false,
+      scrolled: false
     };
     $(document).on("pointermove", this._onMove);
     $(document).on("pointerup pointercancel", this._onUp);
@@ -10831,12 +16250,13 @@ class ReorderableImageGrid extends UIComponent {
       return;
     }
     if (!this.drag.moved) {
-      if (!this.editable) {
-        return;
-      }
       var dy = event.clientX - this.drag.startX;
       var dy2 = event.clientY - this.drag.startY;
       if (Math.abs(dy) < 6 && Math.abs(dy2) < 6) {
+        return;
+      }
+      if (!this.editable) {
+        this.drag.scrolled = true;
         return;
       }
       this.drag.moved = true;
@@ -10881,11 +16301,12 @@ class ReorderableImageGrid extends UIComponent {
     if (drag.moved) {
       drag.tile.removeClass("dragging");
       $(this).triggerHandler(new showcaseReorderedEvent(this.getOrder()).getEvent());
-    } else {
+    } else if (!drag.scrolled && originalEvent.type !== "pointercancel") {
       $(this).triggerHandler(new imageSelectedEvent(drag.id).getEvent());
     }
   }
 }
+
 class Table extends UIComponent {
   constructor(container, value = null, value2 = null, className = null) {
     super(container);
@@ -10907,6 +16328,7 @@ class Table extends UIComponent {
     this.orderByColumn = -1;
     this.orderAscendent = true;
     this.hiddenColumns = [0];
+    this.textColumns = [];
     this.columnLinks = {};
     this.columnAlignments = [];
     this.pagination = new Pagination(this.paginationContainer.find("nav"));
@@ -11225,10 +16647,13 @@ class Table extends UIComponent {
       row.attr("name", name);
       row.attr("data-rowid", sortedRow[0]);
       row.addClass("regularRow");
+      var textColumns = this.textColumns;
       $.each(sortedRow, function (key, html) {
         var cell = $("<td />");
         if (html && $.type(html) == "object" && html.container) {
           cell.html(html.container[0]);
+        } else if (textColumns.indexOf(key) != -1) {
+          cell.text(html == null ? "" : String(html));
         } else {
           cell.html(html);
         }
@@ -11309,6 +16734,17 @@ class Table extends UIComponent {
     } finally {
       this.updating = false;
     }
+  }
+  setTextColumns(columns) {
+    var self = this;
+    $.each(columns, function (index, column) {
+      var columnId = self.getColumnId(column);
+      if (columnId != null) {
+        if (self.textColumns.indexOf(Number(columnId)) == -1) {
+          self.textColumns.push(Number(columnId));
+        }
+      }
+    });
   }
   getColumnId(value) {
     var value2 = null;
@@ -11646,6 +17082,7 @@ class Table extends UIComponent {
     }
   }
 }
+
 class ShortcutManager extends Component {
   constructor(storage2 = null) {
     super();
@@ -11775,6 +17212,13 @@ class ShortcutManager extends Component {
     this.shortcuts.push(new ShortcutObject("+pressure", "slidercheckoption", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("-pressure", "slidercheckoption", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("!pressure", "slidercheckoption", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("+pressuretarget", "listoption", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("-pressuretarget", "listoption", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("pressuretarget-none", "pressuretarget", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("pressuretarget-size", "pressuretarget", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("pressuretarget-opacity", "pressuretarget", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("pressuretarget-both", "pressuretarget", "", "", "tooloptions", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("pressuretarget-brush", "pressuretarget", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("+blendmode", "listoption", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("-blendmode", "listoption", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("normal", "blendmode", "", "", "tooloptions", "keydown", 0, false));
@@ -11844,6 +17288,7 @@ class ShortcutManager extends Component {
     this.shortcuts.push(new ShortcutObject("viewflip", "custom", "ALT+DOWN", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("pixelsmoothing", "custom", "", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("backgroundoverride", "custom", "", "", "UI", "keydown", 0, false));
+    this.shortcuts.push(new ShortcutObject("onionskin", "custom", "O", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("pickcolor1", "color", "NUMPAD 1", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("pickcolor2", "color", "NUMPAD 2", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("pickcolor3", "color", "NUMPAD 3", "", "UI", "keydown", 0, false));
@@ -11872,9 +17317,6 @@ class ShortcutManager extends Component {
     this.shortcuts.push(new ShortcutObject("loadpreset16", "preset", "", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("loadpreset17", "preset", "", "", "UI", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("loadpreset18", "preset", "", "", "UI", "keydown", 0, false));
-    this.shortcuts.push(new ShortcutObject("+togglepressureopacity", "checkboxoption", "", "", "tooloptions", "keydown", 0, false));
-    this.shortcuts.push(new ShortcutObject("-togglepressureopacity", "checkboxoption", "", "", "tooloptions", "keydown", 0, false));
-    this.shortcuts.push(new ShortcutObject("!togglepressureopacity", "checkboxoption", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("+togglezoom", "checkboxoption", "", "", "tooloptions", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("undomodded", "dialog", "", "", "dialogs", "keydown", 0, false));
     this.shortcuts.push(new ShortcutObject("redomodded", "dialog", "", "", "dialogs", "keydown", 0, false));
@@ -12090,6 +17532,7 @@ class ShortcutManager extends Component {
     }
   }
 }
+
 class ShortcutObject extends Component {
   constructor(id, stype, shortcut, shortcut2, category, eventType, repeatInterval, worksOnDialogs) {
     super();
@@ -12103,6 +17546,7 @@ class ShortcutObject extends Component {
     this.worksOnDialogs = worksOnDialogs;
   }
 }
+
 class LayerPreview extends UIComponent {
   constructor(container) {
     super(container);
@@ -12110,7 +17554,22 @@ class LayerPreview extends UIComponent {
     this.currentLayer = 0;
     this.previews = [];
     this.previewTimers = [];
+    this.panelVisible = true;
+    this.pendingPreviews = new Set();
+    this.previewUrls = [];
+    this.previewRequests = [];
     this.create();
+    if (typeof IntersectionObserver !== "undefined" && this.container[0]) {
+      var preview = this;
+      new IntersectionObserver(function (entries) {
+        preview.panelVisible = entries[entries.length - 1].isIntersecting;
+        if (preview.panelVisible) {
+          var pending = Array.from(preview.pendingPreviews);
+          preview.pendingPreviews.clear();
+          pending.forEach(layer => preview.updatePreview(layer, true));
+        }
+      }).observe(this.container[0]);
+    }
     var self = this;
     UI.contextMenu.register({
       selector: ".layerPreview",
@@ -12161,7 +17620,7 @@ class LayerPreview extends UIComponent {
     });
     $(room.board).on("layerChanged", function (event) {
       if (event.immediate) {
-        self.updatePreview(event.layer);
+        self.updatePreview(event.layer, true);
       } else if (self.previewTimers[event.layer] == null) {
         self.previewTimers[event.layer] = setTimeout(function (i) {
           self.updatePreview(i);
@@ -12259,16 +17718,35 @@ class LayerPreview extends UIComponent {
     room.myself.surface.setCurrentLayer(currentLayer);
     this.highlight(currentLayer);
   }
-  updatePreview(alt) {
+  updatePreview(alt, immediate = false) {
     var self = this;
     if (this.previews[alt]) {
       this.previewTimers[alt] = null;
+      if (!this.panelVisible) {
+        this.pendingPreviews.add(alt);
+        return;
+      }
+      if (!immediate && room && room.myself && room.myself.surface.penPressed) {
+        this.previewTimers[alt] = setTimeout(function (i) {
+          self.updatePreview(i);
+        }, 250, alt);
+        return;
+      }
       this.previews[alt].clear();
       this.previews[alt].drawImage(room.board.layers[alt].getCanvas(), 0, 0, this.previews[alt].width, this.previews[alt].height);
-      var img = new Image();
-      loadImage(this.previews[alt].getData()).then(img => {
-        self.container.find('.preview[alt="' + alt + '"]').attr("src", img.src);
-      });
+      var request = this.previewRequests[alt] = (this.previewRequests[alt] || 0) + 1;
+      this.previews[alt].canvas[0].toBlob(function (blob) {
+        if (!blob || request != self.previewRequests[alt]) {
+          return;
+        }
+        var url = URL.createObjectURL(blob);
+        var oldUrl = self.previewUrls[alt];
+        self.previewUrls[alt] = url;
+        self.container.find('.preview[alt="' + alt + '"]').attr("src", url);
+        if (oldUrl) {
+          URL.revokeObjectURL(oldUrl);
+        }
+      }, "image/png");
     }
   }
   updateLayerCount(flag = false) {
@@ -12285,7 +17763,7 @@ class LayerPreview extends UIComponent {
       for (var name = room.board.nLayers - 1; name >= 0; name--) {
         var canvas = new AdvancedCanvas(parseInt(room.board.canvasWidth / 8), parseInt(room.board.canvasHeight / 8));
         this.previews.push(canvas);
-        this.updatePreview(name);
+        this.updatePreview(name, true);
         this.createLayerRow(name, hasClass);
       }
     }
@@ -12295,12 +17773,12 @@ class LayerPreview extends UIComponent {
     for (var i = 0; i < room.board.nLayers; i++) {
       var canvas = new AdvancedCanvas(parseInt(room.board.canvasWidth / 8), parseInt(room.board.canvasHeight / 8));
       this.previews.push(canvas);
-      this.updatePreview(i);
+      this.updatePreview(i, true);
     }
   }
   updatePreviews() {
     for (var i = 0; i < room.board.nLayers; i++) {
-      this.updatePreview(i);
+      this.updatePreview(i, true);
     }
   }
   removePreviews() {
@@ -12316,188 +17794,958 @@ class LayerPreview extends UIComponent {
     this.container.find('.layerButton[name="' + name + '"]').removeClass("disabled");
   }
 }
+
+class NewClassL14090_count {
+  static count() {
+    return Math.max(0, (room.animRows || 0) * (room.animCols || 0));
+  }
+  static isAnimation() {
+    return room && room.type == "A" && NewClassL14090_count.count() > 0;
+  }
+  static rect(v1_1, v1_2 = 1) {
+    var v1_3 = room.animCols;
+    var v1_4 = room.animRows;
+    var v1_5 = room.board.canvasWidth / v1_3;
+    var v1_6 = room.board.canvasHeight / v1_4;
+    var v1_7 = v1_1 % v1_3;
+    var v1_8 = Math.floor(v1_1 / v1_3);
+    var v1_9 = Math.round(v1_7 * v1_5 * v1_2);
+    var v1_10 = Math.round((v1_7 + 1) * v1_5 * v1_2);
+    var v1_11 = Math.round(v1_8 * v1_6 * v1_2);
+    var v1_12 = Math.round((v1_8 + 1) * v1_6 * v1_2);
+    return {
+      x: v1_9,
+      y: v1_11,
+      width: Math.max(1, v1_10 - v1_9),
+      height: Math.max(1, v1_12 - v1_11)
+    };
+  }
+  static frameSize(v1_1 = 1) {
+    return {
+      width: Math.max(1, Math.ceil(room.board.canvasWidth / room.animCols * v1_1)),
+      height: Math.max(1, Math.ceil(room.board.canvasHeight / room.animRows * v1_1))
+    };
+  }
+  static canvas(v1_1, v1_2) {
+    var v1_3 = document.createElement("canvas");
+    v1_3.width = Math.max(1, Math.round(v1_1));
+    v1_3.height = Math.max(1, Math.round(v1_2));
+    v1_3.getContext("2d", {
+      willReadFrequently: true
+    });
+    return v1_3;
+  }
+  static context(v1_1) {
+    return v1_1.getContext("2d", {
+      willReadFrequently: true
+    });
+  }
+  static frames(v1_1 = 1, v1_2 = null) {
+    var v1_3 = NewClassL14090_count.frameSize(v1_1);
+    var v1_4 = NewClassL14090_count.frameSize(1);
+    var v1_5 = NewClassL14090_count.canvas(v1_4.width, v1_4.height);
+    var v1_6 = NewClassL14090_count.context(v1_5);
+    var v1_7 = [];
+    for (var v1_8 = 0; v1_8 < NewClassL14090_count.count(); v1_8++) {
+      var v1_9 = NewClassL14090_count.rect(v1_8);
+      v1_6.clearRect(0, 0, v1_4.width, v1_4.height);
+      for (var v1_10 = 0; v1_10 < room.board.nLayers; v1_10++) {
+        var v1_11 = room.board.layers[v1_10];
+        if (v1_11) {
+          v1_6.drawImage(v1_11.getCanvas(), v1_9.x, v1_9.y, v1_9.width, v1_9.height, 0, 0, v1_9.width, v1_9.height);
+        }
+      }
+      var v1_12 = true;
+      var v1_13 = v1_6.getImageData(0, 0, v1_9.width, v1_9.height).data;
+      for (var v1_14 = 3; v1_14 < v1_13.length; v1_14 += 4) {
+        if (v1_13[v1_14] > 0) {
+          v1_12 = false;
+          break;
+        }
+      }
+      var v1_15 = NewClassL14090_count.canvas(v1_3.width, v1_3.height);
+      var v1_16 = NewClassL14090_count.context(v1_15);
+      if (v1_2) {
+        v1_16.fillStyle = v1_2;
+        v1_16.fillRect(0, 0, v1_3.width, v1_3.height);
+      }
+      v1_16.imageSmoothingEnabled = v1_1 != 1;
+      v1_16.imageSmoothingQuality = v1_1 < 1 ? "high" : "low";
+      v1_16.drawImage(v1_5, 0, 0, v1_9.width, v1_9.height, 0, 0, Math.max(1, Math.round(v1_9.width * v1_1)), Math.max(1, Math.round(v1_9.height * v1_1)));
+      v1_7.push({
+        index: v1_8,
+        canvas: v1_15,
+        empty: v1_12
+      });
+    }
+    return v1_7;
+  }
+  static playable(v1_1) {
+    var v1_2 = v1_1.filter(v2_1 => !v2_1.empty);
+    if (v1_2.length > 0) {
+      return v1_2;
+    } else {
+      return v1_1;
+    }
+  }
+  static speed() {
+    var v1_1 = parseFloat(UI.userPreferences.getProperty("animationspeed", 1.5));
+    if (isFinite(v1_1)) {
+      return Math.max(0.1, Math.min(15, v1_1));
+    } else {
+      return 1.5;
+    }
+  }
+  static setSpeed(v1_1) {
+    UI.userPreferences.setProperty("animationspeed", v1_1);
+    NewClassL14090_count.events.triggerHandler(jQuery.Event("animationSpeedChanged", {
+      speed: v1_1
+    }));
+  }
+}
+NewClassL14090_count.events = $({});
+
+class NewClassL14213_encode {
+  static async encode(v1_1, v1_2, v1_3 = false, v1_4 = null) {
+    if (!v1_1.length) {
+      throw new Error("No frames");
+    }
+    var v1_5 = v1_1[0].width;
+    var v1_6 = v1_1[0].height;
+    var v1_7 = NewClassL14213_encode.palette(v1_1, v1_3 ? 255 : 256);
+    var v1_8 = v1_3 ? 1 : 0;
+    var v1_9 = new NewClassL14213_encode.Bytes();
+    var v1_10 = 1;
+    while (1 << v1_10 < v1_7.length + v1_8) {
+      v1_10++;
+    }
+    var v1_11 = 1 << v1_10;
+    v1_9.string("GIF89a");
+    v1_9.short(v1_5);
+    v1_9.short(v1_6);
+    v1_9.byte(v1_10 - 1 << 4 | 128 | v1_10 - 1);
+    v1_9.byte(0);
+    v1_9.byte(0);
+    for (var v1_12 = 0; v1_12 < v1_11; v1_12++) {
+      var v1_13 = v1_12 >= v1_8 && v1_12 - v1_8 < v1_7.length ? v1_7[v1_12 - v1_8] : [0, 0, 0];
+      v1_9.byte(v1_13[0]);
+      v1_9.byte(v1_13[1]);
+      v1_9.byte(v1_13[2]);
+    }
+    v1_9.byte(33);
+    v1_9.byte(255);
+    v1_9.byte(11);
+    v1_9.string("NETSCAPE2.0");
+    v1_9.byte(3);
+    v1_9.byte(1);
+    v1_9.short(0);
+    v1_9.byte(0);
+    var v1_14 = Math.max(2, Math.round(v1_2 / 10));
+    var v1_15 = NewClassL14213_encode.lookup(v1_7, v1_8);
+    for (var v1_16 = 0; v1_16 < v1_1.length; v1_16++) {
+      var v1_17 = NewClassL14213_encode.indices(v1_1[v1_16], v1_15, v1_3);
+      v1_9.byte(33);
+      v1_9.byte(249);
+      v1_9.byte(4);
+      v1_9.byte((v1_3 ? 2 << 2 : 1 << 2) | (v1_3 ? 1 : 0));
+      v1_9.short(v1_14);
+      v1_9.byte(0);
+      v1_9.byte(0);
+      v1_9.byte(44);
+      v1_9.short(0);
+      v1_9.short(0);
+      v1_9.short(v1_5);
+      v1_9.short(v1_6);
+      v1_9.byte(0);
+      NewClassL14213_encode.lzw(v1_17, Math.max(2, v1_10), v1_9);
+      if (v1_4) {
+        v1_4((v1_16 + 1) / v1_1.length);
+      }
+      await new Promise(v4_1 => setTimeout(v4_1, 0));
+    }
+    v1_9.byte(59);
+    return v1_9.bytes();
+  }
+  static palette(v1_1, v1_2) {
+    var v1_3 = new Map();
+    var v1_4 = true;
+    for (var v1_5 = 0; v1_5 < v1_1.length && v1_4; v1_5++) {
+      var v1_6 = v1_1[v1_5].data;
+      for (var v1_7 = 0; v1_7 < v1_6.length; v1_7 += 4) {
+        if (v1_6[v1_7 + 3] < 128) {
+          continue;
+        }
+        var v1_8 = v1_6[v1_7] << 16 | v1_6[v1_7 + 1] << 8 | v1_6[v1_7 + 2];
+        if (!v1_3.has(v1_8)) {
+          if (v1_3.size >= v1_2) {
+            v1_4 = false;
+            break;
+          }
+          v1_3.set(v1_8, 0);
+        }
+      }
+    }
+    if (v1_4) {
+      var v1_9 = [];
+      v1_3.forEach(function (v3_1, v3_2) {
+        v1_9.push([v3_2 >> 16 & 255, v3_2 >> 8 & 255, v3_2 & 255]);
+      });
+      if (v1_9.length) {
+        return v1_9;
+      } else {
+        return [[0, 0, 0]];
+      }
+    }
+    return NewClassL14213_encode.medianCut(v1_1, v1_2);
+  }
+  static medianCut(v1_1, v1_2) {
+    var v1_3 = new Uint32Array(32768);
+    var v1_4 = new Float64Array(32768 * 3);
+    for (var v1_5 = 0; v1_5 < v1_1.length; v1_5++) {
+      var v1_6 = v1_1[v1_5].data;
+      for (var v1_7 = 0; v1_7 < v1_6.length; v1_7 += 4) {
+        if (v1_6[v1_7 + 3] < 128) {
+          continue;
+        }
+        var v1_8 = v1_6[v1_7] >> 3 << 10 | v1_6[v1_7 + 1] >> 3 << 5 | v1_6[v1_7 + 2] >> 3;
+        v1_3[v1_8]++;
+        v1_4[v1_8 * 3] += v1_6[v1_7];
+        v1_4[v1_8 * 3 + 1] += v1_6[v1_7 + 1];
+        v1_4[v1_8 * 3 + 2] += v1_6[v1_7 + 2];
+      }
+    }
+    var v1_9 = [];
+    for (var v1_10 = 0; v1_10 < 32768; v1_10++) {
+      if (v1_3[v1_10] > 0) {
+        v1_9.push(v1_10);
+      }
+    }
+    var v1_11 = function (v2_1, v2_2) {
+      if (v2_2 == 0) {
+        return v2_1 >> 10;
+      } else {
+        if (v2_2 == 1) {
+          return v2_1 >> 5 & 31;
+        } else {
+          return v2_1 & 31;
+        }
+      }
+    };
+    var v1_12 = function (v2_1) {
+      var v2_2 = [31, 31, 31];
+      var v2_3 = [0, 0, 0];
+      var v2_4 = 0;
+      for (var v2_5 = 0; v2_5 < v2_1.length; v2_5++) {
+        for (var v2_6 = 0; v2_6 < 3; v2_6++) {
+          var v2_7 = v1_11(v2_1[v2_5], v2_6);
+          v2_2[v2_6] = Math.min(v2_2[v2_6], v2_7);
+          v2_3[v2_6] = Math.max(v2_3[v2_6], v2_7);
+        }
+        v2_4 += v1_3[v2_1[v2_5]];
+      }
+      var v2_8 = 0;
+      for (var v2_6 = 1; v2_6 < 3; v2_6++) {
+        if (v2_3[v2_6] - v2_2[v2_6] > v2_3[v2_8] - v2_2[v2_8]) {
+          v2_8 = v2_6;
+        }
+      }
+      return {
+        bins: v2_1,
+        widest: v2_8,
+        range: v2_3[v2_8] - v2_2[v2_8],
+        total: v2_4
+      };
+    };
+    var v1_13 = [v1_12(v1_9)];
+    while (v1_13.length < v1_2) {
+      var v1_14 = -1;
+      var v1_15 = -1;
+      for (var v1_16 = 0; v1_16 < v1_13.length; v1_16++) {
+        var v1_17 = v1_13[v1_16].bins.length > 1 ? v1_13[v1_16].total * (v1_13[v1_16].range + 1) : -1;
+        if (v1_17 > v1_15) {
+          v1_15 = v1_17;
+          v1_14 = v1_16;
+        }
+      }
+      if (v1_14 < 0) {
+        break;
+      }
+      var v1_18 = v1_13[v1_14];
+      var v1_19 = v1_18.widest;
+      var v1_20 = v1_18.bins.slice().sort((v4_1, v4_2) => v1_11(v4_1, v1_19) - v1_11(v4_2, v1_19));
+      var v1_21 = v1_18.total / 2;
+      var v1_22 = 0;
+      var v1_23 = 1;
+      for (var v1_16 = 0; v1_16 < v1_20.length - 1; v1_16++) {
+        v1_22 += v1_3[v1_20[v1_16]];
+        if (v1_22 >= v1_21) {
+          v1_23 = v1_16 + 1;
+          break;
+        }
+        v1_23 = v1_16 + 1;
+      }
+      v1_13.splice(v1_14, 1, v1_12(v1_20.slice(0, v1_23)), v1_12(v1_20.slice(v1_23)));
+    }
+    return v1_13.map(function (v2_1) {
+      var v2_2 = 0;
+      var v2_3 = 0;
+      var v2_4 = 0;
+      var v2_5 = 0;
+      for (var v2_6 = 0; v2_6 < v2_1.bins.length; v2_6++) {
+        var v2_7 = v2_1.bins[v2_6];
+        v2_2 += v1_4[v2_7 * 3];
+        v2_3 += v1_4[v2_7 * 3 + 1];
+        v2_4 += v1_4[v2_7 * 3 + 2];
+        v2_5 += v1_3[v2_7];
+      }
+      if (v2_5) {
+        return [Math.round(v2_2 / v2_5), Math.round(v2_3 / v2_5), Math.round(v2_4 / v2_5)];
+      } else {
+        return [0, 0, 0];
+      }
+    });
+  }
+  static lookup(v1_1, v1_2) {
+    var v1_3 = new Int16Array(262144).fill(-1);
+    var v1_4 = new Map();
+    v1_1.forEach(function (v2_1, v2_2) {
+      v1_4.set(v2_1[0] << 16 | v2_1[1] << 8 | v2_1[2], v2_2 + v1_2);
+    });
+    return function (v2_1, v2_2, v2_3) {
+      var v2_4 = v1_4.get(v2_1 << 16 | v2_2 << 8 | v2_3);
+      if (v2_4 !== undefined) {
+        return v2_4;
+      }
+      var v2_5 = v2_1 >> 2 << 12 | v2_2 >> 2 << 6 | v2_3 >> 2;
+      if (v1_3[v2_5] >= 0) {
+        return v1_3[v2_5];
+      }
+      var v2_6 = 0;
+      var v2_7 = Infinity;
+      for (var v2_8 = 0; v2_8 < v1_1.length; v2_8++) {
+        var v2_9 = v1_1[v2_8][0] - v2_1;
+        var v2_10 = v1_1[v2_8][1] - v2_2;
+        var v2_11 = v1_1[v2_8][2] - v2_3;
+        var v2_12 = v2_9 * v2_9 * 2 + v2_10 * v2_10 * 4 + v2_11 * v2_11 * 3;
+        if (v2_12 < v2_7) {
+          v2_7 = v2_12;
+          v2_6 = v2_8;
+        }
+      }
+      v1_3[v2_5] = v2_6 + v1_2;
+      return v2_6 + v1_2;
+    };
+  }
+  static indices(v1_1, v1_2, v1_3) {
+    var v1_4 = v1_1.data;
+    var v1_5 = new Uint8Array(v1_1.width * v1_1.height);
+    for (var v1_6 = 0, v1_7 = 0; v1_6 < v1_5.length; v1_6++, v1_7 += 4) {
+      v1_5[v1_6] = v1_3 && v1_4[v1_7 + 3] < 128 ? 0 : v1_2(v1_4[v1_7], v1_4[v1_7 + 1], v1_4[v1_7 + 2]);
+    }
+    return v1_5;
+  }
+  static lzw(v1_1, v1_2, v1_3) {
+    v1_3.byte(v1_2);
+    var v1_4 = 1 << v1_2;
+    var v1_5 = v1_4 + 1;
+    var v1_6 = v1_5 + 1;
+    var v1_7 = v1_2 + 1;
+    var v1_8 = new Map();
+    var v1_9 = 0;
+    var v1_10 = 0;
+    var v1_11 = [];
+    var v1_12 = function () {
+      if (v1_11.length) {
+        v1_3.byte(v1_11.length);
+        for (var v2_1 = 0; v2_1 < v1_11.length; v2_1++) {
+          v1_3.byte(v1_11[v2_1]);
+        }
+        v1_11 = [];
+      }
+    };
+    var v1_13 = function (v2_1) {
+      v1_9 |= v2_1 << v1_10;
+      v1_10 += v1_7;
+      while (v1_10 >= 8) {
+        v1_11.push(v1_9 & 255);
+        v1_9 >>>= 8;
+        v1_10 -= 8;
+        if (v1_11.length == 255) {
+          v1_12();
+        }
+      }
+    };
+    v1_13(v1_4);
+    var v1_14 = v1_1[0];
+    for (var v1_15 = 1; v1_15 < v1_1.length; v1_15++) {
+      var v1_16 = v1_1[v1_15];
+      var v1_17 = v1_14 * 4096 + v1_16;
+      var v1_18 = v1_8.get(v1_17);
+      if (v1_18 !== undefined) {
+        v1_14 = v1_18;
+        continue;
+      }
+      v1_13(v1_14);
+      if (v1_6 < 4096) {
+        v1_8.set(v1_17, v1_6);
+        if (v1_6 == 1 << v1_7) {
+          if (v1_7 < 12) {
+            v1_7++;
+          }
+        }
+        v1_6++;
+      } else {
+        v1_13(v1_4);
+        v1_8.clear();
+        v1_6 = v1_5 + 1;
+        v1_7 = v1_2 + 1;
+      }
+      v1_14 = v1_16;
+    }
+    v1_13(v1_14);
+    v1_13(v1_5);
+    if (v1_10 > 0) {
+      v1_11.push(v1_9 & 255);
+    }
+    v1_12();
+    v1_3.byte(0);
+  }
+}
+NewClassL14213_encode.Bytes = class {
+  constructor() {
+    this.chunk = new Uint8Array(65536);
+    this.length = 0;
+  }
+  byte(v1_1) {
+    if (this.length == this.chunk.length) {
+      var v1_2 = new Uint8Array(this.chunk.length * 2);
+      v1_2.set(this.chunk);
+      this.chunk = v1_2;
+    }
+    this.chunk[this.length++] = v1_1 & 255;
+  }
+  short(v1_1) {
+    this.byte(v1_1 & 255);
+    this.byte(v1_1 >> 8 & 255);
+  }
+  string(v1_1) {
+    for (var v1_2 = 0; v1_2 < v1_1.length; v1_2++) {
+      this.byte(v1_1.charCodeAt(v1_2));
+    }
+  }
+  bytes() {
+    return this.chunk.slice(0, this.length);
+  }
+};
+
+class NewClassL14537_colors {
+  constructor() {
+    this.frame = null;
+    this.canvas = null;
+    this.timer = null;
+    this.settings = Object.assign({
+      enabled: false,
+      before: 1,
+      after: 1,
+      opacity: 0.4,
+      layers: "current"
+    }, UI.userPreferences.getProperty("onionskin", {}));
+    var v1_1 = this;
+    $(room.board).on("layerChanged", function () {
+      v1_1.refreshSoon();
+    });
+    $(room.myself.surface).on("layerSelected", function () {
+      if (v1_1.settings.layers == "current") {
+        v1_1.refreshSoon();
+      }
+    });
+    $(room).on("animationFrameChanged", function () {
+      v1_1.setFrame(null);
+    });
+  }
+  static colors() {
+    return {
+      before: "#E5484D",
+      after: "#30A46C"
+    };
+  }
+  get(v1_1) {
+    return this.settings[v1_1];
+  }
+  set(v1_1, v1_2) {
+    this.settings[v1_1] = v1_2;
+    UI.userPreferences.setProperty("onionskin", this.settings);
+    $(this).triggerHandler(jQuery.Event("onionChanged", {
+      name: v1_1,
+      value: v1_2
+    }));
+    this.refresh();
+  }
+  toggle() {
+    this.set("enabled", !this.settings.enabled);
+  }
+  setFrame(v1_1) {
+    this.frame = v1_1;
+    this.refresh();
+  }
+  refreshSoon() {
+    if (!this.active() || this.timer) {
+      return;
+    }
+    var v1_1 = this;
+    this.timer = setTimeout(function () {
+      v1_1.timer = null;
+      v1_1.refresh();
+    }, 250);
+  }
+  active() {
+    return this.settings.enabled && this.frame !== null && NewClassL14090_count.isAnimation() && this.frame < NewClassL14090_count.count();
+  }
+  hide() {
+    if (this.canvas) {
+      $(this.canvas).hide();
+    }
+  }
+  sources() {
+    var v1_1 = room.board.layers.filter(v2_1 => v2_1);
+    if (this.settings.layers == "all") {
+      return v1_1.map(v3_1 => v3_1.getCanvas());
+    }
+    if (this.settings.layers == "abovebottom") {
+      return v1_1.slice(1).map(v3_1 => v3_1.getCanvas());
+    }
+    var v1_2 = room.board.layers[room.myself.surface.currentLayer];
+    if (v1_2) {
+      return [v1_2.getCanvas()];
+    } else {
+      return [];
+    }
+  }
+  refresh() {
+    if (!this.active()) {
+      this.hide();
+      return;
+    }
+    var v1_1 = NewClassL14090_count.rect(this.frame);
+    var v1_2 = NewClassL14090_count.count();
+    if (!this.canvas || !this.canvas.isConnected) {
+      this.canvas = NewClassL14090_count.canvas(v1_1.width, v1_1.height);
+      $(this.canvas).addClass("canvasOnion noMouseInteraction");
+      room.board.canvasContainer.append(this.canvas);
+    }
+    if (this.canvas.width != v1_1.width || this.canvas.height != v1_1.height) {
+      this.canvas.width = v1_1.width;
+      this.canvas.height = v1_1.height;
+    }
+    $(this.canvas).css({
+      left: v1_1.x + "px",
+      top: v1_1.y + "px",
+      "z-index": room.board.getLayerZIndex(room.board.nLayers)
+    }).show();
+    var v1_3 = NewClassL14090_count.context(this.canvas);
+    v1_3.clearRect(0, 0, v1_1.width, v1_1.height);
+    var v1_4 = NewClassL14090_count.canvas(v1_1.width, v1_1.height);
+    var v1_5 = NewClassL14090_count.context(v1_4);
+    var v1_6 = this.sources();
+    var v1_7 = NewClassL14537_colors.colors();
+    var v1_8 = Math.max(0, Math.min(1, parseFloat(this.settings.opacity) || 0));
+    var v1_9 = function (v2_1, v2_2, v2_3) {
+      if (v2_1 < 0 || v2_1 >= v1_2) {
+        return;
+      }
+      var v2_4 = NewClassL14090_count.rect(v2_1);
+      var v2_5 = Math.min(v2_4.width, v1_1.width);
+      var v2_6 = Math.min(v2_4.height, v1_1.height);
+      v1_5.globalCompositeOperation = "source-over";
+      v1_5.clearRect(0, 0, v1_1.width, v1_1.height);
+      for (var v2_7 = 0; v2_7 < v1_6.length; v2_7++) {
+        v1_5.drawImage(v1_6[v2_7], v2_4.x, v2_4.y, v2_5, v2_6, 0, 0, v2_5, v2_6);
+      }
+      v1_5.globalCompositeOperation = "source-in";
+      v1_5.fillStyle = v2_2;
+      v1_5.fillRect(0, 0, v1_1.width, v1_1.height);
+      v1_3.globalAlpha = v1_8 * Math.pow(2 / 3, v2_3 - 1);
+      v1_3.drawImage(v1_4, 0, 0);
+    };
+    var v1_10 = Math.max(0, Math.min(3, parseInt(this.settings.before) || 0));
+    var v1_11 = Math.max(0, Math.min(3, parseInt(this.settings.after) || 0));
+    for (var v1_12 = Math.max(v1_10, v1_11); v1_12 >= 1; v1_12--) {
+      if (v1_12 <= v1_11) {
+        v1_9(this.frame + v1_12, v1_7.after, v1_12);
+      }
+      if (v1_12 <= v1_10) {
+        v1_9(this.frame - v1_12, v1_7.before, v1_12);
+      }
+    }
+    v1_3.globalAlpha = 1;
+  }
+}
+
+class NewClassL14671_visible {
+  constructor(v1_1) {
+    this.container = v1_1;
+    this.canvas = document.createElement("canvas");
+    this.canvas.className = "animationPreviewCanvas";
+    this.container.append(this.canvas);
+    this.frames = [];
+    this.position = 0;
+    this.dirty = true;
+    this.refreshTimer = null;
+    this.tickTimer = null;
+    this.width = 0;
+    var v1_2 = this;
+    $(room.board).on("layerChanged", function () {
+      v1_2.invalidate();
+    });
+    $(room).on("animationFrameChanged", function () {
+      v1_2.invalidate(true);
+    });
+    NewClassL14090_count.events.on("animationSpeedChanged", function () {
+      v1_2.schedule();
+    });
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () {
+        var v3_1 = Math.round(v1_2.container.width());
+        if (v3_1) {
+          if (v3_1 != v1_2.width) {
+            v1_2.invalidate(true);
+          }
+        }
+      }).observe(this.container[0]);
+    }
+    document.addEventListener("visibilitychange", function () {
+      v1_2.schedule();
+    });
+    this.schedule();
+  }
+  visible() {
+    return NewClassL14090_count.isAnimation() && !document.hidden && this.canvas.offsetParent !== null;
+  }
+  invalidate(v1_1 = false) {
+    this.dirty = true;
+    if (v1_1) {
+      this.refresh();
+      return;
+    }
+    if (this.refreshTimer) {
+      return;
+    }
+    var v1_2 = this;
+    this.refreshTimer = setTimeout(function () {
+      v1_2.refreshTimer = null;
+      v1_2.refresh();
+    }, 500);
+  }
+  refresh() {
+    if (!this.visible()) {
+      return;
+    }
+    this.dirty = false;
+    var v1_1 = Math.round(this.container.width());
+    var v1_2 = NewClassL14090_count.frameSize(1);
+    var v1_3 = window.devicePixelRatio || 1;
+    var v1_4 = Math.min(v1_1, v1_2.width * 120 / v1_2.height);
+    var v1_5 = Math.min(1, v1_4 * v1_3 / v1_2.width);
+    this.width = v1_1;
+    var v1_6 = NewClassL14090_count.frames(v1_5);
+    this.frames = NewClassL14090_count.playable(v1_6);
+    var v1_7 = NewClassL14090_count.frameSize(v1_5);
+    this.canvas.width = v1_7.width;
+    this.canvas.height = v1_7.height;
+    $(this.canvas).css({
+      width: Math.round(v1_7.width / v1_3) + "px",
+      height: Math.round(v1_7.height / v1_3) + "px",
+      "background-color": room.board.displayBackgroundColor
+    });
+    if (this.position >= this.frames.length) {
+      this.position = 0;
+    }
+    this.draw();
+    this.schedule();
+  }
+  draw() {
+    var v1_1 = this.canvas.getContext("2d");
+    v1_1.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    var v1_2 = this.frames[this.position];
+    if (v1_2) {
+      v1_1.drawImage(v1_2.canvas, 0, 0);
+    }
+  }
+  schedule() {
+    clearTimeout(this.tickTimer);
+    this.tickTimer = null;
+    var v1_1 = this;
+    if (!this.visible()) {
+      this.tickTimer = setTimeout(function () {
+        v1_1.schedule();
+      }, 1000);
+      return;
+    }
+    if (this.dirty) {
+      this.refresh();
+      return;
+    }
+    this.tickTimer = setTimeout(function () {
+      v1_1.position = v1_1.frames.length ? (v1_1.position + 1) % v1_1.frames.length : 0;
+      v1_1.draw();
+      v1_1.schedule();
+    }, 1000 / NewClassL14090_count.speed());
+  }
+}
+
 class AnimationOptions extends UIComponent {
-  constructor(container) {
-    super(container);
+  constructor(v1_1) {
+    super(v1_1);
     this.container.addClass("p-0 m-0");
-    this.frameSlider;
+    this.current = null;
+    this.onion = new NewClassL14537_colors();
     this.create();
-    var self = this;
+    this.registerMenu();
   }
   create() {
     this.container.empty();
-    var html = "";
-    html += '<div class="p-1">';
-    html += '<div><div class="input-group"><a name="play" class="btn btn-sm btn-success" style="width: 83%; border-top-right-radius: 0px; border-bottom-right-radius: 0px;"><i class="fas fa-play"></i> <span data-i18n="animation.sidebar.btnPlay">Play</span></a>';
-    html += '<a name="config" class="btn btn-sm btn-success" style=""><i class="fas fa-cog"></i></a></div></div>';
-    if (room.board.onionSkin) {
-      html += '<p><div class="optionTitle"><span data-i18n="tooloption.alpha">Opacity</span></div><div name="frameSlider" class="optionField fmSlider"></div></p>';
-    }
-    html += '<p><span data-i18n="animation.sidebar.lblFrames">Frames:</span></p>';
-    html += '<p class="text-center"><a name="prevframe" class="btn btn-sm btn-success text-start"><i class="fa fa-backward"></i></a>';
-    html += '<a name="viewall" class="btn btn-sm btn-success text-center me-1 ms-1"><i class="fa fa-th-large"></i> <span data-i18n="animation.sidebar.btnViewAll">View all</span></a>';
-    html += '<a name="nextframe" class="btn btn-sm btn-success text-end"><i class="fa fa-forward"></i></a></p>';
-    html += '<div id="frames"><table class="fmTable animationTable w-100" style="text-align: center;"></table></div></div>';
-    this.container.append(html);
+    var v1_1 = "";
+    v1_1 += '<div class="p-1">';
+    v1_1 += '<div><div class="input-group"><a name="play" class="btn btn-sm btn-success" style="width: 83%; border-top-right-radius: 0px; border-bottom-right-radius: 0px;"><i class="fas fa-play"></i> <span data-i18n="animation.sidebar.btnPlay">Play</span></a>';
+    v1_1 += '<a name="config" class="btn btn-sm btn-success" style=""><i class="fas fa-cog"></i></a></div></div>';
+    v1_1 += '<div class="animationPreview clickable" data-tooltipcallback="tooltipText" data-tooltipparam="animation.sidebar.tipPreview"></div>';
+    v1_1 += '<div class="optionBG animationOnion"><div class="optionTitle"><span data-i18n="animation.sidebar.btnOnion">Onion skin</span></div>';
+    v1_1 += '<div class="optionField onionField"><div name="onionSwitch"></div>';
+    v1_1 += '<a name="onionsettings" class="btn btn-sm btn-success" data-tooltipcallback="tooltipText" data-tooltipparam="animation.sidebar.tipOnionSettings"><i class="fas fa-sliders-h"></i></a></div></div>';
+    v1_1 += '<p><span data-i18n="animation.sidebar.lblFrames">Frames:</span></p>';
+    v1_1 += '<p class="text-center"><a name="prevframe" class="btn btn-sm btn-success text-start"><i class="fa fa-backward"></i></a>';
+    v1_1 += '<a name="viewall" class="btn btn-sm btn-success text-center me-1 ms-1"><i class="fa fa-th-large"></i> <span data-i18n="animation.sidebar.btnViewAll">View all</span></a>';
+    v1_1 += '<a name="nextframe" class="btn btn-sm btn-success text-end"><i class="fa fa-forward"></i></a></p>';
+    v1_1 += '<div id="frames"><table class="fmTable animationTable w-100" style="text-align: center;"></table></div></div>';
+    this.container.append(v1_1);
     this.container.find('a[name="viewall"]').addClass("disabled");
     this.container.find('a[name="prevframe"]').addClass("disabled");
     this.container.find('a[name="nextframe"]').addClass("disabled");
-    if (room.board.onionSkin) {
-      this.frameSlider = new Slider(this.container.find('div[name="frameSlider"]'), 0, 1, 0.1);
-      $(this.frameSlider).on("sliderChange", function (event) {
-        room.board.changeOnionSkinOpacity(event.value);
-      });
-    }
+    this.preview = new NewClassL14671_visible(this.container.find(".animationPreview"));
+    this.onionSwitch = new Switch(this.container.find('div[name="onionSwitch"]'), yesnoFunction, "animationonion");
+    this.showOnion();
     textManager.updateElement(this.container);
-    var self = this;
-    $(room).on("animationFrameChanged", function (event) {
-      self.container.find("#frames table").empty();
-      var name = 0;
-      for (var i = 0; i < room.animRows; i++) {
-        self.container.find("#frames table").append("<tr></tr>");
-        for (var j = 0; j < room.animCols; j++) {
-          self.container.find("#frames table tr:last-child").append('<td><a name="' + name + '" class="animationFrame" href="#">' + (name + 1) + "</a></td>");
-          name++;
+    var v1_2 = this;
+    $(room).on("animationFrameChanged", function (v2_1) {
+      v1_2.container.find("#frames table").empty();
+      v1_2.current = null;
+      var v2_2 = 0;
+      for (var v2_3 = 0; v2_3 < room.animRows; v2_3++) {
+        v1_2.container.find("#frames table").append("<tr></tr>");
+        for (var v2_4 = 0; v2_4 < room.animCols; v2_4++) {
+          v1_2.container.find("#frames table tr:last-child").append('<td name="' + v2_2 + '"><a name="' + v2_2 + '" class="animationFrame" href="#">' + (v2_2 + 1) + "</a></td>");
+          v2_2++;
         }
       }
     });
-    this.container.on(UI.pointerEvent("down"), 'a[name="viewall"]', function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
+    $(this.onion).on("onionChanged", function () {
+      v1_2.showOnion();
+    });
+    this.container.on(UI.pointerEvent("down"), 'a[name="viewall"]', function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
         UI.resetViewSize();
         UI.fitToScreen();
       }
     });
-    this.container.on(UI.pointerEvent("down"), 'a[name="prevframe"]', function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
-        var name = parseInt(self.container.find(".animationTable td.selected a").attr("name"));
-        if (--name < 0) {
-          name = room.animRows * room.animCols - 1;
-        }
-        self.select(name);
+    this.container.on(UI.pointerEvent("down"), 'a[name="prevframe"]', function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
+        v1_2.step(-1);
       }
     });
-    this.container.on(UI.pointerEvent("down"), 'a[name="nextframe"]', function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
-        var name = parseInt(self.container.find(".animationTable td.selected a").attr("name"));
-        if (++name >= room.animRows * room.animCols) {
-          name = 0;
-        }
-        self.select(name);
+    this.container.on(UI.pointerEvent("down"), 'a[name="nextframe"]', function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
+        v1_2.step(1);
       }
     });
-    this.container.on(UI.pointerEvent("down"), 'a[name="play"]', function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
+    this.container.on(UI.pointerEvent("down"), 'a[name="play"], .animationPreview', function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
         UI.dialogHandler.showDialog("animation", "play");
       }
     });
-    this.container.on(UI.pointerEvent("down"), 'a[name="config"]', function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
+    this.container.on(UI.pointerEvent("down"), 'a[name="config"]', function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
         UI.dialogHandler.showDialog("animation", "frames");
       }
     });
-    this.container.on(UI.pointerEvent("down"), 'a[name="onionskin"]', function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
-        var allLayers = room.board.getAllLayers();
-        allLayers.then(function (result) {
-          var canvas = new AdvancedCanvas(room.board.canvasWidth, room.board.canvasHeight);
-          var obj = {};
-          let list = [];
-          $.each(result, function (id, value) {
-            list.push(loadImage(value).then(img => ({
-              id: id,
-              img: img
-            })));
-          });
-          Promise.all(list).then(result => {
-            result.forEach(({
-              id: item,
-              img: item2
-            }) => {
-              obj[item] = item2;
-            });
-            for (var i = 0; i < room.board.nLayers; i++) {
-              if (i in obj) {
-                canvas.drawImage(obj[i], 0, 0);
-              }
-            }
-            self.onionSkin(canvas);
-          });
-        });
+    $(this.onionSwitch).on("checkboxChanged", function (v2_1) {
+      if (v2_1.checked != !!v1_2.onion.get("enabled")) {
+        v1_2.onion.set("enabled", v2_1.checked);
       }
     });
-    this.container.on(UI.pointerEvent("down"), ".animationTable td", function (event) {
-      event.preventDefault();
-      if (!event.which || event.which == 1) {
-        var ratio = room.board.canvasWidth / room.animCols;
-        var value = room.board.canvasHeight / room.animRows;
-        var name = parseInt($(this).find("a").attr("name"));
-        self.select(name);
+    this.container.on(UI.pointerEvent("down"), 'a[name="onionsettings"]', function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
+        UI.dialogHandler.showDialog("animation", "onion");
       }
     });
-    $(UI).on("viewSizeChanged", function (event) {
-      if (!event.limited) {
-        self.container.find(".animationTable td.selected").removeClass("selected");
-        self.container.find('a[name="viewall"]').addClass("disabled");
-        self.container.find('a[name="prevframe"]').addClass("disabled");
-        self.container.find('a[name="nextframe"]').addClass("disabled");
+    this.container.on(UI.pointerEvent("down"), ".animationTable td", function (v2_1) {
+      v2_1.preventDefault();
+      if (!v2_1.which || v2_1.which == 1) {
+        v1_2.select(parseInt($(this).attr("name")));
+      }
+    });
+    $(UI).on("viewSizeChanged", function (v2_1) {
+      if (!v2_1.limited) {
+        v1_2.container.find(".animationTable td.selected").removeClass("selected");
+        v1_2.container.find('a[name="viewall"]').addClass("disabled");
+        v1_2.container.find('a[name="prevframe"]').addClass("disabled");
+        v1_2.container.find('a[name="nextframe"]').addClass("disabled");
+        v1_2.current = null;
+        v1_2.onion.setFrame(null);
       } else {
-        self.container.find('a[name="viewall"]').removeClass("disabled");
-        self.container.find('a[name="prevframe"]').removeClass("disabled");
-        self.container.find('a[name="nextframe"]').removeClass("disabled");
+        v1_2.container.find('a[name="viewall"]').removeClass("disabled");
+        v1_2.container.find('a[name="prevframe"]').removeClass("disabled");
+        v1_2.container.find('a[name="nextframe"]').removeClass("disabled");
       }
     });
   }
-  onionSkin(canvas) {
-    if (room.board.onionSkin) {
-      var ctx = new AdvancedCanvas(room.board.canvasWidth, room.board.canvasHeight);
-      var width = room.board.canvasWidth / room.animCols;
-      var height = room.board.canvasHeight / room.animRows;
-      for (var i = 0; i < room.animRows; i++) {
-        for (var j = 0; j < room.animCols; j++) {
-          var imageData = canvas.getImageData(j * width, i * height, width, height);
-          var value = j + 1;
-          var i2 = i;
-          if (value >= room.animCols) {
-            value = 0;
-            i2 = i + 1;
-            if (i2 >= room.animRows) {
-              i2 = 0;
+  registerMenu() {
+    var v1_1 = this;
+    UI.contextMenu.register({
+      selector: ".animationTable td",
+      build: function (v2_1) {
+        var v2_2 = parseInt(v2_1.attr("name"));
+        var v2_3 = v2_2 >= NewClassL14090_count.count() - 1;
+        var v2_4 = function () {
+          return !room.can("manageframes");
+        };
+        var v2_5 = {
+          draw: {
+            name: "draw",
+            icon: "fa-pencil-alt"
+          },
+          cm_separator: {
+            type: "cm_separator"
+          },
+          copynext: {
+            name: "copynext",
+            icon: "fa-copy",
+            disabled: function () {
+              return v2_4() || v2_3;
             }
+          },
+          clear: {
+            name: "clear",
+            icon: "fa-eraser",
+            disabled: v2_4
+          },
+          options: {
+            name: "options",
+            icon: "fa-cog",
+            disabled: v2_4
           }
-          ctx.putImageData(imageData, value * width, i2 * height);
+        };
+        $.each(v2_5, function (v3_1, v3_2) {
+          if (v3_2.name) {
+            v3_2.name = function () {
+              return textManager.getString("menu.animationFrame." + v3_1, null, false);
+            };
+          }
+        });
+        return {
+          callback: function (v3_1) {
+            v1_1.frameAction(v3_1, v2_2);
+          },
+          items: v2_5
+        };
+      }
+    });
+  }
+  frameAction(v1_1, v1_2) {
+    if (v1_1 == "draw") {
+      this.select(v1_2);
+    } else {
+      if (v1_1 == "copynext") {
+        var v1_3 = v1_2 + 1;
+        var v1_4 = function () {
+          for (var v4_1 = 0; v4_1 < room.board.nLayers; v4_1++) {
+            socket.send({
+              command: "LAYER",
+              action: "FrameClone",
+              layer: v4_1,
+              source: v1_2,
+              target: v1_3,
+              opacity: 1
+            }, true);
+          }
+        };
+        var v1_5 = NewClassL14090_count.frames(1 / 8);
+        if (v1_5[v1_3] && !v1_5[v1_3].empty) {
+          this.confirm(textManager.getString("animation.frames.txtConfirmCopy", [v1_2 + 1, v1_3 + 1]), v1_4);
+        } else {
+          v1_4();
+        }
+      } else {
+        if (v1_1 == "clear") {
+          this.confirm(textManager.getString("animation.frames.txtConfirmClear", [v1_2 + 1]), function () {
+            for (var v5_1 = 0; v5_1 < room.board.nLayers; v5_1++) {
+              socket.send({
+                command: "LAYER",
+                action: "FrameClear",
+                layer: v5_1,
+                source: v1_2
+              }, true);
+            }
+          });
+        } else {
+          if (v1_1 == "options") {
+            UI.dialogHandler.showDialog("animation", "frames");
+            UI.dialogHandler.dialogs.animation.chooseFrame(v1_2);
+          }
         }
       }
-      room.board.onionSkin(ctx.getImageData());
     }
   }
-  select(name) {
-    var width = room.board.canvasWidth / room.animCols;
-    var height = room.board.canvasHeight / room.animRows;
-    var ratio = Math.floor(name / room.animCols);
-    var value = name % room.animCols;
-    UI.setViewSize(width, height);
-    UI.setViewOffset(width * value * -1, height * ratio * -1);
+  confirm(v1_1, v1_2) {
+    var v1_3 = UI.dialogHandler.createConfirmation(v1_1);
+    v1_3.on("confirmationClosed", function (v2_1) {
+      if (v2_1.response == "ok") {
+        v1_2();
+      }
+      UI.dialogHandler.destroyConfirmation();
+    });
+  }
+  showOnion() {
+    this.onionSwitch.setValue(!!this.onion.get("enabled"));
+  }
+  step(v1_1) {
+    var v1_2 = NewClassL14090_count.count();
+    if (!v1_2) {
+      return;
+    }
+    var v1_3 = this.current === null ? v1_1 > 0 ? -1 : v1_2 : this.current;
+    this.select((v1_3 + v1_1 + v1_2) % v1_2);
+  }
+  select(v1_1) {
+    var v1_2 = room.board.canvasWidth / room.animCols;
+    var v1_3 = room.board.canvasHeight / room.animRows;
+    var v1_4 = Math.floor(v1_1 / room.animCols);
+    var v1_5 = v1_1 % room.animCols;
+    UI.setViewSize(v1_2, v1_3);
+    UI.setViewOffset(v1_2 * v1_5 * -1, v1_3 * v1_4 * -1);
     UI.fitToScreen();
     this.container.find(".animationTable td.selected").removeClass("selected");
-    this.container.find('.animationTable td a[name="' + name + '"]').parents("td").addClass("selected");
+    this.container.find('.animationTable td[name="' + v1_1 + '"]').addClass("selected");
+    this.current = v1_1;
+    this.onion.setFrame(v1_1);
   }
-  enableButton(type) {
-    if (type == "frameOptions") {
+  enableButton(v1_1) {
+    if (v1_1 == "frameOptions") {
       this.container.find('a[name="config"]').removeClass("disabled");
     }
   }
-  disableButton(type) {
-    if (type == "frameOptions") {
+  disableButton(v1_1) {
+    if (v1_1 == "frameOptions") {
       this.container.find('a[name="config"]').addClass("disabled");
     }
   }
 }
+
 class UserList extends UIComponent {
   constructor(container) {
     super(container);
@@ -12537,10 +18785,16 @@ class UserList extends UIComponent {
               icon: "fa-pen-to-square"
             },
             sepYou: {
-              type: "cm_separator"
+              type: "cm_separator",
+              visible: function (key, options) {
+                return room.myself.isLogged();
+              }
             },
             Pfl: {
               name: "Profile",
+              visible: function (key, options) {
+                return room.myself.isLogged();
+              },
               icon: "fa-user-tie"
             },
             Ugd: {
@@ -12615,7 +18869,7 @@ class UserList extends UIComponent {
               };
               socket.send(message, true);
             } else if (action == "Ccb") {
-              UI.setCustomBrush(room.users[name].surface.getBrushesOptions().custom.image);
+              UI.copyCustomBrush(name);
             } else if (action == "IgnToggle") {
               room.toggleIgnoreUser(name);
             } else if (action == "Pm") {
@@ -12843,7 +19097,7 @@ class UserList extends UIComponent {
     } else if (user.muted) {
       html += '<div class="brushIcon userlistIcon">' + new Icon("fa-ban").html() + "</div>";
     } else {
-      html += '<div class="colorbox userlistIcon" style="background-color: ' + user.surface.drawColor + '"></div>';
+      html += '<div class="colorbox userlistIcon" style="background-color: ' + escapeHTML(newFnL40208(user.surface.drawColor) ? user.surface.drawColor : "#000000") + '"></div>';
       if (user.surface.uploadMode) {
         html += '<div class="brushIcon userlistIcon">' + new Icon("fa-image").html() + "</div>";
       } else if (user.recentlyDrawn) {
@@ -12897,7 +19151,7 @@ class UserList extends UIComponent {
   }
   statusString(text) {
     var value = "";
-    if (text != "") {
+    if (text !== null && text !== undefined && text !== "") {
       value = " (" + escapeHTML(text) + ")";
     }
     return value;
@@ -12913,6 +19167,7 @@ class UserList extends UIComponent {
     this.container.find("tr").remove();
   }
 }
+
 class Toolbar extends UIComponent {
   constructor(container) {
     super(container);
@@ -12945,15 +19200,19 @@ class Toolbar extends UIComponent {
   }
   select(item) {
     if (item && this.tools.indexOf(item) > -1) {
-      room.myself.surface.setBrush(item);
-      this.highlight(item);
+      if (room.toolAllowed(item)) {
+        room.myself.surface.setBrush(item);
+        this.highlight(item);
+      }
     }
   }
   selectPreviouslyUsed() {
     var previousBrush = room.myself.surface.brushHandler.previousBrush;
     if (previousBrush) {
-      room.myself.surface.setBrush(previousBrush);
-      this.highlight(previousBrush);
+      if (room.toolAllowed(previousBrush)) {
+        room.myself.surface.setBrush(previousBrush);
+        this.highlight(previousBrush);
+      }
     }
   }
   selectNextTool() {
@@ -12990,6 +19249,7 @@ class Toolbar extends UIComponent {
     return value.is(":visible");
   }
 }
+
 class PresetBox extends Component {
   constructor(color, brush, options) {
     super();
@@ -12998,101 +19258,102 @@ class PresetBox extends Component {
     this.options = options;
   }
 }
+
 class PresetGrid extends UIComponent {
-  constructor(id, container, amount, storage2 = null) {
-    super(container);
-    this.id = id;
-    this.storage = storage2;
+  constructor(v1_1, v1_2, v1_3, v1_4 = null) {
+    super(v1_2);
+    this.id = v1_1;
+    this.storage = v1_4;
     this.objects = [];
-    this.amount = amount;
+    this.amount = v1_3;
     this.createGrid();
     this.loadFromStorage();
-    this.saveableOptions = ["size", "alpha", "blur", "smooth", "selectiontype", "multilayer", "spacing", "blendmode", "areaaverage", "erasermode", "aspectratio", "snap", "drawgrid", "cursor", "rightclick", "image", "tint", "randomrotation"];
+    this.saveableOptions = ["size", "alpha", "blur", "smooth", "pressuretarget", "selectiontype", "multilayer", "spacing", "blendmode", "areaaverage", "erasermode", "aspectratio", "snap", "drawgrid", "cursor", "rightclick", "image", "tint", "randomrotation", "angle", "direction", "roundness", "sizejitter", "opacityjitter", "anglejitter", "scatter", "count", "flow", "hardness", "taperstart", "taperend", "tiltroundness", "texture", "texturescale", "texturedepth", "textureinvert", "blurstrength", "stabilizer", "dualtip", "dualsize", "dualscatter", "dualcount", "dualdepth", "dualspacing", "dualdirection", "dualanglejitter", "dualsizejitter", "dualinvert", "pressureminsize", "pressureminopacity", "fade", "fadetarget", "wetedges", "roundnessjitter", "countjitter", "flip", "huejitter", "saturationjitter", "brightnessjitter", "colormix", "colormixcontrol", "huecontrol", "saturationcontrol", "brightnesscontrol", "colorlength", "colorperstroke", "scatteralong", "texturemode", "texturecontrast", "brushpressure"];
     this.redraw();
   }
   createGrid() {
-    var options = {
+    var v1_1 = {
       size: 8,
       alpha: 1,
       blur: 0,
       blendmode: "normal"
     };
-    for (var i = 0; i < this.amount; i++) {
-      this.objects[i] = new PresetBox("#FFFFFF", "pen", options);
+    for (var v1_2 = 0; v1_2 < this.amount; v1_2++) {
+      this.objects[v1_2] = new PresetBox("#FFFFFF", "pen", v1_1);
     }
   }
   bindEvents() {
-    var self = this;
-    var value = false;
-    this.container.find("span").contextmenu(function (event) {
-      event.preventDefault();
+    var v1_1 = this;
+    var v1_2 = false;
+    this.container.find("span").contextmenu(function (v2_1) {
+      v2_1.preventDefault();
     });
-    this.container.find("span").on(UI.pointerEvent("click", "presetbubble"), function (event) {
-      event.preventDefault();
-    }).on(UI.pointerEvent("down", "presetbubble"), function (event) {
-      if (!event.which || event.which == 1) {
-        value = true;
-        var self2 = $(this);
+    this.container.find("span").on(UI.pointerEvent("click", "presetbubble"), function (v2_1) {
+      v2_1.preventDefault();
+    }).on(UI.pointerEvent("down", "presetbubble"), function (v2_1) {
+      if (!v2_1.which || v2_1.which == 1) {
+        v1_2 = true;
+        var v2_2 = $(this);
         if (UI.holdingSHIFT) {
-          var name = self2.attr("name");
-          $(self).triggerHandler(new bubbleClickedEvent(self.id, name, "save", "preset").getEvent());
-          value = false;
+          var v2_3 = v2_2.attr("name");
+          $(v1_1).triggerHandler(new bubbleClickedEvent(v1_1.id, v2_3, "save", "preset").getEvent());
+          v1_2 = false;
         } else {
           setTimeout(function () {
-            if (value) {
-              var name = self2.attr("name");
-              $(self).triggerHandler(new bubbleClickedEvent(self.id, name, "save", "preset").getEvent());
-              value = false;
+            if (v1_2) {
+              var v5_1 = v2_2.attr("name");
+              $(v1_1).triggerHandler(new bubbleClickedEvent(v1_1.id, v5_1, "save", "preset").getEvent());
+              v1_2 = false;
             }
           }, 500);
         }
       }
-    }).on(UI.pointerEvent("up", "presetbubble"), function (event) {
-      if (value) {
-        var name = $(this).attr("name");
-        self.loadBubble(name);
+    }).on(UI.pointerEvent("up", "presetbubble"), function (v2_1) {
+      if (v1_2) {
+        var v2_2 = $(this).attr("name");
+        v1_1.loadBubble(v2_2);
       }
-      value = false;
-    }).on(UI.pointerEvent("dragstart", "colorbubble"), function (event) {
-      event.preventDefault();
+      v1_2 = false;
+    }).on(UI.pointerEvent("dragstart", "colorbubble"), function (v2_1) {
+      v2_1.preventDefault();
     });
   }
-  loadBubble(number) {
-    var preset = this.getPreset(number);
-    $(this).triggerHandler(new bubbleClickedEvent(this.id, number, "load", "preset", preset).getEvent());
+  loadBubble(v1_1) {
+    var v1_2 = this.getPreset(v1_1);
+    $(this).triggerHandler(new bubbleClickedEvent(this.id, v1_1, "load", "preset", v1_2).getEvent());
   }
-  saveBubble(value, objectKey) {
-    this.objects[objectKey] = new PresetBox(value.color, value.brush, value.options);
-    this.redrawPreset(objectKey);
+  saveBubble(v1_1, v1_2) {
+    this.objects[v1_2] = new PresetBox(v1_1.color, v1_1.brush, v1_1.options);
+    this.redrawPreset(v1_2);
     this.saveToStorage();
   }
-  getPreset(objectKey) {
-    return this.objects[objectKey];
+  getPreset(v1_1) {
+    return this.objects[v1_1];
   }
-  redrawPreset(name) {
-    this.container.find('span[name="' + name + '"]').css("background-color", this.objects[name].color);
+  redrawPreset(v1_1) {
+    this.container.find('span[name="' + v1_1 + '"]').css("background-color", this.objects[v1_1].color);
   }
   redraw() {
     this.container.empty();
-    for (var i = 0; i < this.amount; i++) {
-      var span = $("<span />");
-      span.attr("name", i);
-      span.attr("data-tooltipcallback", "presetBubbleTooltip");
-      span.attr("data-tooltipparam", i);
-      span.addClass("fmBubble presetBubble");
-      span.text(i + 1);
-      if (i in this.objects) {
-        span.css("background-color", this.objects[i].color);
+    for (var v1_1 = 0; v1_1 < this.amount; v1_1++) {
+      var v1_2 = $("<span />");
+      v1_2.attr("name", v1_1);
+      v1_2.attr("data-tooltipcallback", "presetBubbleTooltip");
+      v1_2.attr("data-tooltipparam", v1_1);
+      v1_2.addClass("fmBubble presetBubble");
+      v1_2.text(v1_1 + 1);
+      if (v1_1 in this.objects) {
+        v1_2.css("background-color", this.objects[v1_1].color);
       }
-      this.container.append(span);
+      this.container.append(v1_2);
     }
     this.bindEvents();
   }
   loadFromStorage() {
     if (this.storage) {
-      var preSets = this.storage.getParameter("presets." + this.id);
-      if (preSets) {
-        this.objects = JSON.parse(preSets);
+      var v1_1 = this.storage.getParameter("presets." + this.id);
+      if (v1_1) {
+        this.objects = JSON.parse(v1_1);
       }
     }
   }
@@ -13102,12 +19363,14 @@ class PresetGrid extends UIComponent {
     }
   }
 }
+
 class ColorBubble extends Component {
   constructor(color) {
     super();
     this.color = color;
   }
 }
+
 class ColorGrid extends UIComponent {
   constructor(id, container, amount, storage2 = null) {
     super(container);
@@ -13218,6 +19481,7 @@ class ColorGrid extends UIComponent {
     }
   }
 }
+
 class ColorWheel extends UIComponent {
   constructor(container, showSliders = true) {
     super(container);
@@ -13484,6 +19748,7 @@ class ColorWheel extends UIComponent {
     this.switchIcon.html(new Icon("fa-sliders-h").html());
   }
 }
+
 class ColorBox extends UIComponent {
   constructor(container, primaryColor, secondaryColor, storage2 = null) {
     super(container);
@@ -13581,6 +19846,7 @@ class ColorBox extends UIComponent {
     }
   }
 }
+
 class SidebarContainer extends UIComponent {
   constructor(id, innerContent, value, iconClass = "", height = 150, resizable = true, scrollable = true, str = "") {
     super($("<div />"));
@@ -13697,40 +19963,98 @@ class SidebarContainer extends UIComponent {
     $(this).triggerHandler(new elementUncollapsedEvent(this.id).getEvent());
   }
 }
+
 class ToolOptions extends UIComponent {
   constructor(container) {
     super(container);
     this.controls = {};
     var self = this;
     $(room.myself.surface).on("brushOptionChanged brushOptionReadOnly", function (event) {
+      if (event.type == "brushOptionChanged") {
+        if (UI.brushCatalog) {
+          UI.brushCatalog.updateLabel();
+        }
+      }
       var value = room.myself.surface.brushHandler.brush.options[event.option]; // This is the command to change opacity(or any other setting)
-      if (value) {
+      if (value && value.meter) {} else if (value) {
         if (value.type == "slider" || value.type == "slidercheck" || value.type == "check") {
           if (event.type == "brushOptionChanged") {
             if (self.controls[event.option]) {
               self.controls[event.option].setValue(event.value);
             }
-          } else {
+          } else if (self.controls[event.option]) {
             self.controls[event.option].setReadOnly(event.status);
           }
         } else if (value.type == "list") {
           if (event.type == "brushOptionChanged") {
             self.container.find("#option_" + event.option + ' option[value="' + event.value + '"]').prop("selected", true);
-          } else {
+          } else if (self.controls[event.option]) {
             self.controls[event.option].setReadOnly(event.status);
           }
         }
       }
     });
+    $(room.myself.surface).on("pressureReading", function (event) {
+      var control = self.controls.pressure;
+      if (control) {
+        if (control instanceof Slider) {
+          control.setValue(Math.round(event.pressure * 100) / 100);
+        }
+      }
+    });
     $(room.myself.surface).on("brushChanged", function (event) {
+      if (UI.brushCatalog) {
+        UI.brushCatalog.hide();
+      }
+      self.rebuild();
+    });
+  }
+  rebuild() {
+    var self = this;
+    {
       self.destroyControls();
       var html = "";
       self.container.empty();
       var brush = room.myself.surface.brushHandler.brush;
       $.each(brush.options, function (key) {
         var value = brush.options[key];
-        if (!value.hidden && value.isCompatible(room.type, room.board.nLayers)) {
-          if (value.type == "slider") {
+        var compatible = value.isCompatible(room.type, room.board.nLayers);
+        if (value.editorSection && compatible) {
+          return;
+        }
+        if (!value.hidden && compatible && !value.editorSection) {
+          if (value.type == "preview") {
+            html = '<div class="optionBG brushPreviewRow"><canvas class="brushStrokePreview"></canvas>' + (value.action == newFnL11253 ? '<span class="brushPreviewName"></span><span class="brushPreviewArrow"><i class="fas fa-chevron-down"></i></span>' : "") + "</div>";
+            var row = $(html).appendTo(self.container);
+            self.preview = new NewClassL10499_follow(row.find(".brushStrokePreview"));
+            self.preview.follow(room.myself.surface);
+            if (value.action) {
+              row.addClass("clickable");
+              if (value.tooltip) {
+                row.attr({
+                  "data-tooltipcallback": "tooltipText",
+                  "data-tooltipparam": value.tooltip
+                });
+              }
+              row.on(UI.pointerEvent("click", "tooloption"), function (event) {
+                event.preventDefault();
+                value.action(row);
+              });
+            }
+          } else if (value.meter) {
+            html = '<div class="optionBG"><div class="optionTitle">' + UI.optionToName(value.id) + '</div> <div id="option_' + value.id + '" class="optionField"></div></div>';
+            self.container.append(html);
+            var field = self.container.find("#option_" + value.id);
+            if (value.action) {
+              field.append('<div class="slider" style="width: calc(100% - 27px); float: left;"></div><div class="button" style="width: 25px; margin-left: 2px; float: left;"></div>');
+              self.controls[value.id + "_action"] = new Button(field.find(".button"), value.action, "...", "tooloption");
+              field = field.find(".slider");
+            }
+            var meter = new Slider(field, 0, 1, 0.01, value.callbackFunction, "tooloption");
+            meter.setValue(Array.isArray(value.value) ? value.value[1] : 1);
+            meter.setReadOnly(true);
+            self.controls[value.id] = meter;
+          } else if (value.type == "slider") {
             html = '<div class="optionBG"><div class="optionTitle">' + UI.optionToName(value.id) + '</div> <div id="option_' + value.id + '" class="optionField"></div></div>';
             self.container.append(html);
             var slider = new Slider(self.container.find("#option_" + value.id), value.min, value.max, value.step, value.callbackFunction, "tooloption");
@@ -13784,9 +20108,16 @@ class ToolOptions extends UIComponent {
         }
       });
       textManager.updateElement(self.container);
-    });
+      if (UI.brushCatalog) {
+        UI.brushCatalog.updateLabel();
+      }
+    }
   }
   destroyControls() {
+    if (this.preview) {
+      this.preview.destroy();
+      this.preview = null;
+    }
     $.each(this.controls, function (index, control) {
       if (control.destroy) {
         control.destroy();
@@ -13795,7 +20126,9 @@ class ToolOptions extends UIComponent {
     this.controls = {};
   }
 }
+
 var smoothingSetting = JSON.parse(localStorage.getItem("enableSmoothing")) || false;
+
 class Uploader extends UIComponent {
   constructor(fileInput) {
     super($("<div />"));
@@ -14212,7 +20545,7 @@ class Uploader extends UIComponent {
         }
         canvas.smoothing = useSmoothing;
         canvas.drawImage(img[0], 0, 0, self.width, self.height);
-        transfer.addData(self.images.imgs.length > 1 ? parseInt(img.attr("name")) : room.myself.surface.currentLayer, self.position.x, self.position.y, self.width, self.height, self.rotation, btoa(canvas.getData()));
+        transfer.addImage(self.images.imgs.length > 1 ? parseInt(img.attr("name")) : room.myself.surface.currentLayer, self.position.x, self.position.y, self.width, self.height, self.rotation, canvas.getData());
         canvas.remove();
       });
       transfer.send();
@@ -14566,6 +20899,7 @@ class Uploader extends UIComponent {
     ctx.beginPath();
   }
 }
+
 class UploaderImages {
   constructor(container) {
     this.container = container;
@@ -14602,6 +20936,7 @@ class UploaderImages {
     this.container.empty();
   }
 }
+
 class FloatingToolbar extends UIComponent {
   constructor(container) {
     super(container);
@@ -14658,6 +20993,7 @@ class FloatingToolbar extends UIComponent {
     return this.toolbar.is(":visible");
   }
 }
+
 class Tooltip extends UIComponent {
   constructor(container) {
     super(container);
@@ -14769,6 +21105,7 @@ class Tooltip extends UIComponent {
     return this.tooltip.is(":visible");
   }
 }
+
 class Resizer extends UIComponent {
   constructor(container, zIndex) {
     super(container);
@@ -15091,6 +21428,7 @@ class Resizer extends UIComponent {
     return div;
   }
 }
+
 class MousePointer extends UIComponent {
   constructor(container) {
     super(container);
@@ -15257,10 +21595,17 @@ class MousePointer extends UIComponent {
   }
   move(x, y) {
     this.position = new Point(x, y);
-    this.pointer.css({
-      left: x + "px",
-      top: y + "px"
-    });
+    if (this.isShown()) {
+      this.place();
+    }
+  }
+  place() {
+    if (this.position) {
+      this.pointer[0].style.transform = "translate(" + this.position.x + "px, " + this.position.y + "px) translate(0, -50%)";
+    }
+  }
+  isShown() {
+    return this.pointer[0].style.display !== "none";
   }
   processingCursor(count, total) {
     if (!this.pointer.find(".processing-cursor").length) {
@@ -15310,7 +21655,7 @@ class MousePointer extends UIComponent {
           $("body").css("cursor", "none");
           this.hide();
         } else {
-          if (!this.pointer.is(":visible")) {
+          if (!this.isShown()) {
             this.show();
           }
           $("body").css("cursor", "none");
@@ -15373,7 +21718,7 @@ class MousePointer extends UIComponent {
         $("body").css("cursor", "none");
         this.hide();
       } else {
-        if (!this.pointer.is(":visible")) {
+        if (!this.isShown()) {
           this.show();
         }
         $("body").css("cursor", "none");
@@ -15401,12 +21746,96 @@ class MousePointer extends UIComponent {
     }
   }
   show() {
+    this.place();
     this.pointer.show();
   }
   hide() {
     this.pointer.hide();
   }
 }
+
+class NewClassL17894_setSize {
+  constructor(v1_1, v1_2, v1_3) {
+    var v1_4 = document.createElementNS(NewClassL17894_setSize.ns, "svg");
+    this.element = $(v1_4);
+    this.element.addClass("selectionOutline " + v1_3);
+    var v1_5 = v1_3 == "viewer" ? ["under", "ants", "fill"] : ["fill", "ants"];
+    this.paths = v1_5.map(function (v2_1) {
+      var v2_2 = document.createElementNS(NewClassL17894_setSize.ns, "path");
+      v2_2.setAttribute("class", v2_1);
+      v1_4.appendChild(v2_2);
+      return v2_2;
+    });
+    this.data = "";
+    this.snap = false;
+    this.animated = false;
+    this.setSize(v1_1, v1_2);
+  }
+  setSize(v1_1, v1_2) {
+    var v1_3 = this.element[0];
+    v1_3.setAttribute("width", v1_1);
+    v1_3.setAttribute("height", v1_2);
+    v1_3.setAttribute("viewBox", "0 0 " + v1_1 + " " + v1_2);
+  }
+  setPoints(v1_1, v1_2 = false) {
+    this.snap = v1_2;
+    if (v1_1.length == 0) {
+      this.write("");
+      return;
+    }
+    var v1_3 = ["M" + this.coordinates(v1_1[0])];
+    for (var v1_4 = 0; v1_4 < v1_1.length; v1_4++) {
+      v1_3.push("L" + this.coordinates(v1_1[v1_4]));
+    }
+    this.write(v1_3.join(""));
+  }
+  addPoint(v1_1) {
+    var v1_2 = this.coordinates(v1_1);
+    this.write(this.data ? this.data + "L" + v1_2 : "M" + v1_2 + "L" + v1_2);
+  }
+  setRect(v1_1, v1_2, v1_3 = false) {
+    this.setPoints([v1_1, new Point(v1_2.x, v1_1.y), v1_2, new Point(v1_1.x, v1_2.y), v1_1], v1_3);
+  }
+  clear() {
+    this.write("");
+  }
+  setFilled(v1_1) {
+    this.element.toggleClass("filled", v1_1);
+  }
+  setAnimated(v1_1) {
+    this.animated = v1_1;
+    this.element.toggleClass("marching", this.animated && this.data != "");
+  }
+  setZIndex(v1_1) {
+    this.element.css("z-index", v1_1);
+  }
+  setVisible(v1_1) {
+    this.element[0].style.display = v1_1 ? "" : "none";
+  }
+  remove() {
+    this.element.remove();
+  }
+  coordinates(v1_1) {
+    var v1_2 = this.snap ? Math.round(v1_1.x) : v1_1.x;
+    var v1_3 = this.snap ? Math.round(v1_1.y) : v1_1.y;
+    return v1_2 + " " + v1_3;
+  }
+  write(v1_1) {
+    if (v1_1 == this.data) {
+      return;
+    }
+    var v1_2 = this.data != "";
+    this.data = v1_1;
+    for (var v1_3 = 0; v1_3 < this.paths.length; v1_3++) {
+      this.paths[v1_3].setAttribute("d", v1_1);
+    }
+    if (v1_2 != (v1_1 != "")) {
+      this.setAnimated(this.animated);
+    }
+  }
+}
+NewClassL17894_setSize.ns = "http://www.w3.org/2000/svg";
+
 class SelectionTool extends UIComponent {
   constructor(container, width, height, interpolate = false) {
     super(container);
@@ -15421,23 +21850,21 @@ class SelectionTool extends UIComponent {
     this.initialPosition;
     this.positions = [];
     this.interpolate = interpolate;
-    this.animationId = null;
-    this.dashOffset = 0;
-    this.animationFPS = 12;
-    this.lastAnimationTime = 0;
-    this.layer = new Layer(0, this.width, this.height, "slate");
-    container.append(this.layer.advCanvas.canvas);
-    this.contextSlate = this.layer.getContext();
-    this.contextSlate.imageSmoothingEnabled = false;
+    this.outline = new NewClassL17894_setSize(this.width, this.height, "viewer");
+    this.outline.setFilled(true);
+    this.outline.setAnimated(true);
+    this.element = this.outline.element;
+    container.append(this.element);
+    this.namespace = "selectionTool" + SelectionTool.made++;
     var self = this;
-    $(document).on(UI.pointerEvent("up"), function (event) {
+    $(document).on(UI.pointerEvent("up", this.namespace), function (event) {
       if (self.dragging) {
         self.dragging = false;
         if (self.initialPosition) {
           if (self.currentTool == "lasso") {
             self.addClick(self.initialPosition.x, self.initialPosition.y);
             if (self.interpolate) {
-              self.clicks = toPixelSteps(self.clicks);
+              self.clicks = newFnL40469(self.clicks);
             }
             if (self.getClicks().length <= 2) {
               self.removeClicks();
@@ -15456,7 +21883,7 @@ class SelectionTool extends UIComponent {
         self.redraw();
       }
     });
-    $(document).on(UI.pointerEvent("move"), function (event) {
+    $(document).on(UI.pointerEvent("move", this.namespace), function (event) {
       if (self.dragging) {
         var offset = self.offset;
         var pos = UI.getInputPosition(event);
@@ -15465,126 +21892,43 @@ class SelectionTool extends UIComponent {
         point.y = Math.min(Math.max(point.y, 0), self.height);
         if (self.currentTool == "lasso") {
           self.addClick(point.x, point.y);
+          self.outline.addPoint(point);
         } else {
           self.clicks[1] = {
             x: point.x,
             y: point.y
           };
+          self.redraw();
         }
-        self.redraw();
       }
     });
-    $(this.layer.advCanvas.canvas).on(UI.pointerEvent("down"), function (event) {
+    this.element.on(UI.pointerEvent("down"), function (event) {
       if (!event.which || event.which == 1) {
-        self.dragging = true;
-        var offset = $(this).offset();
-        var pos = UI.getInputPosition(event);
-        self.from = new Point(Math.round((pos.x - offset.left) / self.scale), Math.round((pos.y - offset.top) / self.scale));
-        self.initialPosition = self.from;
-        self.removeClicks();
-        self.addClick(self.from.x, self.from.y);
-        self.offset = offset;
+        self.startAt(event);
       }
     });
-    this.startAnimation();
   }
-  startAnimation() {
-    if (this.animationId === null) {
-      this.animate();
-    }
-  }
-  stopAnimation() {
-    if (this.animationId !== null) {
-      cancelAnimationFrame(this.animationId);
-      this.animationId = null;
-    }
-  }
-  animate(now) {
-    if (!now) {
-      now = performance.now();
-    }
-    var value = now - this.lastAnimationTime;
-    var ratio = 1000 / this.animationFPS;
-    if (value >= ratio) {
-      this.lastAnimationTime = now - value % ratio;
-      this.dashOffset++;
-      if (this.dashOffset > 12) {
-        this.dashOffset = 0;
-      }
-      if (this.currentTool === "lasso" && this.clicks.length > 0 || this.currentTool === "rectangle" && this.clicks.length > 1) {
-        this.redraw();
-      }
-    }
-    this.animationId = requestAnimationFrame(timestamp => this.animate(timestamp));
+  startAt(event) {
+    var offset = this.element.offset();
+    var pos = UI.getInputPosition(event);
+    this.dragging = true;
+    this.from = new Point(Math.round((pos.x - offset.left) / this.scale), Math.round((pos.y - offset.top) / this.scale));
+    this.initialPosition = this.from;
+    this.offset = offset;
+    this.removeClicks();
+    this.addClick(this.from.x, this.from.y);
+    this.redraw();
   }
   setScale(scale) {
     this.scale = scale;
   }
-  redraw(flag = true, value = true) {
-    this.clearSlate();
-    if (this.clicks === undefined || this.clicks.length == 0) {
-      this.clicks = [];
-      return;
-    }
-    if (this.currentTool === "rectangle" && this.clicks.length < 2) {
-      return;
-    }
-    var callback = () => {
-      this.contextSlate.beginPath();
-      if (this.currentTool == "lasso") {
-        this.contextSlate.moveTo(Math.round(this.clicks[0].x), Math.round(this.clicks[0].y));
-        for (var i = 0; i < this.clicks.length; i++) {
-          this.contextSlate.lineTo(Math.round(this.clicks[i].x), Math.round(this.clicks[i].y));
-        }
-      } else {
-        var x = Math.round(this.initialPosition.x);
-        var y = Math.round(this.initialPosition.y);
-        var x2 = Math.round(this.clicks[1].x);
-        var y2 = Math.round(this.clicks[1].y);
-        this.contextSlate.moveTo(x, y);
-        this.contextSlate.lineTo(x2, y);
-        this.contextSlate.lineTo(x2, y2);
-        this.contextSlate.lineTo(x, y2);
-        this.contextSlate.lineTo(x, y);
-      }
-    };
-    if (flag) {
-      this.layer.advCanvas.setCanvasProperties({
-        linejoin: "round",
-        linecap: "round",
-        linewidth: 3,
-        strokestyle: "#FFFFFF",
-        alpha: 0.8,
-        blendmode: "normal",
-        blur: 0,
-        linedash: []
-      });
-      callback();
-      this.contextSlate.stroke();
-      this.layer.advCanvas.setCanvasProperties({
-        linejoin: "round",
-        linecap: "round",
-        linewidth: 1,
-        strokestyle: "#000000",
-        alpha: 1,
-        blendmode: "normal",
-        blur: 0,
-        linedash: [5, 7],
-        linedashoffset: -this.dashOffset
-      });
-      callback();
-      this.contextSlate.stroke();
+  redraw() {
+    if (this.currentTool == "lasso") {
+      this.outline.setPoints(this.clicks, true);
+    } else if (this.clicks.length > 1 && this.initialPosition) {
+      this.outline.setRect(this.initialPosition, this.clicks[1], true);
     } else {
-      callback();
-    }
-    if (value) {
-      this.contextSlate.closePath();
-      this.contextSlate.save();
-      this.contextSlate.clip();
-      this.contextSlate.globalAlpha = 0.2;
-      this.fill("#CCCCCC");
-      this.contextSlate.restore();
-      this.layer.advCanvas.clearCanvasProperties();
+      this.outline.clear();
     }
   }
   addClick(x, y) {
@@ -15599,7 +21943,7 @@ class SelectionTool extends UIComponent {
   setClicks(selectionPrevious) {
     this.clicks = selectionPrevious.slice();
     if (this.interpolate && this.currentTool === "lasso") {
-      this.clicks = toPixelSteps(this.clicks);
+      this.clicks = newFnL40469(this.clicks);
     }
   }
   getMask() {
@@ -15617,40 +21961,32 @@ class SelectionTool extends UIComponent {
       return list;
     }
   }
-  getContext() {
-    return this.layer.getContext();
-  }
-  getData() {
-    return this.layer.getData();
-  }
   getClicks() {
     return this.clicks.map(click => new Point(click.x, click.y));
   }
   hasSelection() {
     return this.currentTool == "rectangle" && this.clicks.length > 1 || this.clicks.length > 2;
   }
-  fill(fillColor) {
-    this.contextSlate.fillColor = fillColor;
-    this.contextSlate.fillRect(0, 0, this.width, this.height);
-  }
-  clearSlate() {
-    this.layer.advCanvas.clear();
-  }
   clear() {
     this.initialPosition = null;
     this.removeClicks();
-    this.clearSlate();
+    this.redraw();
+  }
+  setVisible(visible) {
+    this.outline.setVisible(visible);
   }
   changeSize(width, height) {
     this.width = width;
     this.height = height;
-    this.layer.advCanvas.changeSize(width, height);
+    this.outline.setSize(width, height);
   }
   remove() {
-    this.stopAnimation();
-    this.layer.remove();
+    $(document).off("." + this.namespace);
+    this.outline.remove();
   }
 }
+SelectionTool.made = 0;
+
 class Topbar extends UIComponent {
   constructor(container, clientName, tooltip) {
     super(container);
@@ -15759,6 +22095,7 @@ class Topbar extends UIComponent {
     this.container.addClass("invisible");
   }
 }
+
 class Bottombar extends UIComponent {
   constructor(container) {
     super(container);
@@ -15936,6 +22273,7 @@ class Bottombar extends UIComponent {
     this.container.addClass("invisible");
   }
 }
+
 class Sidebar extends UIComponent {
   constructor(container) {
     super(container);
@@ -16073,10 +22411,13 @@ class Sidebar extends UIComponent {
           }
           UI.sidebar.toolbar.highlight(obj.brush);
         }
+        var presetBrush = room.myself.surface.brushHandler.brushes[obj.brush];
         var brushOptions = {};
         $.each(obj.options, function (key, value) {
           var optionToObject = UI.optionToObject(key);
-          if (UI.userPreferences.getGroupOption("presetload", key, true)) {
+          var brushOption = presetBrush && presetBrush.options[key] ? presetBrush.options[key] : optionToObject;
+          var presetGroup = brushOption && brushOption.presetGroup ? brushOption.presetGroup : key;
+          if (UI.userPreferences.getGroupOption("presetload", presetGroup, true)) {
             if (optionToObject && optionToObject.isCompatible(room.type, room.board.nLayers)) {
               brushOptions[key] = value;
             }
@@ -16239,6 +22580,7 @@ class Sidebar extends UIComponent {
     });
   }
 }
+
 class EmojiSelector extends UIComponent {
   constructor(container) {
     super(container);
@@ -16425,6 +22767,7 @@ class EmojiSelector extends UIComponent {
     $(this).triggerHandler(new dialogClosedEvent("EmojiSelector").getEvent());
   }
 }
+
 class UserTag extends UIComponent {
   constructor(container) {
     super(container);
@@ -16551,6 +22894,7 @@ class UserTag extends UIComponent {
     this.container.hide();
   }
 }
+
 class ProgressBar extends UIComponent {
   constructor(container) {
     super(container);
@@ -16569,6 +22913,7 @@ class ProgressBar extends UIComponent {
     this.container.hide();
   }
 }
+
 class RadialMenu extends UIComponent {
   constructor(container) {
     super(container);
@@ -16662,6 +23007,7 @@ class RadialMenu extends UIComponent {
     }
   }
 }
+
 class NumericInput extends UIComponent {
   constructor(container, value = 0, min = null, max = null, value2 = null, namespace = "numericinput") {
     super(container);
@@ -16771,6 +23117,7 @@ class NumericInput extends UIComponent {
     this.input.focus();
   }
 }
+
 class Selector extends UIComponent {
   constructor(container, list, value, namespace = "selector") {
     super(container);
@@ -16840,6 +23187,7 @@ class Selector extends UIComponent {
     UI.setFocusElement(this);
   }
 }
+
 class SortableList extends UIComponent {
   constructor(container, unused = "sortablelist") {
     super(container);
@@ -16981,6 +23329,7 @@ class SortableList extends UIComponent {
     this.area.empty();
   }
 }
+
 class Captcha extends UIComponent {
   constructor(container) {
     super(container);
@@ -17101,6 +23450,7 @@ class Captcha extends UIComponent {
 }
 Captcha.WIDTH = 260;
 Captcha.HEIGHT = 90;
+
 class ColorSelector extends UIComponent {
   constructor(container, current, namespace = "colorselector") {
     super(container);
@@ -17140,6 +23490,7 @@ class ColorSelector extends UIComponent {
     this.container.empty();
   }
 }
+
 class AlertManager extends UIComponent {
   constructor(container) {
     super(container);
@@ -17245,6 +23596,7 @@ class AlertManager extends UIComponent {
     });
   }
 }
+
 class PIP extends UIComponent {
   constructor(container) {
     super(container);
@@ -17287,6 +23639,7 @@ class PIP extends UIComponent {
     return this.container.is(":visible");
   }
 }
+
 class TagManager extends UIComponent {
   constructor(container, list = [], namespace = "tagmanager") {
     super(container);
@@ -17391,6 +23744,7 @@ class TagManager extends UIComponent {
     this.container.empty();
   }
 }
+
 class ImageViewer extends UIComponent {
   constructor(container, width, height, enableSelection = false, interpolate = true) {
     super(container);
@@ -17423,16 +23777,9 @@ class ImageViewer extends UIComponent {
       this.container.css("transform-origin", "0 0");
       this.selectionTool = new SelectionTool(container, width, height, this.interpolate);
       var self = this;
-      this.selectionTool.layer.advCanvas.canvas.off(UI.pointerEvent("down")).on(UI.pointerEvent("down"), function (event) {
+      this.selectionTool.element.off(UI.pointerEvent("down")).on(UI.pointerEvent("down"), function (event) {
         if (self.currentMode !== "pan" && (!event.which || event.which == 1)) {
-          self.selectionTool.dragging = true;
-          var offset = $(this).offset();
-          var pos = UI.getInputPosition(event);
-          self.selectionTool.from = new Point(Math.round((pos.x - offset.left) / self.selectionTool.scale), Math.round((pos.y - offset.top) / self.selectionTool.scale));
-          self.selectionTool.initialPosition = self.selectionTool.from;
-          self.selectionTool.removeClicks();
-          self.selectionTool.addClick(self.selectionTool.from.x, self.selectionTool.from.y);
-          self.selectionTool.offset = offset;
+          self.selectionTool.startAt(event);
         }
       });
     }
@@ -17792,13 +24139,13 @@ class ImageViewer extends UIComponent {
       this.loading(false);
       return;
     }
-    this.layers = [];
+    this.unload();
     board.forEach((imageData, index) => {
       var canvas = document.createElement("canvas");
       canvas.width = imageData.width;
       canvas.height = imageData.height;
       var ctx = canvas.getContext("2d");
-      ctx.putImageData(imageData, 0, 0);
+      newFnL40450(ctx, imageData);
       var element = $(canvas);
       element.attr("name", index);
       element.css({
@@ -17817,6 +24164,16 @@ class ImageViewer extends UIComponent {
     this.onResize();
     this.loading(false);
   }
+  unload() {
+    if (this.layers) {
+      this.layers.forEach(layer => {
+        var canvas = layer[0];
+        canvas.width = canvas.height = 0;
+        layer.remove();
+      });
+    }
+    this.layers = [];
+  }
   setLayerVisibility(i, value) {
     if (this.layers && this.layers[i]) {
       this.layers[i].css("display", value ? "block" : "none");
@@ -17827,7 +24184,7 @@ class ImageViewer extends UIComponent {
       var canvas = this.layers[i][0];
       var ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.putImageData(imageData, 0, 0);
+      newFnL40450(ctx, imageData);
     }
   }
   clearLayer(layerKey) {
@@ -17838,6 +24195,7 @@ class ImageViewer extends UIComponent {
     }
   }
 }
+
 class BBCodeEditor extends UIComponent {
   constructor(container, bbcode = "", namespace = "bbcodeeditor") {
     super(container);
@@ -17847,6 +24205,8 @@ class BBCodeEditor extends UIComponent {
     this.namespace = namespace;
     this.bbcode = bbcode;
     this.showingBBCode = false;
+    this.maxLength = 0;
+    this.counter = null;
     this.toolbar = $("<div />");
     this.toolbar.addClass("bbcodeToolbar");
     this.createToolbarButtons();
@@ -17972,6 +24332,7 @@ class BBCodeEditor extends UIComponent {
     this.textarea.on("input." + this.namespace, function () {
       if (!self.readOnly && self.showingBBCode) {
         self.bbcode = self.textarea.val();
+        self.updateCounter();
         $(self).triggerHandler(new contentChangedEvent().getEvent());
       }
     });
@@ -18097,6 +24458,7 @@ class BBCodeEditor extends UIComponent {
     var html = this.preview.html();
     this.bbcode = this.htmlToBBCode(html);
     this.textarea.val(this.bbcode);
+    this.updateCounter();
   }
   htmlToBBCode(html) {
     if (!html) {
@@ -18195,6 +24557,29 @@ class BBCodeEditor extends UIComponent {
     this.bbcode = bbcode || "";
     this.textarea.val(this.bbcode);
     this.updatePreview();
+    this.updateCounter();
+  }
+  setMaxLength(maxLength) {
+    this.maxLength = maxLength;
+    if (!this.counter) {
+      this.counter = $("<div />");
+      this.counter.addClass("bbcodeCounter");
+      this.container.append(this.counter);
+    }
+    this.updateCounter();
+  }
+  getLength() {
+    return Array.from(this.bbcode).length;
+  }
+  isTooLong() {
+    return this.maxLength > 0 && this.getLength() > this.maxLength;
+  }
+  updateCounter() {
+    if (!this.counter) {
+      return;
+    }
+    this.counter.text(this.getLength() + " / " + this.maxLength);
+    this.counter.toggleClass("over", this.isTooLong());
   }
   setReadOnly(disabled) {
     super.setReadOnly(disabled);
@@ -18235,6 +24620,7 @@ class BBCodeEditor extends UIComponent {
       var height = this.textarea.outerHeight();
       this.bbcode = this.textarea.val();
       this.updatePreview();
+      this.updateCounter();
       this.textarea.hide();
       this.previewContainer.show();
       this.previewContainer.css("height", height + "px");
@@ -18248,6 +24634,7 @@ class BBCodeEditor extends UIComponent {
     this.container.empty();
   }
 }
+
 function bbcodeToHtml(value, flag = false) {
   if (!value) {
     return "";
@@ -18289,6 +24676,7 @@ function bbcodeToHtml(value, flag = false) {
   html = html.replace(/\n/g, "<br>");
   return html;
 }
+
 class DialogHandler {
   constructor(container, confirmationContainer, alertContainer) {
     this.block = null;
@@ -18316,9 +24704,6 @@ class DialogHandler {
     $(UI).on("windowResizingEnded", function (event) {
       if (self.activeDialog) {
         self.activeDialog.onWindowResize(false);
-        if (self.activeDialog.outOfBounds()) {
-          self.activeDialog.center();
-        }
       }
     });
   }
@@ -18361,7 +24746,9 @@ class DialogHandler {
       brushDesignerDialog = new UploadDialog(this.container, name);
     } else if (name == "brushdesigner") {
       brushDesignerDialog = new BrushDesignerDialog(this.container, name);
-    } else if (name == "brushgallery") {
+    } else if (name == "brusheditor") {
+      brushDesignerDialog = new NewClassL30816_loadContent(this.container, name);
+    } else if (name == "tipgallery") {
       brushDesignerDialog = new BrushGalleryDialog(this.container, name);
     } else if (name == "debug") {
       brushDesignerDialog = new DebugDialog(this.container, name);
@@ -18641,6 +25028,7 @@ class DialogHandler {
     this.dialogContainer.hide();
   }
 }
+
 class Dialog {
   constructor(parent, name) {
     this.active = false;
@@ -19194,13 +25582,16 @@ class Dialog {
   }
   mouseUp(unused, value) {
     if (this.dragging) {
-      this.dragging = false;
-      this.dragPoint = null;
-      $(this).triggerHandler(new dialogDraggingEndedEvent().getEvent());
+      this.endDrag();
     }
     if (this.resizing) {
       this.endResize();
     }
+  }
+  endDrag() {
+    this.dragging = false;
+    this.dragPoint = null;
+    $(this).triggerHandler(new dialogDraggingEndedEvent().getEvent());
   }
   endResize() {
     this.resizing = false;
@@ -19257,8 +25648,6 @@ class Dialog {
           this.resizeToFit();
         }
       }
-      this.dragging = false;
-      this.dragPoint = null;
     }
   }
   hide() {
@@ -19268,6 +25657,9 @@ class Dialog {
       this.form.removeClass("dialogVisible").addClass("dialogInvisible");
       if (window.getSelection) {
         window.getSelection().removeAllRanges();
+      }
+      if (this.dragging) {
+        this.endDrag();
       }
       if (this.resizing) {
         this.endResize();
@@ -19352,11 +25744,21 @@ class Dialog {
   }
   outOfBounds() {
     var offset = this.form.offset();
-    return offset.left < 0 || this.windowWidth > offset.left || offset.top < 0 || this.windowHeight > offset.top;
+    return offset.left < 0 || offset.top < 0 || offset.left + this.form.outerWidth() > $(window).width() || offset.top + this.form.outerHeight() > $(window).height();
   }
   resizeToFit() {
-    this.setSize(Math.min(this.form.width(), this.windowWidth || $(window).width()), Math.min(this.form.height(), this.windowHeight || $(window).height()));
-    this.center();
+    var windowWidth = $(window).width();
+    var windowHeight = $(window).height();
+    var width = Math.min(this.form.outerWidth(), windowWidth);
+    var height = Math.min(this.form.outerHeight(), windowHeight);
+    if (width != this.form.outerWidth() || height != this.form.outerHeight()) {
+      this.setSize(width, height);
+    }
+    var offset = this.form.offset();
+    var parentOffset = this.form.parent().offset();
+    var left = Math.min(Math.max(offset.left, 0), windowWidth - width);
+    var top = Math.min(Math.max(offset.top, 0), windowHeight - height);
+    this.setPosition(left - parentOffset.left, top - parentOffset.top);
     this.changed();
   }
   getFormWidth() {
@@ -19390,6 +25792,7 @@ class Dialog {
     setTimeout(callback, 250);
   }
 }
+
 class SubDialog {
   constructor(dialog, subContent = null) {
     this.dialog = dialog;
@@ -19402,6 +25805,7 @@ class SubDialog {
   load() {}
   unload() {}
 }
+
 class ConfigDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -19409,6 +25813,7 @@ class ConfigDialog extends Dialog {
     this.caption = textManager.getString("config.title");
     this.helpLink = "/help/tools/config/";
     this.loadContent(this.loadFile("forms/config.main.html"));
+    this.content.find('.subcontentOption[data-subcontent="tablet"]').closest("li").removeClass("d-none");
     this.table;
     this.elementCB;
     this.changingPrimary = true;
@@ -19479,6 +25884,186 @@ class ConfigDialog extends Dialog {
     });
     $(this).on("dialogModalDisabled", function (event) {
       UI.shortcutManager.setupMode = false;
+    });
+  }
+  tabletPage() {
+    var self = this;
+    var curveSelect = this.content.find('select[name="pressurecurve"]');
+    var reading = this.content.find(".pressureReading");
+    if (this.curveEditor) {
+      this.curveEditor.destroy();
+    }
+    var curveEditor = this.curveEditor = new NewClassL10220_setValue(this.content.find(".pressureCurveEditor"));
+    var showCurve = function (curve) {
+      curve = NewClassL1920_presets.normalise(curve);
+      curveEditor.setValue(curve);
+      curveSelect.val(typeof curve === "string" ? curve : "custom");
+    };
+    showCurve(NewClassL1920_presets.saved());
+    curveSelect.on("change", function () {
+      if ($(this).val() != "custom") {
+        NewClassL1920_presets.save($(this).val());
+        showCurve($(this).val());
+        pad.clear();
+      }
+    });
+    $(curveEditor).on("curveChanging", function (event) {
+      curveSelect.val("custom");
+    });
+    $(curveEditor).on("curveChanged", function (event) {
+      NewClassL1920_presets.save({
+        points: event.points
+      });
+      curveSelect.val("custom");
+      pad.clear();
+    });
+    this.content.find("#resetPressureCurve").on(UI.pointerEvent("click"), function (event) {
+      event.preventDefault();
+      NewClassL1920_presets.save("normal");
+      showCurve("normal");
+      pad.clear();
+    });
+    var padCanvas = this.content.find(".pressureTestPad")[0];
+    var stub = Object.create(BrushStub.prototype);
+    var points = null;
+    var pad = {
+      context: null,
+      setup: function () {
+        var ratio = window.devicePixelRatio || 1;
+        var width = padCanvas.clientWidth || 300;
+        var height = padCanvas.clientHeight || 180;
+        padCanvas.width = Math.round(width * ratio);
+        padCanvas.height = Math.round(height * ratio);
+        this.context = padCanvas.getContext("2d");
+        this.context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        this.context.fillStyle = getComputedStyle(padCanvas).color || "#cccccc";
+      },
+      fill: function (discs) {
+        this.context.fill(stub.pressurePath(discs));
+      },
+      piece: function (index) {
+        var current = points[index];
+        var start = index == 1 ? points[0] : stub.pressureMidDisc(points[index - 1], current);
+        var end = stub.pressureMidDisc(current, points[index + 1]);
+        this.fill([start].concat(stub.pressureCurve(start, current, end)));
+      },
+      finish: function () {
+        var count = points.length;
+        var last = points[count - 1];
+        var start = count <= 2 ? points[0] : stub.pressureMidDisc(points[count - 2], last);
+        this.fill([start, last]);
+      },
+      clear: function () {
+        this.setup();
+      },
+      fit: function () {
+        var ratio = window.devicePixelRatio || 1;
+        if (!this.context || padCanvas.width != Math.round(padCanvas.clientWidth * ratio) || padCanvas.height != Math.round(padCanvas.clientHeight * ratio)) {
+          this.setup();
+        }
+      },
+      point: function (event, pressure) {
+        var rect = padCanvas.getBoundingClientRect();
+        var curved = NewClassL1920_presets.apply(pressure, curveEditor.currentValue());
+        return {
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+          r: (1 + curved * 27) / 2,
+          a: 1
+        };
+      }
+    };
+    pad.setup();
+    if (this.padObserver) {
+      this.padObserver.disconnect();
+    }
+    if (window.ResizeObserver) {
+      this.padObserver = new ResizeObserver(function () {
+        pad.fit();
+      });
+      this.padObserver.observe(padCanvas);
+    }
+    this.content.find("#clearPressurePad").on(UI.pointerEvent("click"), function (event) {
+      event.preventDefault();
+      pad.clear();
+    });
+    var overlayScrollbars = this.content.find(".dialogContentArea").overlayScrollbars({
+      className: "os-theme-light",
+      overflowBehavior: {
+        x: "hidden"
+      }
+    }).overlayScrollbars();
+    overlayScrollbars.addExt("fmExtension");
+    var showReading = function (event, pressure) {
+      if (pressure === null) {
+        reading.text(textManager.getString("config.txtNoPressure", null, false));
+        curveEditor.setMarker(null);
+        return;
+      }
+      var curved = NewClassL1920_presets.apply(pressure, curveEditor.currentValue());
+      reading.text(textManager.getString("config.txtPressureReading", [Math.round(pressure * 100), Math.round(curved * 100)], false));
+      curveEditor.setMarker(pressure);
+    };
+    var penPressure = function (event) {
+      if (event.pointerType != "pen" || !isFinite(event.pressure)) {
+        return null;
+      }
+      return event.pressure;
+    };
+    padCanvas.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      padCanvas.setPointerCapture(event.pointerId);
+      pad.fit();
+      var pressure = penPressure(event);
+      points = [pad.point(event, pressure === null ? 1 : pressure)];
+      showReading(event, pressure);
+    });
+    padCanvas.addEventListener("pointermove", function (event) {
+      if (!points) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      var events = event.getCoalescedEvents ? event.getCoalescedEvents() : [event];
+      if (events.length == 0) {
+        events = [event];
+      }
+      for (var i = 0; i < events.length; i++) {
+        var pressure = penPressure(events[i]);
+        var point = pad.point(events[i], pressure === null ? 1 : pressure);
+        if (points.length == 1) {
+          points[0].r = Math.min(points[0].r, point.r);
+        }
+        points.push(point);
+        if (points.length >= 3) {
+          pad.piece(points.length - 2);
+        }
+      }
+      showReading(event, penPressure(event));
+    });
+    var endStroke = function (event) {
+      if (points) {
+        pad.finish();
+      }
+      points = null;
+      curveEditor.setMarker(null);
+    };
+    padCanvas.addEventListener("pointerup", endStroke);
+    padCanvas.addEventListener("pointercancel", endStroke);
+    var fingerElement = this.content.find('.check[name="fingerdraws"]');
+    fingerElement.addClass("smallCheckbox");
+    var fingerCheckbox = new Checkbox(fingerElement, textManager.getString("config.optFingerDraws"));
+    fingerCheckbox.setValue(UI.userPreferences.getProperty("fingerdraws", true));
+    $(fingerCheckbox).on("checkboxChanged", function (event) {
+      UI.userPreferences.setProperty("fingerdraws", !!event.checked);
+    });
+    var longPressElement = this.content.find('.check[name="longpressrightclick"]');
+    longPressElement.addClass("smallCheckbox");
+    var longPressCheckbox = new Checkbox(longPressElement, textManager.getString("config.optLongPressRightClick"));
+    longPressCheckbox.setValue(UI.userPreferences.getProperty("longpressrightclick", false));
+    $(longPressCheckbox).on("checkboxChanged", function (event) {
+      UI.userPreferences.setProperty("longpressrightclick", !!event.checked);
     });
   }
   loadContent(html) {
@@ -19581,6 +26166,11 @@ class ConfigDialog extends Dialog {
         this.table.updated();
         this.content.find("#editShortcut").addClass("disabled");
         this.loading(false);
+      } else if (subcontent == "tablet") {
+        this.loadSubcontent(this.loadFile("forms/config.tablet.html"));
+        this.tabletPage();
+        this.changed();
+        this.loading(false);
       } else if (subcontent == "aboutus") {
         this.loadSubcontent(this.loadFile("forms/config.aboutus.html"));
         this.content.find('div[name="build"]').text("Build: " + UI.version);
@@ -19596,7 +26186,7 @@ class ConfigDialog extends Dialog {
           } else if (name == "ideas") {
             window.open("https://ideas.flockmod.com/", "_blank");
           } else if (name == "help") {
-            window.open("/help/", "_blank");
+            window.open(HelpDialog.localized("/help/"), "_blank");
           }
         });
         var table = new Table(this.content.find("#specialThanks"), null, "thanksTable", "fmTable");
@@ -19613,11 +26203,41 @@ class ConfigDialog extends Dialog {
         });
         table.updated();
         table.sort(1);
+        this.loadCommunityTeam();
         this.changed();
         this.loading(false);
       }
       this.processSizeType(this.sizeType);
     }
+  }
+  loadCommunityTeam() {
+    socket.send({
+      command: "LOBBY",
+      option: "TEAM"
+    }, true);
+  }
+  communityTeam(team) {
+    var container = this.content.find("#communityTeam");
+    team = Array.isArray(team) ? team.slice() : [];
+    if (team.length == 0 || !$.contains(document, container[0])) {
+      return;
+    }
+    team.sort(function (a, b) {
+      return b.galleryMod - a.galleryMod || a.username.localeCompare(b.username);
+    });
+    var list = container.find(".teamList").empty();
+    $.each(team, function (index, member) {
+      var role = textManager.getString(member.galleryMod ? "global.galleryMod" : "global.ideasMod");
+      var item = $("<li></li>");
+      item.append(usernameBadgeHtml(member.username, {
+        isGalleryMod: member.galleryMod,
+        isIdeasMod: member.ideasMod
+      }));
+      item.append($('<span class="teamRole"></span>').html(role));
+      list.append(item);
+    });
+    container.show();
+    this.recomputeAnchors();
   }
   applySettings(flag = false) {
     var obj = {};
@@ -19718,8 +26338,8 @@ class ConfigDialog extends Dialog {
   clearSubcontent() {
     this.content.find(".dynamicDialogArea").empty();
   }
-  onShow() {
-    this.loadPage("settings");
+  onShow(page = "settings") {
+    this.loadPage(page);
   }
   onHide() {
     this.clearSubcontent();
@@ -19728,6 +26348,16 @@ class ConfigDialog extends Dialog {
     }
   }
 }
+
+function newFnL24061() {
+  var v1 = UI.dialogHandler.dialogs.config;
+  if (v1 && v1.active) {
+    v1.loadPage("tablet");
+  } else {
+    UI.dialogHandler.showDialog("config", "tablet");
+  }
+}
+
 class LoginDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -19751,6 +26381,7 @@ class LoginDialog extends Dialog {
     this.requestedRoom = null;
     this.confirmedAccount = UI.account.confirmed;
     this.loadContent(this.loadFile("forms/login.main.html"));
+    this.backdrop = new NewClassL24912_show();
     this.table = new Table(this.content.find("#roomList"), null, "roomTable", "fmTable");
     this.table.selectable = true;
     this.content.find(".modal-body").overlayScrollbars({
@@ -19767,9 +26398,10 @@ class LoginDialog extends Dialog {
       self.content.find(".thumbBox").css("background-color", value.Background);
       var value2 = value.Password == "" ? "" : new Icon("fa-lock").html() + " ";
       var html = value.AdultsOnly ? ' <span class="badge rounded-pill badgeAdultsRoom">' + textManager.getString("global.lblAdultsOnly") + "</span>" : "";
-      self.content.find(".nameBox").html(value2 + " #" + value.Room + html);
-      self.content.find(".typeBox").html(value.Size);
+      self.content.find(".nameBox").html(value2 + " #" + escapeHTML(value.Room) + html);
+      self.content.find(".typeBox").text(value.Size);
       self.content.find(".descriptionBox").html(bbcodeToHtml(value.Description, true));
+      self.content.find(".roomDescription").scrollTop(0);
       var message = {
         command: "LOBBY",
         option: "GETTHUMB",
@@ -19780,6 +26412,14 @@ class LoginDialog extends Dialog {
     $(this).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
       if (self.table) {
         self.table.updated();
+      }
+    });
+    $(this).on("dialogMaximized dialogRestored", function (event) {
+      self.backdrop.setCovered(self.maximized);
+    });
+    $(textManager).on("localeChanged", function (event) {
+      if (self.active) {
+        self.backdrop.load();
       }
     });
     $(UI.account).on("usernameChanged", function (event) {
@@ -19803,7 +26443,7 @@ class LoginDialog extends Dialog {
       let value = self.content.find('input[name="loginUsername"]').val();
       let password = self.content.find('input[name="loginPassword"]').val();
       self.joinAfterLogin = $(this).hasClass("joinRoom");
-      self.checkAccount(value == "" ? "Anonymous" : value, password);
+      self.checkAccount(newFnL40349(value) == "" ? "Anonymous" : value, password);
     });
     this.content.on(UI.pointerEvent("click"), 'a[name="signOut"]', function (event) {
       event.preventDefault();
@@ -19860,6 +26500,17 @@ class LoginDialog extends Dialog {
       let which = event.which || event.keyCode;
       let key = event.key;
       let value = which == 32;
+      if (value && $(this).hasClass("roomName")) {
+        event.stopPropagation();
+        event.preventDefault();
+        let start = this.selectionStart;
+        let end = this.selectionEnd;
+        if (this.value.length - (end - start) < newVarL40304_____) {
+          this.value = this.value.slice(0, start) + "_" + this.value.slice(end);
+          this.setSelectionRange(start + 1, start + 1);
+        }
+        return false;
+      }
       if (value || which > 32 && (key == "<" || key == ">" || key == "'" || key == '"' || key == "/" || key == "\\" || key == "@")) {
         event.stopPropagation();
         event.preventDefault();
@@ -19919,6 +26570,9 @@ class LoginDialog extends Dialog {
     if (thumbnail) {
       var self = this;
       $.each(thumbnail, function (key, src) {
+        if (!newFnL40248(src)) {
+          return;
+        }
         var img = new Image();
         img.src = src;
         $(img).addClass("thumb");
@@ -19993,6 +26647,8 @@ class LoginDialog extends Dialog {
       this.content.find("#emailInputSection").hide();
       this.content.find("#codeInputSection").show();
       this.content.find('input[name="verificationCode"]').focus();
+    } else if (code == "EMAILINUSE" || code == "EMAILTEMPORARY") {
+      UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager.getString("login.accountCreate." + code));
     } else {
       UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager.getString("alerts.txtEmailChangeFailed"));
     }
@@ -20106,6 +26762,7 @@ class LoginDialog extends Dialog {
   roomList(value) {
     this.table.reset();
     this.table.setHeader(["Room", "Roomname", "Type", "Background", "Size", "Password", new Icon("fa-users").html(), "Description", "Users", "Size", "AdultsOnly"]);
+    this.table.setTextColumns(["Room", "Type", "Background"]);
     this.table.hideColumns([1, 3, 4, 5, 6, 8, 9, 10, 11]);
     this.table.headerCaption(2, textManager.getString("login.rowRoomName"));
     this.table.columnAlignment(7, "right");
@@ -20126,7 +26783,7 @@ class LoginDialog extends Dialog {
       value2++;
       var value = room2.password ? " " + new Icon("fa-lock").html() : "";
       var html = room2.adultsonly ? ' <span class="badge rounded-pill badgeAdultsRoom">' + textManager.getString("global.lblAdultsOnly") + "</span>" : "";
-      self.table.addRow([room2.name, room2.name + value + html, room2.type, room2.background, room2.size, room2.password, room2.usercount, escapeHTML(room2.description), room2.users, room2.size, room2.adultsonly], false);
+      self.table.addRow([room2.name, escapeHTML(String(room2.name)) + value + html, room2.type, room2.background, room2.size, room2.password, room2.usercount, escapeHTML(room2.description), room2.users, room2.size, room2.adultsonly], false);
     });
     if (rooms.length > 0) {
       if (this.content.find("#loginRoom").val() == "") {
@@ -20256,7 +26913,9 @@ class LoginDialog extends Dialog {
     accountMenu.html(html);
   }
   doLogin(roompwd = "") {
-    var requestedRoom = this.content.find("#loginRoom").val() || this.defaultRoom;
+    var typedRoom = this.content.find("#loginRoom").val();
+    var cleanRoom = newFnL40332(typedRoom);
+    var requestedRoom = cleanRoom != "" ? cleanRoom : this.defaultRoom;
     if (window.flockRoomClient?.canJoin(requestedRoom) === false) {
       UI.dialogHandler.showAlert("This room is already open.");
       return;
@@ -20266,6 +26925,14 @@ class LoginDialog extends Dialog {
       this.showFillUsernameModal();
       this.loading(false);
     } else {
+      if (typedRoom != "" && cleanRoom == "") {
+        UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager.getString("alerts.roomEnter.txtRoomNameEmpty"));
+        this.loading(false);
+        return;
+      }
+      if (cleanRoom != typedRoom) {
+        this.content.find("#loginRoom").val(cleanRoom);
+      }
       var message = {
         command: "LOBBY",
         option: "ENTER"
@@ -20299,12 +26966,13 @@ class LoginDialog extends Dialog {
     }
     this.loading(false);
     this.refreshAccountButton();
+    this.backdrop.show(this);
     this.changed();
     this.table.updated();
     this.content.find("#loginRoom").focus();
     let roomFromURL = getRoomFromURL("r");
     this.requestedRoom = roomFromURL;
-    if (roomFromURL != null) {
+    if (roomFromURL != null && roomFromURL != "") {
       this.content.find("#loginRoom").val(this.requestedRoom);
       this.attemptJoin();
     }
@@ -20314,6 +26982,122 @@ class LoginDialog extends Dialog {
     this.doLogin(roompwd);
   }
 }
+
+class NewClassL24912_show {
+  constructor() {
+    this.root = null;
+    this.data = null;
+    this.locale = null;
+    this.request = null;
+  }
+  show(v1_1) {
+    var v1_2 = UI.dialogHandler.block;
+    if (!v1_2 || !v1_2.hasClass("blockwelcome")) {
+      return;
+    }
+    if (!this.root || !$.contains(document, this.root[0])) {
+      this.root = $('<div class="lobbyBackdrop"></div>');
+      v1_2.append(this.root);
+    }
+    v1_2.addClass("lobbyBackground");
+    this.root.toggleClass("lobbyCovered", !!(v1_1 && v1_1.maximized));
+    this.load();
+  }
+  setCovered(v1_1) {
+    if (this.root) {
+      this.root.toggleClass("lobbyCovered", v1_1);
+    }
+  }
+  load() {
+    var v1_1 = this;
+    var v1_2 = textManager.getLocale();
+    if (this.data && this.locale == v1_2) {
+      this.render();
+      return;
+    }
+    if (this.request) {
+      this.request.abort();
+    }
+    this.request = $.ajax({
+      url: "/api/lobby.php?lang=" + encodeURIComponent(v1_2),
+      dataType: "json",
+      timeout: 8000,
+      success: function (v2_1) {
+        v1_1.data = v2_1;
+        v1_1.locale = v1_2;
+        v1_1.render();
+      },
+      complete: function () {
+        v1_1.request = null;
+      }
+    });
+  }
+  safeUrl(v1_1) {
+    if (typeof v1_1 === "string" && /^https?:\/\//i.test(v1_1)) {
+      return escapeHTML(v1_1);
+    } else {
+      return "#";
+    }
+  }
+  formatDate(v1_1) {
+    var v1_2 = new Date(v1_1 + "T12:00:00");
+    if (isNaN(v1_2.getTime())) {
+      return "";
+    }
+    try {
+      return v1_2.toLocaleDateString(textManager.getLocale(), {
+        year: "numeric",
+        month: "short",
+        day: "numeric"
+      });
+    } catch (v2_1) {
+      return v1_1;
+    }
+  }
+  render() {
+    if (!this.root || !this.data) {
+      return;
+    }
+    var v1_1 = this.data;
+    var v1_2 = function (v2_1) {
+      return textManager.getString(v2_1, null, false);
+    };
+    var v1_3 = function (v2_1, v2_2, v2_3) {
+      return '<a class="' + (v2_3 || "") + '" href="' + this.safeUrl(v2_1) + '" target="_blank" rel="noopener">' + v2_2 + "</a>";
+    }.bind(this);
+    var v1_4 = '<div class="lobbyDots"></div>';
+    if (v1_1.news && v1_1.news.length) {
+      v1_4 += '<div class="lobbySide lobbyLeft"><div class="lobbyLabel">' + escapeHTML(v1_2("lobby.lblNews")) + "</div>";
+      for (var v1_5 = 0; v1_5 < v1_1.news.length; v1_5++) {
+        var v1_6 = v1_1.news[v1_5];
+        v1_4 += v1_3(v1_6.url, '<span class="lobbyDate">' + escapeHTML(this.formatDate(v1_6.date)) + "</span>" + '<span class="lobbyTitle">' + escapeHTML(v1_6.title) + "</span>" + (v1_6.excerpt ? '<span class="lobbyExcerpt">' + escapeHTML(v1_6.excerpt) + "</span>" : ""), "lobbyNews");
+      }
+      v1_4 += v1_3(v1_1.links && v1_1.links.news, escapeHTML(v1_2("lobby.lnkAllNews")) + " &rarr;", "lobbyMore") + "</div>";
+    }
+    var v1_7 = "";
+    if (v1_1.gallery && v1_1.gallery.length) {
+      v1_7 += '<div class="lobbyLabel">' + escapeHTML(v1_2("lobby.lblGallery")) + '</div><div class="lobbyGrid">';
+      for (var v1_8 = 0; v1_8 < v1_1.gallery.length; v1_8++) {
+        var v1_9 = v1_1.gallery[v1_8];
+        v1_7 += v1_3(v1_9.url, '<span class="lobbyThumbImage" style="background-image: url(\'' + this.safeUrl(v1_9.thumb) + "')\"></span>" + '<span class="lobbyThumbAuthor">' + escapeHTML(v1_9.author) + "</span>", "lobbyThumb");
+      }
+      v1_7 += "</div>";
+    }
+    if (v1_1.ideas && v1_1.ideas.length) {
+      v1_7 += '<div class="lobbyIdeas"><div class="lobbyLabel">' + escapeHTML(v1_2("lobby.lblIdeas")) + "</div>";
+      for (var v1_10 = 0; v1_10 < v1_1.ideas.length; v1_10++) {
+        var v1_11 = v1_1.ideas[v1_10];
+        v1_7 += v1_3(v1_11.url, '<span class="lobbyVotes">' + parseInt(v1_11.votes, 10) + "</span><span>" + escapeHTML(v1_11.title) + "</span>", "lobbyIdea");
+      }
+      v1_7 += v1_3(v1_1.links && v1_1.links.ideas, escapeHTML(v1_2("lobby.lnkSuggestIdea")) + " &rarr;", "lobbyMore") + "</div>";
+    }
+    if (v1_7) {
+      v1_4 += '<div class="lobbySide lobbyRight">' + v1_7 + "</div>";
+    }
+    this.root.html(v1_4);
+  }
+}
+
 class ChatDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -20876,9 +27660,9 @@ class ChatDialog extends Dialog {
     });
     $(room).on("userIgnored.chatevents userUnignored.chatevents", function (event) {
       if (event.type == "userIgnored") {
-        self.registerEvent(textManager.getString("events.txtIgnore", event.username, false));
+        self.registerEvent(textManager.getString("events.txtIgnore", escapeHTML(String(event.username)), false));
       } else {
-        self.registerEvent(textManager.getString("events.txtUnignore", event.username, false));
+        self.registerEvent(textManager.getString("events.txtUnignore", escapeHTML(String(event.username)), false));
       }
       if (self.existsChannel(event.username, "user")) {
         self.setChannelProperty(event.username, "user", "ignored", event.type == "userIgnored");
@@ -21118,10 +27902,10 @@ class ChatDialog extends Dialog {
     return '<div class="msgReply"' + replyAttr + ">" + '<i class="fas fa-reply"></i>' + '<span class="msgReplyAuthor">' + escapeHTML(this.authorOf(message)) + "</span>" + '<span class="msgReplyText' + (message.attr("data-deleted") ? " is-gone" : "") + '">' + escapeHTML(text) + "</span>" + "</div>";
   }
   tagMentions(text) {
-    const value = /(?:^|\s?)@([^\s&]+?)((?:&[a-zA-Z0-9#]{1,8};|[,\.¡\!¿\?'"\:\;])*?)(?:$|\s)/g;
+    const value = /(^|[\s>(¡¿]|&[a-zA-Z0-9#]{1,8};)@([^\s&]+?)((?:&[a-zA-Z0-9#]{1,8};|[,\.¡\!¿\?'"\:\;])*?)(?=$|\s)/g;
     var mentions = [];
     var mentioned = false;
-    text = text.replace(value, function (match, group1, group2) {
+    text = text.replace(value, function (match, prefix, group1, group2) {
       let value = "";
       if (room.myself.username == group1) {
         mentioned = true;
@@ -21130,7 +27914,7 @@ class ChatDialog extends Dialog {
         value = " chatTagUnknown";
       }
       mentions.push(group1);
-      return ' <span class="chatTag' + value + '">@' + group1 + "</span>" + group2 + " ";
+      return prefix + '<span class="chatTag' + value + '">@' + group1 + "</span>" + group2;
     });
     return {
       html: text,
@@ -21159,10 +27943,11 @@ class ChatDialog extends Dialog {
         user.chatMessages = 1;
       }
       if (user.chatMessages >= this.spamLimit) {
-        this.registerEvent(textManager.getString("events.txtAutoIgnore", user.username, false));
+        this.registerEvent(textManager.getString("events.txtAutoIgnore", escapeHTML(String(user.username)), false));
         room.ignoreUser(user.username);
       }
     }
+    var rawText = escaped;
     if (user != null) {
       escaped = escapeHTML(escaped);
       ignored = user.ignored;
@@ -21170,10 +27955,10 @@ class ChatDialog extends Dialog {
     if (!ignored) {
       var containsImage = null;
       if (UI.userPreferences.getGroupOption("graphics", "chatpreviews", true)) {
-        containsImage = this.previews.containsImage(escaped);
+        containsImage = this.previews.containsImage(rawText);
       }
       if (containsImage != null) {
-        escaped = '<div class="chatThumb unloaded" name="' + containsImage.service + ":" + containsImage.value + '"></div> ' + escaped;
+        escaped = this.previews.placeholderHTML("chatThumb", containsImage) + escaped;
       }
       var list = safeImageDataURL(value);
       if (list) {
@@ -21664,14 +28449,14 @@ class ChatDialog extends Dialog {
   }
   embedImage(thumb) {
     var self = this;
-    var unloaded = this.content.find('div.chatThumb.unloaded[name="' + thumb.service + ":" + thumb.id + '"]');
+    var unloaded = this.previews.findPlaceholders(this.content, "chatThumb", thumb);
     if (unloaded.length > 0) {
       unloaded.removeClass("unloaded");
       loadImage(thumb.image).then(img => {
         var value = self.scroll.scroll();
         var value2 = 50;
         var value3 = value.max.y === 0 || Math.abs(value.max.y - value.position.y) <= value2;
-        unloaded.append('<a data-thumb-service="' + thumb.service + '" data-thumb-id="' + thumb.id + '" href="' + thumb.url + '" target="_blank" rel="noopener noreferrer"></a>').find("a").append(img);
+        unloaded.append(self.previews.thumbLink(thumb).append(img));
         if (value3) {
           setTimeout(function (unused) {
             self.scroll.scroll({
@@ -21763,6 +28548,9 @@ class ChatDialog extends Dialog {
     this.content.find('button[name="attachImage"]').toggle(!!value);
   }
   handleImageFile(asFile) {
+    if (this.channels[this.currentChannel] && this.channels[this.currentChannel].offline) {
+      return;
+    }
     if (!room.can("pasteimagesinchat")) {
       UI.dialogHandler.showAlert(textManager.getString("alerts.txtNoPermissionPasteImages"));
       return;
@@ -21857,17 +28645,21 @@ class ChatDialog extends Dialog {
     this.content.find('input[name="text"]').attr("disabled", "disabled");
     this.content.find('button[name="submit"]').attr("disabled", "disabled");
     this.content.find('button[name="emoji"]').attr("disabled", "disabled");
+    this.content.find('button[name="attachImage"]').attr("disabled", "disabled");
     this.content.find('input[name="text"]').addClass("disabled");
     this.content.find('button[name="submit"]').addClass("disabled");
     this.content.find('button[name="emoji"]').addClass("disabled");
+    this.content.find('button[name="attachImage"]').addClass("disabled");
   }
   unlockMessageBar() {
     this.content.find('input[name="text"]').removeAttr("disabled");
     this.content.find('button[name="submit"]').removeAttr("disabled");
     this.content.find('button[name="emoji"]').removeAttr("disabled");
+    this.content.find('button[name="attachImage"]').removeAttr("disabled");
     this.content.find('input[name="text"]').removeClass("disabled");
     this.content.find('button[name="submit"]').removeClass("disabled");
     this.content.find('button[name="emoji"]').removeClass("disabled");
+    this.content.find('button[name="attachImage"]').removeClass("disabled");
   }
   fontIncrease() {
     this.changeFontSize(this.fontSize + 1);
@@ -21968,6 +28760,7 @@ class ChatDialog extends Dialog {
 }
 ChatDialog.EDIT_WINDOW_MS = 5 * 60 * 1000;
 ChatDialog.QUICK_REACTIONS = ["👍", "😂", "❤️", "😮", "😢"];
+
 class ChatChannel {
   constructor(name, type) {
     this.name = name;
@@ -21988,6 +28781,7 @@ class ChatChannel {
     $(this).triggerHandler(new chatChannelPropertyChangedEvent(prop, value).getEvent());
   }
 }
+
 class UndoDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -22003,6 +28797,7 @@ class UndoDialog extends Dialog {
     this.intervalInput;
     this.maxInput;
     this.boards = [];
+    this.releaseAll();
     this.maxBoards;
     this.secInterval;
     this.slider = null;
@@ -22426,21 +29221,20 @@ class UndoDialog extends Dialog {
     if (!this.undoInterval) {
       var self = this;
       if (this.roomName != roomName) {
-        this.boards = [];
+        this.releaseAll();
       }
       this.roomName = roomName;
+      $(room.board).off(".undoDialog");
+      $(room.board).on("layerChanged.undoDialog", function (event) {
+        self.dirtyLayers.add(event.layer);
+      });
+      $(room.board).on("beforeDamage.undoDialog", function (event) {
+        self.beforeDamage(event.layers, event.source);
+      });
       this.undoInterval = window.setInterval(function () {
         if (room.board && room.connected) {
           if (self.lastSaveTime == null || room.board.lastChangeTime.getTime() > self.lastSaveTime.getTime()) {
-            var list = [];
-            for (var i = 0; i < room.board.nLayers; i++) {
-              var ctx = room.board.layers[i].getContext();
-              list[i] = ctx.getImageData(0, 0, room.board.canvasWidth, room.board.canvasHeight);
-            }
-            self.pushBoards(list);
-            if (self.slider) {
-              self.slider.setup(0, self.boards.length - 1, 1);
-            }
+            self.takeBoard("interval");
           }
         }
       }, self.secInterval * 1000);
@@ -22452,10 +29246,15 @@ class UndoDialog extends Dialog {
       clearInterval(this.undoInterval);
       this.undoInterval = null;
     }
+    if (room) {
+      if (room.board) {
+        $(room.board).off(".undoDialog");
+      }
+    }
   }
   disable() {
     this.pause();
-    this.boards = [];
+    this.releaseAll();
   }
   reset() {
     if (this.enabled) {
@@ -22463,22 +29262,142 @@ class UndoDialog extends Dialog {
       this.enable();
     }
   }
-  pushBoards(item) {
-    if (this.enabled) {
-      var value = 0;
-      if (this.slider != null) {
-        value = this.slider.value;
-      }
-      if (this.boards.length >= this.maxBoards) {
-        this.boards.shift();
-        value--;
-      }
-      this.boards.push(item);
-      this.lastSaveTime = new Date();
-      if (this.slider != null && this.active) {
-        this.slider.setValue(value >= 0 ? value : 0, true);
+  takeBoard(reason, forceLayers = []) {
+    if (!this.enabled || !room.board || !room.board.layers) {
+      return Promise.resolve();
+    }
+    var nLayers = room.board.nLayers;
+    var last = this.recent.length ? this.recent[this.recent.length - 1] : null;
+    var full = !last || last.layers.length != nLayers;
+    var layers = [];
+    var captured = [];
+    var shared = [];
+    var pending = [];
+    for (var i = 0; i < nLayers; i++) {
+      if (full || this.dirtyLayers.has(i) || forceLayers.indexOf(i) > -1) {
+        pending.push(this.captureLayer(i).then(function (index) {
+          return function (image) {
+            layers[index] = image;
+            captured.push(image);
+          };
+        }(i)));
+      } else {
+        layers[i] = last.layers[i];
+        shared.push(layers[i]);
+        this.layerUses.set(layers[i], (this.layerUses.get(layers[i]) || 0) + 1);
       }
     }
+    this.dirtyLayers.clear();
+    this.lastSaveTime = new Date();
+    var self = this;
+    var time = Date.now();
+    return Promise.all(pending).then(function () {
+      if (!self.enabled || !room.board || room.board.nLayers != nLayers) {
+        shared.forEach(image => self.release(image));
+        captured.forEach(image => {
+          if (image.close) {
+            image.close();
+          }
+        });
+        return;
+      }
+      captured.forEach(image => self.layerUses.set(image, (self.layerUses.get(image) || 0) + 1));
+      self.pushBoard({
+        time: time,
+        reason: reason,
+        layers: layers
+      });
+    });
+  }
+  captureLayer(layer) {
+    var canvas = room.board.layers[layer].getCanvas();
+    if (typeof createImageBitmap === "function") {
+      return createImageBitmap(canvas).catch(function () {
+        return canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      });
+    }
+    return Promise.resolve(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height));
+  }
+  beforeDamage(layers, source) {
+    var now = Date.now();
+    var last = this.lastDamageBoard.get(source) || 0;
+    if (now - last < UndoDialog.damageEvery) {
+      return;
+    }
+    this.lastDamageBoard.set(source, now);
+    this.takeBoard("before", layers || []);
+  }
+  pushBoard(board) {
+    this.recent.push(board);
+    this.recent.sort((a, b) => a.time - b.time);
+    while (this.recent.length > this.maxBoards) {
+      var dropped = this.recent.shift();
+      this.release(dropped);
+    }
+    var lastMilestone = this.milestones.length ? this.milestones[this.milestones.length - 1] : null;
+    if (board.reason == "interval" && (!lastMilestone || board.time - lastMilestone.time >= UndoDialog.milestoneEvery)) {
+      this.retain(board);
+      this.milestones.push(board);
+      while (this.milestones.length > UndoDialog.milestoneCount) {
+        this.release(this.milestones.shift());
+      }
+    }
+    this.rebuildBoards();
+  }
+  rebuildBoards() {
+    var value = this.slider != null ? this.slider.value : 0;
+    var oldLength = this.boards.length;
+    var firstRecent = this.recent.length ? this.recent[0].time : Infinity;
+    this.timeline = this.milestones.filter(board => board.time < firstRecent).concat(this.recent);
+    this.boards = this.timeline.map(board => board.layers);
+    if (this.slider != null) {
+      this.slider.setup(0, this.boards.length - 1, 1);
+      if (this.active) {
+        var shift = oldLength - this.boards.length + 1;
+        var position = value - (shift > 0 ? shift : 0);
+        this.slider.setValue(position >= 0 ? position : 0, true);
+      }
+    }
+  }
+  retain(board) {
+    var self = this;
+    board.layers.forEach(function (image) {
+      self.layerUses.set(image, (self.layerUses.get(image) || 0) + 1);
+    });
+  }
+  release(board) {
+    var self = this;
+    var images = board && board.layers ? board.layers : [board];
+    images.forEach(function (image) {
+      if (!image) {
+        return;
+      }
+      var uses = (self.layerUses.get(image) || 0) - 1;
+      if (uses > 0) {
+        self.layerUses.set(image, uses);
+      } else {
+        self.layerUses.delete(image);
+        if (image.close) {
+          image.close();
+        }
+      }
+    });
+  }
+  releaseAll() {
+    var self = this;
+    (this.layerUses || new Map()).forEach(function (uses, image) {
+      if (image.close) {
+        image.close();
+      }
+    });
+    this.layerUses = new Map();
+    this.recent = [];
+    this.milestones = [];
+    this.timeline = [];
+    this.boards = [];
+    this.dirtyLayers = new Set();
+    this.lastDamageBoard = new Map();
+    this.lastSaveTime = null;
   }
   preview(boardKey) {
     if (this.boards.length > 0) {
@@ -22510,7 +29429,7 @@ class UndoDialog extends Dialog {
             var selectedImage = self.getSelectedImage(boardKey, i);
             selectedImage.then(function (result) {
               if (self.layersCheckbox[result.layer].getValue()) {
-                transfer.addData(result.layer, result.position.x, result.position.y, result.position.width - result.position.x, result.position.height - result.position.y, 0, btoa(result.img));
+                transfer.addImage(result.layer, result.position.x, result.position.y, result.position.width - result.position.x, result.position.height - result.position.y, 0, result.img);
                 if (++value2 >= value) {
                   if (result.mask.length > 0) {
                     transfer.addMask(result.mask);
@@ -22533,7 +29452,7 @@ class UndoDialog extends Dialog {
               canvas2.height = room.board.canvasHeight;
               var ctx2 = canvas2.getContext("2d");
               ctx2.putImageData(imageData, 0, 0);
-              transfer.addData(i, 0, 0, room.board.canvasWidth, room.board.canvasHeight, 0, btoa(canvas2.toDataURL()));
+              transfer.addImage(i, 0, 0, room.board.canvasWidth, room.board.canvasHeight, 0, canvas2.toDataURL());
             }
           }
           transfer.send();
@@ -22549,8 +29468,7 @@ class UndoDialog extends Dialog {
     var self = this;
     return new Promise((resolve, reject) => {
       var canvas = new AdvancedCanvas(room.board.canvasWidth, room.board.canvasHeight);
-      canvas.putImageData(self.boards[boardKey][layer]);
-      var ctx = this.undoViewer.selectionTool.getContext();
+      newFnL40450(canvas.getContext(), self.boards[boardKey][layer]);
       var limits;
       var point;
       if (this.undoViewer.selectionTool.currentTool == "lasso") {
@@ -22571,7 +29489,6 @@ class UndoDialog extends Dialog {
         var ctx = canvas.getContext("2d");
         ctx.save();
         ctx.imageSmoothingEnabled = false;
-        self.undoViewer.selectionTool.redraw(false);
         ctx.beginPath();
         if (self.undoViewer.selectionTool.currentTool == "lasso") {
           ctx.moveTo(self.undoViewer.selectionTool.clicks[0].x, self.undoViewer.selectionTool.clicks[0].y);
@@ -22644,6 +29561,7 @@ class UndoDialog extends Dialog {
     this.selectionInitial = this.undoViewer.selectionTool.initialPosition;
     this.selectionToolType = this.undoViewer.selectionTool.currentTool;
     this.undoViewer.remove();
+    this.undoViewer.unload();
     this.layersCheckbox = null;
     this.processing = false;
     this.clearSubcontent();
@@ -22655,6 +29573,10 @@ class UndoDialog extends Dialog {
     this.users = [];
   }
 }
+UndoDialog.damageEvery = 3000;
+UndoDialog.milestoneEvery = 60 * 1000;
+UndoDialog.milestoneCount = 10;
+
 class RoomManagerDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -22804,6 +29726,7 @@ class RoomManagerDialog extends Dialog {
     this.unloadPage();
   }
 }
+
 class RoomManagerSettingsSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -22824,6 +29747,7 @@ class RoomManagerSettingsSubDialog extends SubDialog {
       this.subContent.find("#applySettings").addClass("disabled");
     }
     this.descriptionEditor = new BBCodeEditor(this.subContent.find('div[name="description"]'));
+    this.descriptionEditor.setMaxLength(2000);
     this.privateCheckbox = new Switch(this.subContent.find("#privateRoom"), function (value) {
       if (value) {
         return textManager.getString("roommanager.settings.optPrivateRoom");
@@ -22864,6 +29788,10 @@ class RoomManagerSettingsSubDialog extends SubDialog {
     });
     this.subContent.find("#applySettings").on(UI.pointerEvent("click", "settingsSubdialog"), function (event) {
       event.preventDefault();
+      if (self.descriptionEditor.isTooLong()) {
+        UI.dialogHandler.showAlert(textManager.getString("alerts.txtDescriptionTooLong", [self.descriptionEditor.getLength(), self.descriptionEditor.maxLength], false));
+        return;
+      }
       var options = {};
       options.description = self.descriptionEditor.getValue();
       options.roomtype = self.subContent.find('select[name="roomtype"]').val();
@@ -22957,6 +29885,7 @@ class RoomManagerSettingsSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class RoomManagerStaffSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -22975,6 +29904,7 @@ class RoomManagerStaffSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle(textManager.getString("roommanager.staff.lblStaff"));
     this.table.setHeader(["UID", "Username", "Code", "Rank", "Promoted by", "PromoterUsername", "Timestamp", "Date"]);
+    this.table.setTextColumns(["Username", "PromoterUsername"]);
     this.table.hideColumns([1, 3, 6, 7]);
     this.table.headerCaption(2, textManager.getString("roommanager.staff.rowUsername"));
     this.table.headerCaption(4, textManager.getString("roommanager.staff.rowRank"));
@@ -23062,7 +29992,7 @@ class RoomManagerStaffSubDialog extends SubDialog {
       if (value.promoterUid == 0 || value.promoterUid == null) {
         html = textManager.getString("global.lblUnknown");
       } else {
-        html = '<span class="' + UI.rankToStyle(value.promoterRank) + '">' + (value.promoterUsername || textManager.getString("global.lblUnknown")) + "</span>";
+        html = '<span class="' + UI.rankToStyle(value.promoterRank) + '">' + escapeHTML(value.promoterUsername || textManager.getString("global.lblUnknown")) + "</span>";
       }
       self.table.addRow([value.uid, value.username, value.rank, '<span class="' + UI.rankToStyle(value.rank) + '"> ' + UI.userRank(value.rank) + "</span>", html, value.promoterUsername, value.date, unknownText], false);
     });
@@ -23110,7 +30040,7 @@ class RoomManagerStaffSubDialog extends SubDialog {
             obj[this.table.getColumnId("Date")] = unknownText;
             this.table.updateRow(rowId, obj);
           } else {
-            var html = '<span class="' + UI.rankToStyle(event.promoter.rank) + '">' + (event.promoter.username || textManager.getString("global.lblUnknown")) + "</span>";
+            var html = '<span class="' + UI.rankToStyle(event.promoter.rank) + '">' + escapeHTML(event.promoter.username || textManager.getString("global.lblUnknown")) + "</span>";
             rowId = this.table.addRow([event.user.uid, event.user.username, event.user.rank, '<span class="' + UI.rankToStyle(event.user.rank) + '">' + UI.userRank(event.user.rank) + "</span>", html, event.promoter.username, event.date, unknownText], false);
           }
           this.table.sort(7, false);
@@ -23134,6 +30064,7 @@ class RoomManagerStaffSubDialog extends SubDialog {
     }
   }
 }
+
 class RoomManagerPrivilegesSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -23243,6 +30174,7 @@ class RoomManagerPrivilegesSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class RoomManagerToolsSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -23355,6 +30287,7 @@ class RoomManagerToolsSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class RoomManagerBansSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -23372,6 +30305,7 @@ class RoomManagerBansSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle(textManager.getString("roommanager.bans.lblBans"));
     this.table.setHeader(["ID", "Address", "Username", "Timestamp", "Staffname", "Staffrank", "Staffuid", "IP", "Banned by", "Length", "Reason", "PublicReason"]);
+    this.table.setTextColumns(["Address", "Username", "Staffname", "Reason", "PublicReason"]);
     this.table.hideColumns([1, 2, 3, 4, 5, 6, 7, 11, 12]);
     this.table.columnLink(9, 5);
     this.table.columnLink(10, 4);
@@ -23518,8 +30452,8 @@ class RoomManagerBansSubDialog extends SubDialog {
     } else {
       html2 = formatTimestamp(time - UI.timeDiff);
     }
-    var v2_10 = ip + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
-    var v2_11 = '<span class="' + UI.rankToStyle(rank) + '">' + staffName + "</span>";
+    var v2_10 = escapeHTML(String(ip)) + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
+    var v2_11 = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(staffName) + "</span>";
     return this.table.addRow([id, ip, text, time, staffName, rank, staffuid, v2_10, v2_11, html2, permanentText || "", html || ""], false);
   }
   updateBanRow(id, value, text, value2, value3, rank, value4, rowId = "", permanentText = "") {
@@ -23531,8 +30465,8 @@ class RoomManagerBansSubDialog extends SubDialog {
       } else {
         html2 = formatTimestamp(value2 - UI.timeDiff);
       }
-      var obj = value + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
-      var v2_12 = '<span class="' + UI.rankToStyle(rank) + '">' + value3 + "</span>";
+      var obj = escapeHTML(String(value)) + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
+      var v2_12 = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(value3) + "</span>";
       var v2_13 = {
         [this.table.getColumnId("Address")]: value,
         [this.table.getColumnId("Username")]: text,
@@ -23586,6 +30520,7 @@ class RoomManagerBansSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class RoomManagerSilencesSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -23603,6 +30538,7 @@ class RoomManagerSilencesSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle(textManager.getString("roommanager.silences.lblSilences"));
     this.table.setHeader(["ID", "Address", "Username", "Timestamp", "Staffname", "Staffrank", "Staffuid", "IP", "Silenced by", "Length", "Type", "TypeText"]);
+    this.table.setTextColumns(["Address", "Username", "Staffname"]);
     this.table.hideColumns([1, 2, 3, 4, 5, 6, 7, 11]);
     this.table.columnLink(9, 5);
     this.table.columnLink(10, 4);
@@ -23761,8 +30697,8 @@ class RoomManagerSilencesSubDialog extends SubDialog {
     } else {
       permanentText = formatTimestamp(time - UI.timeDiff);
     }
-    var html = ip + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
-    var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + staffName + "</span>";
+    var html = escapeHTML(String(ip)) + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
+    var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(staffName) + "</span>";
     var allowText = type == "allow" ? textManager.getString("roommanager.silences.lblAllow") : textManager.getString("roommanager.silences.lblBlock");
     return this.table.addRow([id, ip, text, time, staffName, rank, staffuid, html, html2, permanentText, type, allowText], false);
   }
@@ -23775,8 +30711,8 @@ class RoomManagerSilencesSubDialog extends SubDialog {
       } else {
         permanentText = formatTimestamp(time - UI.timeDiff);
       }
-      var html = ip + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
-      var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + staffName + "</span>";
+      var html = escapeHTML(String(ip)) + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
+      var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(staffName) + "</span>";
       var allowText = type == "allow" ? textManager.getString("roommanager.silences.lblAllow") : textManager.getString("roommanager.silences.lblBlock");
       var obj = {
         [this.table.getColumnId("Address")]: ip,
@@ -23831,6 +30767,7 @@ class RoomManagerSilencesSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class RoomManagerMutesSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -23848,6 +30785,7 @@ class RoomManagerMutesSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle(textManager.getString("roommanager.mutes.lblMutes"));
     this.table.setHeader(["ID", "Address", "Username", "Timestamp", "Staffname", "Staffrank", "Staffuid", "IP", "Muted by", "Length", "Type", "TypeText"]);
+    this.table.setTextColumns(["Address", "Username", "Staffname"]);
     this.table.hideColumns([1, 2, 3, 4, 5, 6, 7, 11]);
     this.table.columnLink(9, 5);
     this.table.columnLink(10, 4);
@@ -24006,8 +30944,8 @@ class RoomManagerMutesSubDialog extends SubDialog {
     } else {
       permanentText = formatTimestamp(time - UI.timeDiff);
     }
-    var html = ip + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
-    var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + staffName + "</span>";
+    var html = escapeHTML(String(ip)) + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
+    var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(staffName) + "</span>";
     var allowText = type == "allow" ? textManager.getString("roommanager.mutes.lblAllow") : textManager.getString("roommanager.mutes.lblBlock");
     return this.table.addRow([id, ip, text, time, staffName, rank, staffuid, html, html2, permanentText, type, allowText], false);
   }
@@ -24020,8 +30958,8 @@ class RoomManagerMutesSubDialog extends SubDialog {
       } else {
         permanentText = formatTimestamp(time - UI.timeDiff);
       }
-      var html = ip + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
-      var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + staffName + "</span>";
+      var html = escapeHTML(String(ip)) + '<br /><span class="smallDate">' + escapeHTML(text) + "</span>";
+      var html2 = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(staffName) + "</span>";
       var allowText = type == "allow" ? textManager.getString("roommanager.mutes.lblAllow") : textManager.getString("roommanager.mutes.lblBlock");
       var obj = {
         [this.table.getColumnId("Address")]: ip,
@@ -24076,6 +31014,7 @@ class RoomManagerMutesSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class SaveDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -24479,10 +31418,10 @@ class SaveDialog extends Dialog {
   simpleMode(value) {
     if (value) {
       this.saveViewer.setMode("pan");
-      this.content.find("#savePreview canvas").hide();
+      this.saveViewer.selectionTool.setVisible(false);
       this.background.setReadOnly(true);
     } else {
-      this.content.find("#savePreview canvas").show();
+      this.saveViewer.selectionTool.setVisible(true);
       this.background.setReadOnly(false);
     }
   }
@@ -24495,7 +31434,7 @@ class SaveDialog extends Dialog {
     var list2 = [];
     $.each(list, function (key, imageData) {
       var canvas = new AdvancedCanvas(imageData.width, imageData.height);
-      canvas.putImageData(imageData);
+      newFnL40450(canvas.getContext(), imageData);
       list2.push(canvas.getData());
       canvas.remove();
     });
@@ -24610,6 +31549,7 @@ class SaveDialog extends Dialog {
     }
   }
 }
+
 class UploadDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -24686,12 +31626,13 @@ class UploadDialog extends Dialog {
     this.content.html(html);
   }
 }
+
 class BrushDesignerDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
     this.icon = "fa-paint-brush";
     this.caption = textManager.getString("brushdesigner.title");
-    this.helpLink = "/help/tools/";
+    this.helpLink = "/help/tools/custom-brush/";
     this.canvasSize = 140;
     this.brushSize = 10;
     this.brushAlpha = 1;
@@ -24912,7 +31853,7 @@ class BrushDesignerDialog extends Dialog {
     this.form.find('a[name="ok"]').on(UI.pointerEvent("click"), function (event) {
       event.preventDefault();
       var brushData = UI.brushDesignerDialog.brush.getData();
-      UI.setCustomBrush(brushData);
+      UI.setCustomBrush(brushData, UI.tipTarget);
       self.hide();
     });
     this.form.find('a[name="cancel"]').on(UI.pointerEvent("click"), function (event) {
@@ -25024,77 +31965,894 @@ class BrushDesignerDialog extends Dialog {
     this.centerCanvas();
   }
 }
-class BrushGalleryDialog extends Dialog {
-  constructor(parent, name) {
-    super(parent, name);
-    this.icon = "fa-th-list";
-    this.caption = textManager.getString("brushgallery.title");
-    this.helpLink = "/help/tools/";
-    this.canvasScale = 80;
-    this.canvasSize = 140;
-    this.brushesDir = "brushes/custom/";
-    this.width = 690;
-    this.loadContent(this.loadFile("forms/brushgallery.main.html"));
-    var self = this;
-    this.content.on(UI.pointerEvent("click"), ".brush a", function (event) {
-      event.preventDefault();
-      self.content.find(".brush.selected").removeClass("selected");
-      $(this).parent().addClass("selected");
+
+class NewClassL30816_loadContent extends Dialog {
+  constructor(v1_1, v1_2) {
+    super(v1_1, v1_2);
+    this.icon = "fa-paint-roller";
+    this.caption = textManager.getString("brusheditor.title");
+    this.helpLink = "/help/tools/custom-brush/";
+    this.width = 620;
+    this.height = 560;
+    this.minWidth = 560;
+    this.minHeight = 460;
+    this.section = "tip";
+    this.original = null;
+    this.working = null;
+    this.controls = [];
+    this.previewTimer = null;
+    this.surfaceHandlers = null;
+    this.loadContent(this.loadFile("forms/brusheditor.main.html"));
+    var v1_3 = this;
+    this.content.on(UI.pointerEvent("click"), ".subcontentOption", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.showSection($(this).data("section"));
     });
-    this.content.on(UI.pointerEvent("dblclick"), ".brush a", function (event) {
-      event.preventDefault();
-      self.loadBrush();
-      self.hide();
+    this.content.on(UI.pointerEvent("click"), 'a[name="apply"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.apply();
     });
-    this.form.find('a[name="ok"]').on(UI.pointerEvent("click"), function (event) {
-      event.preventDefault();
-      self.loadBrush();
-      self.hide();
+    this.content.on(UI.pointerEvent("click"), 'a[name="reset"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.working = $.extend({}, v1_3.original);
+      v1_3.showSection(v1_3.section);
     });
-    this.form.find('a[name="cancel"]').on(UI.pointerEvent("click"), function (event) {
-      event.preventDefault();
-      self.hide();
+    this.content.on(UI.pointerEvent("click"), 'a[name="export"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.exportBrush();
+    });
+    this.content.on(UI.pointerEvent("click"), 'a[name="import"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.content.find('input[name="importFile"]').val("").trigger("click");
+    });
+    this.content.on("change", 'input[name="importFile"]', function () {
+      if (this.files) {
+        if (this.files[0]) {
+          v1_3.importBrush(this.files[0]);
+        }
+      }
+    });
+    this.bindFileDrop();
+    this.content.on(UI.pointerEvent("click"), 'a[name="cancel"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.hide();
+    });
+    this.content.on(UI.pointerEvent("click"), 'a[name="tipgallery"]', function (v2_1) {
+      v2_1.preventDefault();
+      newFnL39780();
+    });
+    this.content.on(UI.pointerEvent("click"), 'a[name="tipdesigner"]', function (v2_1) {
+      v2_1.preventDefault();
+      openBrushDesigner();
+    });
+    $(this).on("dialogResizingEnded dialogMaximized dialogRestored", function () {
+      v1_3.schedulePreview();
     });
   }
-  initialize() {
-    this.initialized = true;
-    this.brushes = this.loadFile(this.brushesDir + "brushes.json");
-    var self = this;
-    if (this.scroll) {
-      this.scroll.destroy();
-    }
-    this.content.find("div.brushGalleryArea").empty();
-    $.each(this.brushes, function (index, brush) {
-      self.content.find("div.brushGalleryArea").append('<div class="brush" data-tooltip="<strong>' + brush.description + "</strong><br />" + textManager.getString("brushgallery.lblBy", brush.author, false) + '"><a href="#"><img style="width: ' + self.canvasSize * self.canvasScale / 100 + "px; height: " + self.canvasSize * self.canvasScale / 100 + 'px;" class="transparentBG" loading="lazy" src="' + UI.baseDir + self.brushesDir + brush.file + '" /></a></div>');
+  loadContent(v1_1) {
+    this.content.html(v1_1);
+    $(this.content).overlayScrollbars({
+      className: "os-theme-light",
+      overflowBehavior: {
+        x: "hidden"
+      }
     });
-    this.scroll = this.content.find(".brushGalleryArea").overlayScrollbars({
+    this.scroll = this.content.find(".dialogContentArea").overlayScrollbars({
       className: "os-theme-light",
       overflowBehavior: {
         x: "hidden"
       }
     }).overlayScrollbars();
+    this.scroll.addExt("fmExtension");
   }
-  loadBrush() {
-    if (this.content.find(".brush.selected").length == 1) {
-      var canvas = new AdvancedCanvas(this.canvasSize, this.canvasSize);
-      canvas.drawImage(this.content.find(".brush.selected a img")[0]);
-      UI.setCustomBrush(canvas.getData());
-      canvas.remove();
+  brush() {
+    if (room && room.myself) {
+      return room.myself.surface.brushHandler.brush;
+    } else {
+      return null;
     }
   }
-  loadContent(html) {
-    this.content.html(html);
+  onShow() {
+    var v1_1 = this.brush();
+    if (!(v1_1 instanceof NewClassL5961_brushStart)) {
+      this.hide();
+      return;
+    }
+    this.original = v1_1.getOptions();
+    this.working = $.extend({}, this.original);
+    textManager.updateElement(this.form);
+    this.bindSurface();
+    this.showSection(this.section);
+    this.recomputeAnchors();
+  }
+  onHide() {
+    this.unbindSurface();
+    this.destroyControls();
+    clearTimeout(this.previewTimer);
+  }
+  bindSurface() {
+    var v1_1 = this;
+    var v1_2 = room.myself.surface;
+    this.unbindSurface();
+    this.surfaceHandlers = {
+      option: function (v2_1) {
+        if (!v1_1.working || !(v2_1.option in v1_1.working)) {
+          return;
+        }
+        var v2_2 = v1_1.brush().options[v2_1.option];
+        if (v2_2 && !v2_2.redrawsPreview) {
+          return;
+        }
+        var v2_3 = v1_1.working[v2_1.option] !== v1_1.original[v2_1.option];
+        var v2_4 = v2_1.option == "image" || v2_1.option == "dualtip";
+        if (v2_4 || !v2_3) {
+          v1_1.original[v2_1.option] = v2_1.value;
+          v1_1.working[v2_1.option] = v2_1.value;
+          var v2_5 = v1_1.brush().options[v2_1.option];
+          if (v2_4 || v2_5 && v2_5.editorSection == v1_1.section) {
+            v1_1.showSection(v1_1.section);
+          }
+          v1_1.schedulePreview(v2_4 ? 400 : 120);
+        }
+      },
+      brush: function () {
+        if (!(v1_1.brush() instanceof NewClassL5961_brushStart)) {
+          v1_1.hide();
+        }
+      },
+      color: function () {
+        v1_1.schedulePreview();
+      }
+    };
+    $(v1_2).on("brushOptionChanged", this.surfaceHandlers.option);
+    $(v1_2).on("brushChanged", this.surfaceHandlers.brush);
+    $(v1_2).on("colorChanged", this.surfaceHandlers.color);
+  }
+  unbindSurface() {
+    if (this.surfaceHandlers && room && room.myself) {
+      var v1_1 = room.myself.surface;
+      $(v1_1).off("brushOptionChanged", this.surfaceHandlers.option);
+      $(v1_1).off("brushChanged", this.surfaceHandlers.brush);
+      $(v1_1).off("colorChanged", this.surfaceHandlers.color);
+    }
+    this.surfaceHandlers = null;
+  }
+  destroyControls() {
+    $.each(this.controls, function (v2_1, v2_2) {
+      if (v2_2.destroy) {
+        v2_2.destroy();
+      }
+    });
+    this.controls = [];
+  }
+  showSection(v1_1) {
+    var v1_2 = this.brush();
+    if (!v1_2 || !this.working) {
+      return;
+    }
+    this.section = v1_1;
+    this.destroyControls();
+    this.content.find(".subcontentOption").removeClass("selected");
+    this.content.find('.subcontentOption[data-section="' + v1_1 + '"]').addClass("selected");
+    var v1_3 = {
+      tip: "Tip",
+      stroke: "Stroke",
+      variation: "Variation",
+      color: "Color",
+      texture: "Texture",
+      dual: "Dual"
+    };
+    this.content.find('[name="sectionTitle"]').html(textManager.getString("brusheditor.mnu" + v1_3[v1_1]));
+    this.content.find('[name="sectionHint"]').html(textManager.getString("brusheditor.hint" + v1_3[v1_1]));
+    var v1_4 = this.content.find('[name="sectionFields"]');
+    v1_4.empty();
+    var v1_5 = this;
+    var v1_6 = Object.values(v1_2.options).filter(function (v2_1) {
+      return v2_1.editorSection == v1_1 && !v2_1.hidden && !v2_1.customField && v2_1.isCompatible(room.type, room.board.nLayers);
+    });
+    var v1_7 = {};
+    var v1_8 = (NewClassL30816_loadContent.groups[v1_1] || []).slice();
+    var v1_9 = v1_6.filter(function (v2_1) {
+      return !v1_8.some(function (v3_1) {
+        return v3_1.options.indexOf(v2_1.id) != -1;
+      });
+    }).map(function (v2_1) {
+      return v2_1.id;
+    });
+    if (v1_9.length) {
+      v1_8.push({
+        title: "grpSettings",
+        icon: "fa-sliders",
+        options: v1_9
+      });
+    }
+    v1_8.forEach(function (v2_1) {
+      var v2_2 = $('<div class="containerSidebar boxBgContainer brushEditorGroup"><div class="containerTitle"><span><i style="color: inherit" class="fas ' + v2_1.icon + '"></i> <span data-i18n="brusheditor.' + v2_1.title + '"></span></span></div><div class="containerContent"></div></div>');
+      var v2_3 = v2_2.find(".containerContent");
+      if (v2_1.field) {
+        v2_3.append(v1_5[v2_1.field]());
+      }
+      v2_1.options.forEach(function (v3_1) {
+        var v3_2 = v1_2.options[v3_1];
+        if (v3_2 && v1_6.indexOf(v3_2) != -1) {
+          if (!v1_7[v3_1]) {
+            v1_7[v3_1] = true;
+            v1_5.addField(v2_3, v3_2, v2_1.short && v2_1.short.indexOf(v3_1) != -1);
+          }
+        }
+      });
+      if (v2_3.children().length) {
+        v1_4.append(v2_2);
+      }
+    });
+    this.markChanged();
+    textManager.updateElement(v1_4);
+    this.schedulePreview(0);
+  }
+  tipField() {
+    var v1_1 = this.working.image;
+    var v1_2 = this.brush().brushImage;
+    var v1_3 = v1_2 ? (v1_2.naturalWidth || v1_2.width) + " × " + (v1_2.naturalHeight || v1_2.height) + " px" : "";
+    var v1_4 = $('<div><div class="brushEditorTip">' + (v1_1 ? '<a href="#" name="tipgallery" class="brushEditorTipImage"><img class="transparentBG"></a>' : "") + '<div class="brushEditorTipInfo"><div class="brushEditorTipSize"></div><div class="brushEditorTipButtons">' + '<a href="#" name="tipgallery" class="btn btn-sm btn-success textButton"><i class="fas fa-images"></i> <span data-i18n="brusheditor.btnTipGallery">Tip gallery</span></a>' + '<a href="#" name="tipdesigner" class="btn btn-sm btn-success textButton"><i class="fas fa-paintbrush"></i> <span data-i18n="brusheditor.btnDrawTip">Draw a tip</span></a>' + "</div></div></div></div>");
+    v1_4.find(".brushEditorTipImage img").attr("src", v1_1);
+    v1_4.find(".brushEditorTipSize").text(v1_3);
+    return v1_4;
+  }
+  textureField() {
+    var v1_1 = this;
+    var v1_2 = this.brush().options.texture;
+    var v1_3 = $('<div class="brushEditorPapers"></div>');
+    $.each(v1_2.list, function (v2_1, v2_2) {
+      var v2_3 = $('<a href="#" class="brushEditorPaper"><div class="brushEditorPaperSample"></div><span></span></a>').appendTo(v1_3);
+      v2_3.find("span").text($("<div>").html(v2_2).text());
+      var v2_4 = NewClassL3086_list.get(v2_1);
+      if (v2_4) {
+        v2_3.find(".brushEditorPaperSample").css("background-image", "url(" + NewClassL30816_loadContent.paperSample(v2_1, v2_4) + ")");
+      }
+      v2_3.toggleClass("selected", v2_1 == v1_1.working.texture);
+      v2_3.on(UI.pointerEvent("click"), function (v3_1) {
+        v3_1.preventDefault();
+        v1_3.find(".brushEditorPaper").removeClass("selected");
+        v2_3.addClass("selected");
+        v1_1.working.texture = v2_1;
+        v1_1.schedulePreview();
+      });
+    });
+    return v1_3;
+  }
+  static paperSample(v1_1, v1_2) {
+    var v1_3 = NewClassL30816_loadContent.paperSamples || (NewClassL30816_loadContent.paperSamples = {});
+    if (!v1_3[v1_1]) {
+      var v1_4 = v1_2.thumbnail;
+      if (!v1_4.toDataURL) {
+        v1_4 = document.createElement("canvas");
+        v1_4.width = v1_2.thumbnail.width;
+        v1_4.height = v1_2.thumbnail.height;
+        v1_4.getContext("2d").drawImage(v1_2.thumbnail, 0, 0);
+      }
+      v1_3[v1_1] = v1_4.toDataURL("image/png");
+    }
+    return v1_3[v1_1];
+  }
+  dualTipField() {
+    var v1_1 = NewClassL5961_brushStart.dualTipSource(this.working.dualtip);
+    var v1_2 = $('<div><div class="brushEditorTip">' + '<a href="#" name="dualtipgallery" class="brushEditorTipImage">' + (v1_1 ? '<img class="transparentBG">' : '<div class="brushEditorBlank"></div>') + "</a>" + '<div class="brushEditorTipInfo"><div class="brushEditorTipSize"></div><div class="brushEditorTipButtons">' + '<a href="#" name="dualtipgallery" class="btn btn-sm btn-success textButton"><i class="fas fa-images"></i> <span data-i18n="brusheditor.btnTipGallery">Tip gallery</span></a>' + '<a href="#" name="dualtipdesigner" class="btn btn-sm btn-success textButton"><i class="fas fa-paintbrush"></i> <span data-i18n="brusheditor.btnDrawTip">Draw a tip</span></a>' + (v1_1 ? '<a href="#" name="dualtipremove" class="btn btn-sm btn-danger textButton"><i class="fas fa-trash"></i> <span data-i18n="brusheditor.btnRemoveTip">Remove</span></a>' : "") + "</div></div></div></div>");
+    var v1_3 = v1_2.find(".brushEditorTipSize");
+    if (v1_1) {
+      var v1_4 = v1_2.find(".brushEditorTipImage img").attr("src", v1_1)[0];
+      v1_4.onload = function () {
+        v1_3.text(v1_4.naturalWidth + " × " + v1_4.naturalHeight + " px");
+      };
+    } else {
+      v1_3.attr("data-i18n", "brusheditor.txtNoSecondTip");
+    }
+    v1_2.find('a[name="dualtipgallery"]').on(UI.pointerEvent("click"), function (v2_1) {
+      v2_1.preventDefault();
+      newFnL39780("dualtip");
+    });
+    v1_2.find('a[name="dualtipdesigner"]').on(UI.pointerEvent("click"), function (v2_1) {
+      v2_1.preventDefault();
+      openBrushDesigner("dualtip");
+    });
+    v1_2.find('a[name="dualtipremove"]').on(UI.pointerEvent("click"), function (v2_1) {
+      v2_1.preventDefault();
+      UI.setCustomBrush("none", "dualtip");
+    });
+    return v1_2;
+  }
+  addField(v1_1, v1_2, v1_3 = false) {
+    var v1_4 = this;
+    var v1_5 = v1_2.id;
+    var v1_6 = v1_3 ? '<span data-i18n="brusheditor.opt.' + v1_5 + '"></span>' : UI.optionToName(v1_5);
+    var v1_7 = $('<div class="optionBG"><div class="optionTitle">' + v1_6 + '</div> <div class="optionField"></div></div>').appendTo(v1_1);
+    var v1_8 = v1_7.find(".optionField");
+    var v1_9 = null;
+    var v1_10 = function (v2_1) {
+      v1_4.working[v1_5] = v2_1;
+      v1_4.schedulePreview();
+    };
+    if (v1_2.type == "slider") {
+      v1_9 = new Slider(v1_8, v1_2.min, v1_2.max, v1_2.step, v1_2.callbackFunction, "tooloption");
+      v1_9.setValue(this.working[v1_5]);
+      $(v1_9).on("sliderChanged", function (v3_1) {
+        v1_10(v3_1.value);
+      });
+    } else {
+      if (v1_2.type == "list") {
+        v1_9 = new List(v1_8, v1_2.list, this.working[v1_5], v1_2.callbackFunction, "tooloption");
+        $(v1_9).on("listChanged", function (v4_1) {
+          v1_10(v4_1.value);
+        });
+      } else {
+        if (v1_2.type == "check" && v1_2.choices) {
+          var v1_11 = {};
+          v1_2.choices.forEach(function (v5_1) {
+            v1_11[String(v5_1.value)] = v5_1.caption;
+          });
+          v1_9 = new List(v1_8, v1_11, String(!!this.working[v1_5]), null, "tooloption");
+          $(v1_9).on("listChanged", function (v5_1) {
+            v1_10(v5_1.value == "true");
+          });
+        } else {
+          if (v1_2.type == "check") {
+            v1_9 = new Switch(v1_8, null, "tooloption");
+            v1_9.setValue(this.working[v1_5]);
+            $(v1_9).on("checkboxChanged", function (v6_1) {
+              v1_10(v6_1.checked);
+            });
+          }
+        }
+      }
+    }
+    if (v1_9) {
+      if (v1_9.setReadOnly) {
+        v1_9.setReadOnly(v1_2.readOnly);
+      }
+      this.controls.push(v1_9);
+    }
+  }
+  markChanged() {
+    var v1_1 = this.brush();
+    if (!v1_1 || !this.working || !this.original) {
+      return;
+    }
+    var v1_2 = {};
+    var v1_3 = this;
+    $.each(this.working, function (v2_1, v2_2) {
+      var v2_3 = v1_1.options[v2_1];
+      if (v2_3 && v2_3.editorSection) {
+        if (!matches(v1_3.original[v2_1], v2_2)) {
+          v1_2[v2_3.editorSection] = true;
+        }
+      }
+    });
+    this.content.find(".subcontentOption").each(function () {
+      var v2_1 = $(this);
+      var v2_2 = v2_1.find(".brushEditorChanged");
+      if (v1_2[v2_1.data("section")] && !v2_2.length) {
+        v2_1.append('<span class="brushEditorChanged"></span>');
+      } else {
+        if (!v1_2[v2_1.data("section")]) {
+          v2_2.remove();
+        }
+      }
+    });
+  }
+  schedulePreview(v1_1 = 120) {
+    var v1_2 = this;
+    clearTimeout(this.previewTimer);
+    this.markChanged();
+    this.previewTimer = setTimeout(function () {
+      var v2_1 = v1_2.brush();
+      var v2_2 = v1_2.content.find('canvas[name="editorPreview"]')[0];
+      var v2_3 = v1_2.content.find('canvas[name="stampPreview"]')[0];
+      if (v2_1 instanceof NewClassL5961_brushStart && v2_2) {
+        if (v1_2.working) {
+          NewClassL10499_follow.draw(v2_2, v1_2.working, room.myself.surface.drawColor, v2_1.brushImage);
+          NewClassL10499_follow.drawStamp(v2_3, v1_2.working, room.myself.surface.drawColor, v2_1.brushImage);
+        }
+      }
+    }, v1_1);
+  }
+  invalidOptions() {
+    var v1_1 = this.brush();
+    var v1_2 = [];
+    $.each(this.working || {}, function (v2_1, v2_2) {
+      var v2_3 = v1_1.options[v2_1];
+      if (!v2_3 || !(v2_3.editorSection || NewClassL30816_loadContent.isExported(v2_1))) {
+        return;
+      }
+      var v2_4 = v2_3.sanitize(v2_2);
+      if (v2_4 === undefined || !matches(v2_4, v2_2)) {
+        v1_2.push(v2_1);
+      }
+    });
+    return v1_2;
+  }
+  checkOptions() {
+    var v1_1 = this.invalidOptions();
+    if (!v1_1.length) {
+      return true;
+    }
+    var v1_2 = v1_1.map(function (v2_1) {
+      return textManager.getString("tooloption." + v2_1, null, false);
+    });
+    UI.dialogHandler.showAlert(textManager.getString("brusheditor.txtInvalidOptions", [v1_2.join(", ")]));
+    this.showSection(this.brush().options[v1_1[0]].editorSection || "tip");
+    return false;
+  }
+  apply() {
+    var v1_1 = this.brush();
+    if (v1_1 instanceof NewClassL5961_brushStart && this.working) {
+      if (!this.checkOptions()) {
+        return;
+      }
+      var v1_2 = v1_1.getOptions();
+      var v1_3 = {};
+      $.each(this.working, function (v3_1, v3_2) {
+        var v3_3 = v1_1.options[v3_1];
+        if (v3_3 && v3_3.editorSection) {
+          if (!matches(v1_2[v3_1], v3_2)) {
+            v1_3[v3_1] = v3_2;
+          }
+        }
+      });
+      if (!$.isEmptyObject(v1_3)) {
+        room.myself.surface.setBrushOptions(v1_3);
+      }
+    }
+    this.hide();
+  }
+  static isExported(v1_1) {
+    return NewClassL30816_loadContent.notExported.indexOf(v1_1) == -1;
+  }
+  exportBrush() {
+    var v1_1 = this.brush();
+    if (!(v1_1 instanceof NewClassL5961_brushStart) || !this.working || !this.checkOptions()) {
+      return;
+    }
+    var v1_2 = {};
+    $.each(this.working, function (v2_1, v2_2) {
+      if (v2_1 in v1_1.options) {
+        if (NewClassL30816_loadContent.isExported(v2_1)) {
+          v1_2[v2_1] = v2_2;
+        }
+      }
+    });
+    var v1_3 = {
+      format: NewClassL30816_loadContent.fileFormat,
+      version: NewClassL30816_loadContent.fileVersion,
+      options: v1_2
+    };
+    var v1_4 = URL.createObjectURL(new Blob([JSON.stringify(v1_3, null, "\t")], {
+      type: "application/octet-stream"
+    }));
+    var v1_5 = document.createElement("a");
+    v1_5.download = "brush.fmb";
+    v1_5.href = v1_4;
+    document.body.appendChild(v1_5);
+    v1_5.click();
+    v1_5.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(v1_4);
+    }, 10000);
+  }
+  bindFileDrop() {
+    var v1_1 = this;
+    var v1_2 = 0;
+    var v1_3 = $('<div class="brushEditorDrop"><div><i class="fas fa-file-import"></i> <span data-i18n="brusheditor.lblDropToImport"></span></div></div>');
+    v1_3.hide();
+    this.form.append(v1_3);
+    var v1_4 = function (v2_1) {
+      var v2_2 = v2_1.originalEvent.dataTransfer;
+      return v2_2 && Array.prototype.indexOf.call(v2_2.types || [], "Files") != -1;
+    };
+    this.form.on("dragenter", function (v2_1) {
+      if (!v1_4(v2_1)) {
+        return;
+      }
+      v2_1.preventDefault();
+      if (v1_2++ == 0) {
+        textManager.updateElement(v1_3);
+        v1_3.show();
+      }
+    });
+    this.form.on("dragover", function (v2_1) {
+      if (!v1_4(v2_1)) {
+        return;
+      }
+      v2_1.preventDefault();
+      v2_1.originalEvent.dataTransfer.dropEffect = "copy";
+    });
+    this.form.on("dragleave", function (v2_1) {
+      if (v1_4(v2_1)) {
+        if (--v1_2 <= 0) {
+          v1_2 = 0;
+          v1_3.hide();
+        }
+      }
+    });
+    this.form.on("drop", function (v2_1) {
+      if (!v1_4(v2_1)) {
+        return;
+      }
+      v2_1.preventDefault();
+      v2_1.stopPropagation();
+      v1_2 = 0;
+      v1_3.hide();
+      var v2_2 = v2_1.originalEvent.dataTransfer.files;
+      if (v2_2) {
+        if (v2_2[0]) {
+          v1_1.importBrush(v2_2[0]);
+        }
+      }
+    });
+  }
+  importBrush(v1_1) {
+    var v1_2 = this;
+    var v1_3 = function (v2_1) {
+      UI.dialogHandler.showAlert(textManager.getString(v2_1 == "newer" ? "brusheditor.txtImportNewer" : "brusheditor.txtImportFailed"));
+    };
+    if (v1_1.size > NewClassL30816_loadContent.fileLimit) {
+      v1_3();
+      return;
+    }
+    var v1_4 = new FileReader();
+    v1_4.onerror = v1_3;
+    v1_4.onload = function () {
+      var v2_1 = v1_2.readBrushFile(v1_4.result);
+      var v2_2 = v1_2.brush();
+      if (!v2_1 || v2_1.refused || !(v2_2 instanceof NewClassL5961_brushStart)) {
+        v1_3(v2_1 ? v2_1.refused : null);
+        return;
+      }
+      room.myself.surface.setBrushOptions(v2_1);
+      v1_2.original = v2_2.getOptions();
+      v1_2.working = $.extend({}, v1_2.original);
+      v1_2.showSection(v1_2.section);
+      UI.dialogHandler.showAlert(textManager.getString("brusheditor.txtImported"));
+    };
+    v1_4.readAsText(v1_1);
+  }
+  readBrushFile(v1_1, v1_2 = this.brush()) {
+    var v1_3;
+    try {
+      v1_3 = JSON.parse(v1_1);
+    } catch (v2_1) {
+      return null;
+    }
+    if (!v1_3 || v1_3.format !== NewClassL30816_loadContent.fileFormat || !Number.isInteger(v1_3.version) || v1_3.version < 1) {
+      return null;
+    }
+    if (v1_3.version > NewClassL30816_loadContent.fileVersion) {
+      return {
+        refused: "newer"
+      };
+    }
+    while (v1_3 && v1_3.version < NewClassL30816_loadContent.fileVersion) {
+      var v1_4 = NewClassL30816_loadContent.upgrades[v1_3.version];
+      v1_3 = v1_4 ? v1_4(v1_3) : null;
+    }
+    if (!v1_3 || !v1_3.options || typeof v1_3.options != "object") {
+      return null;
+    }
+    if (v1_3.options.pressuretarget && !("brushpressure" in v1_3.options)) {
+      if (v1_3.options.pressuretarget != "brush") {
+        v1_3.options.brushpressure = v1_3.options.pressuretarget;
+      }
+    }
+    return this.readBrushOptions(v1_3.options, v1_2);
+  }
+  readBrushOptions(v1_1, v1_2) {
+    if (!v1_1 || typeof v1_1 != "object" || !(v1_2 instanceof NewClassL5961_brushStart)) {
+      return null;
+    }
+    var v1_3 = {};
+    $.each(v1_1, function (v2_1, v2_2) {
+      var v2_3 = v1_2.options.hasOwnProperty(v2_1) ? v1_2.options[v2_1] : null;
+      if (!v2_3 || !NewClassL30816_loadContent.isExported(v2_1)) {
+        return;
+      }
+      if (v2_1 == "image") {
+        if (NewClassL5961_brushStart.dualTipSource(v2_2)) {
+          v1_3[v2_1] = v2_2;
+        }
+      } else {
+        if (v2_1 == "dualtip") {
+          if (v2_2 === "none" || NewClassL5961_brushStart.dualTipSource(v2_2)) {
+            v1_3[v2_1] = v2_2;
+          }
+        } else {
+          if (v2_3.type == "slider") {
+            var v2_4 = parseFloat(v2_2);
+            if (isFinite(v2_4)) {
+              var v2_5 = v2_3.step > 0 ? v2_3.step : 1;
+              var v2_6 = (String(v2_5).split(".")[1] || "").length;
+              v2_4 = Math.round(v2_4 / v2_5) * v2_5;
+              v1_3[v2_1] = parseFloat(Math.max(v2_3.min, Math.min(v2_3.max, v2_4)).toFixed(v2_6));
+            }
+          } else {
+            if (v2_3.type == "check") {
+              if (typeof v2_2 == "boolean") {
+                v1_3[v2_1] = v2_2;
+              }
+            } else {
+              if (v2_3.type == "list" && typeof v2_2 == "string") {
+                if (v2_3.list.hasOwnProperty(v2_2)) {
+                  v1_3[v2_1] = v2_2;
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    $.each(NewClassL5961_brushStart.newOptions || {}, function (v2_1, v2_2) {
+      if (!v1_3.hasOwnProperty(v2_1) && v2_1 != "image" && NewClassL30816_loadContent.isExported(v2_1)) {
+        if (v1_2.options.hasOwnProperty(v2_1)) {
+          v1_3[v2_1] = v2_2;
+        }
+      }
+    });
+    if (v1_3.image) {
+      return v1_3;
+    } else {
+      return null;
+    }
+  }
+}
+NewClassL30816_loadContent.fileFormat = "flockmod-brush";
+NewClassL30816_loadContent.fileVersion = 1;
+NewClassL30816_loadContent.upgrades = {};
+NewClassL30816_loadContent.fileLimit = 1024 * 1024;
+NewClassL30816_loadContent.notExported = ["brushpreview", "customize", "cursor", "rightclick", "stabilizer", "seed", "rotationvalue", "pressure", "randomrotation", "mixcolor", "size", "alpha", "blendmode", "pressuretarget"];
+NewClassL30816_loadContent.groups = {
+  tip: [{
+    title: "grpImage",
+    icon: "fa-image",
+    field: "tipField",
+    options: []
+  }, {
+    title: "grpStamp",
+    icon: "fa-stamp",
+    options: ["flow", "hardness", "roundness", "angle", "spacing", "tint"]
+  }],
+  stroke: [{
+    title: "grpOrientation",
+    icon: "fa-compass",
+    options: ["direction", "tiltroundness"]
+  }, {
+    title: "grpTaper",
+    icon: "fa-pen-nib",
+    options: ["taperstart", "taperend"],
+    short: ["taperstart", "taperend"]
+  }, {
+    title: "grpPressure",
+    icon: "fa-gauge",
+    options: ["brushpressure", "pressureminsize", "pressureminopacity"],
+    short: ["brushpressure", "pressureminsize", "pressureminopacity"]
+  }, {
+    title: "grpPaintLoad",
+    icon: "fa-fill-drip",
+    options: ["fade", "fadetarget"],
+    short: ["fade", "fadetarget"]
+  }, {
+    title: "grpFinish",
+    icon: "fa-water",
+    options: ["wetedges"]
+  }],
+  variation: [{
+    title: "grpPerStamp",
+    icon: "fa-shapes",
+    options: ["sizejitter", "anglejitter", "roundnessjitter", "opacityjitter", "flip"]
+  }, {
+    title: "grpSpread",
+    icon: "fa-braille",
+    options: ["scatter", "scatteralong", "count", "countjitter"]
+  }],
+  color: [{
+    title: "grpSecondaryColor",
+    icon: "fa-palette",
+    options: ["colormix", "colormixcontrol"],
+    short: ["colormix"]
+  }, {
+    title: "grpJitter",
+    icon: "fa-shuffle",
+    options: ["huejitter", "huecontrol", "saturationjitter", "saturationcontrol", "brightnessjitter", "brightnesscontrol", "colorlength", "colorperstroke"],
+    short: ["colorlength"]
+  }],
+  texture: [{
+    title: "grpPaper",
+    icon: "fa-scroll",
+    field: "textureField",
+    options: []
+  }, {
+    title: "grpSettings",
+    icon: "fa-sliders",
+    options: ["texturemode", "textureinvert", "texturescale", "texturedepth", "texturecontrast"],
+    short: ["texturemode", "textureinvert", "texturescale", "texturedepth", "texturecontrast"]
+  }],
+  dual: [{
+    title: "grpSecondTip",
+    icon: "fa-clone",
+    field: "dualTipField",
+    options: []
+  }, {
+    title: "grpShape",
+    icon: "fa-shapes",
+    options: ["dualsize", "dualsizejitter", "dualdirection", "dualanglejitter"],
+    short: ["dualsize", "dualsizejitter", "dualdirection", "dualanglejitter"]
+  }, {
+    title: "grpSpread",
+    icon: "fa-braille",
+    options: ["dualspacing", "dualscatter", "dualcount"],
+    short: ["dualspacing", "dualscatter", "dualcount"]
+  }, {
+    title: "grpBlend",
+    icon: "fa-circle-half-stroke",
+    options: ["dualdepth", "dualinvert"],
+    short: ["dualdepth", "dualinvert"]
+  }]
+};
+
+class BrushGalleryDialog extends Dialog {
+  constructor(v1_1, v1_2) {
+    super(v1_1, v1_2);
+    this.icon = "fa-th-list";
+    this.caption = textManager.getString("tipgallery.title");
+    this.helpLink = "/help/tools/custom-brush/";
+    this.tipSize = 52;
+    this.tipsDir = "brushes/tips/";
+    this.categories = ["basic", "ink", "paint", "dry", "wet", "nature", "texture", "engrave", "effects"];
+    this.width = 486;
+    this.height = 700;
+    this.minWidth = 360;
+    this.loadContent(this.loadFile("forms/tipgallery.main.html"));
+    var v1_3 = this;
+    this.content.on(UI.pointerEvent("click"), ".tipGalleryTile", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.select($(this));
+    });
+    this.content.on(UI.pointerEvent("dblclick"), ".tipGalleryTile", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.select($(this));
+      v1_3.loadTip();
+      v1_3.hide();
+    });
+    this.form.find('input[name="search"]').on("input", function () {
+      v1_3.filter($(this).val());
+    });
+    this.form.find('a[name="ok"]').on(UI.pointerEvent("click"), function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.loadTip();
+      v1_3.hide();
+    });
+    this.form.find('a[name="cancel"]').on(UI.pointerEvent("click"), function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.hide();
+    });
+  }
+  initialize() {
+    this.initialized = true;
+    this.tips = this.loadFile(this.tipsDir + "brushes.json");
+    var v1_1 = this;
+    if (this.scroll) {
+      this.scroll.destroy();
+    }
+    var v1_2 = this.content.find("div.tipGalleryArea");
+    v1_2.empty();
+    $.each(this.categories, function (v2_1, v2_2) {
+      var v2_3 = v1_1.tips.filter(v3_1 => v3_1.category == v2_2);
+      if (!v2_3.length) {
+        return;
+      }
+      var v2_4 = $('<div class="tipGalleryGroup" />').attr("data-category", v2_2);
+      v2_4.append('<div class="tipGalleryHead"><span data-i18n="tipgallery.category.' + v2_2 + '"></span> · <span class="tipGalleryCount">' + v2_3.length + "</span></div>");
+      var v2_5 = $('<div class="tipGalleryTiles" />');
+      $.each(v2_3, function (v3_1, v3_2) {
+        var v3_3 = $('<a href="#" class="tipGalleryTile"><img class="transparentBG" loading="lazy" /></a>');
+        v3_3.attr("data-tooltip", "<strong>" + escapeHTML(v3_2.description) + "</strong>");
+        v3_3.find("img").attr("src", UI.baseDir + v1_1.tipsDir + v3_2.file).css({
+          width: v1_1.tipSize,
+          height: v1_1.tipSize
+        });
+        v3_3.data("tip", v3_2);
+        v2_5.append(v3_3);
+      });
+      v2_4.append(v2_5);
+      v1_2.append(v2_4);
+    });
+    v1_2.append('<div class="tipGalleryEmpty" data-i18n="tipgallery.lblNoResults" style="display: none;"></div>');
+    this.scroll = v1_2.overlayScrollbars({
+      className: "os-theme-light",
+      overflowBehavior: {
+        x: "hidden"
+      }
+    }).overlayScrollbars();
+    this.scroll.addExt("fmExtension");
+  }
+  select(v1_1) {
+    this.content.find(".tipGalleryTile.selected").removeClass("selected");
+    v1_1.addClass("selected");
+    this.showInfo(v1_1);
+  }
+  showInfo(v1_1) {
+    var v1_2 = this.form.find(".tipGalleryInfo");
+    v1_2.empty();
+    if (!v1_1 || !v1_1.length) {
+      v1_2.append('<span class="tipGalleryHint" data-i18n="tipgallery.lblChoose"></span>');
+      textManager.updateElement(v1_2);
+      return;
+    }
+    var v1_3 = v1_1.data("tip");
+    var v1_4 = v1_1.find("img")[0];
+    v1_2.append($('<img class="transparentBG" />').attr("src", v1_4.src));
+    var v1_5 = $('<div class="tipGalleryText" />');
+    v1_5.append($('<div class="tipGalleryName" />').text(v1_3.description));
+    v1_5.append($('<div class="tipGalleryAuthor" data-i18n="tipgallery.lblBy" />').attr("data-i18n-args", v1_3.author));
+    v1_2.append(v1_5);
+    textManager.updateElement(v1_2);
+    var v1_6 = $('<div class="tipGallerySize" />');
+    v1_2.append(v1_6);
+    var v1_7 = function () {
+      v1_6.text(v1_4.naturalWidth + " × " + v1_4.naturalHeight + " px");
+    };
+    if (v1_4.complete && v1_4.naturalWidth) {
+      v1_7();
+    } else {
+      $(v1_4).one("load", v1_7);
+    }
+  }
+  filter(v1_1) {
+    var v1_2 = v1_1.trim().toLowerCase();
+    var v1_3 = 0;
+    this.content.find(".tipGalleryGroup").each(function () {
+      var v2_1 = 0;
+      $(this).find(".tipGalleryTile").each(function () {
+        var v3_1 = $(this).data("tip");
+        var v3_2 = !v1_2 || v3_1.description.toLowerCase().includes(v1_2) || v3_1.author.toLowerCase().includes(v1_2);
+        $(this).toggle(v3_2);
+        v2_1 += v3_2 ? 1 : 0;
+      });
+      $(this).find(".tipGalleryCount").text(v2_1);
+      $(this).toggle(v2_1 > 0);
+      v1_3 += v2_1;
+    });
+    this.content.find(".tipGalleryEmpty").toggle(v1_3 == 0);
+    if (this.scroll) {
+      this.scroll.scroll({
+        y: 0
+      });
+    }
+  }
+  loadTip() {
+    var v1_1 = this.content.find(".tipGalleryTile.selected img");
+    if (v1_1.length == 1) {
+      var v1_2 = v1_1[0].naturalWidth || 140;
+      var v1_3 = new AdvancedCanvas(v1_2, v1_1[0].naturalHeight || v1_2);
+      v1_3.drawImage(v1_1[0]);
+      UI.setCustomBrush(v1_3.getData(), UI.tipTarget);
+      v1_3.remove();
+    }
+  }
+  loadContent(v1_1) {
+    this.content.html(v1_1);
   }
   onShow() {
     if (!this.initialized) {
       this.initialize();
     }
+    this.form.find('input[name="search"]').val("");
+    this.filter("");
+    this.content.find(".tipGalleryTile.selected").removeClass("selected");
+    this.showInfo(null);
     this.changed();
   }
 }
+
 class DebugDialog extends Dialog {
-  constructor(parent, name) {
-    super(parent, name);
+  constructor(v1_1, v1_2) {
+    super(v1_1, v1_2);
     this.name;
     this.width = 620;
     this.icon = "fa-bug";
@@ -25103,18 +32861,19 @@ class DebugDialog extends Dialog {
     this.table = new Table(this.content.find("#debugTable"), null, "debugTable", "fmTable");
     this.table.setFilterable(true);
     this.table.setHeader(["Parameter", "Value"]);
+    this.table.setTextColumns(["Parameter", "Value"]);
     this.table.selectable = false;
     this.table.headerCaption(1, textManager.getString("debug.rowParameter"));
     this.table.headerCaption(2, textManager.getString("debug.rowValue"));
-    var self = this;
-    $(this).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
-      if (self.table) {
-        self.table.updated();
+    var v1_3 = this;
+    $(this).on("dialogResizingEnded dialogMaximized dialogRestored", function (v2_1) {
+      if (v1_3.table) {
+        v1_3.table.updated();
       }
     });
   }
-  loadContent(html) {
-    this.content.html(html);
+  loadContent(v1_1) {
+    this.content.html(v1_1);
     $(this.content).overlayScrollbars({
       className: "os-theme-light",
       overflowBehavior: {
@@ -25131,6 +32890,7 @@ class DebugDialog extends Dialog {
     this.table.setHeader(["Parameter", "Value"]);
   }
 }
+
 class UserGalleryDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -25304,7 +33064,7 @@ class UserGalleryDialog extends Dialog {
       this.content.find("#followGalleryUser").hide();
     }
     if (targetType == "TAG") {
-      let html = '<span class="badge badge-gallerytag">#' + targetBadges + "</span>";
+      let html = '<span class="badge badge-gallerytag">#' + escapeHTML(String(targetBadges)) + "</span>";
       this.content.find(".galleryTitle").html(textManager.getString("usergallery.lblTagGalleryTitle", html, false));
     } else if (targetType == "UID" || targetType == "USERNAME") {
       let usernameHtml = usernameBadgeHtml(this.targetUsername, this.targetBadges);
@@ -25437,7 +33197,7 @@ class UserGalleryDialog extends Dialog {
     if (this.popularTags) {
       var html = "";
       this.popularTags.forEach(function (popularTag) {
-        html += '<span class="badge badge-gallerytag clickableGalleryTag" data-tag="' + popularTag + '">#' + popularTag + "</span> ";
+        html += '<span class="badge badge-gallerytag clickableGalleryTag" data-tag="' + escapeHTML(String(popularTag)) + '">#' + escapeHTML(String(popularTag)) + "</span> ";
       });
       this.content.find("#popularTags").html(html);
     }
@@ -25447,7 +33207,7 @@ class UserGalleryDialog extends Dialog {
       const html2 = new Icon("fa-tag").html();
       var html = "";
       this.featuredTags.forEach(function (featuredTag) {
-        html += '<span class="badge badge-gallerytag badge-gallerytag clickableGalleryTag" data-tag="' + featuredTag + '">' + html2 + " " + featuredTag + "</span> ";
+        html += '<span class="badge badge-gallerytag badge-gallerytag clickableGalleryTag" data-tag="' + escapeHTML(String(featuredTag)) + '">' + html2 + " " + escapeHTML(String(featuredTag)) + "</span> ";
       });
       this.content.find("#featuredTags").html(html);
     }
@@ -25552,6 +33312,7 @@ class UserGalleryDialog extends Dialog {
     }
   }
 }
+
 class UserProfileDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -25822,6 +33583,7 @@ class UserProfileDialog extends Dialog {
     this.content.find(".userProfileComments").empty();
   }
 }
+
 class ProfileDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -25990,6 +33752,7 @@ class ProfileDialog extends Dialog {
     table.selectable = false;
     table.clear();
     table.setHeader(["Room"]);
+    table.setTextColumns(["Room"]);
     table.headerCaption(1, textManager.getString("profile.rooms.rowRoom"));
     var self = this;
     $.each(rooms, function (index, room2) {
@@ -26007,6 +33770,7 @@ class ProfileDialog extends Dialog {
     table.selectable = false;
     table.clear();
     table.setHeader(["Room", "Rank"]);
+    table.setTextColumns(["Room"]);
     table.headerCaption(1, textManager.getString("profile.ranks.rowRoom"));
     table.headerCaption(2, textManager.getString("profile.ranks.rowRank"));
     var self = this;
@@ -26147,9 +33911,10 @@ class ProfileDialog extends Dialog {
     this.loading(false);
   }
 }
+
 class EditProfileDialog extends Dialog {
-  constructor(parent, name) {
-    super(parent, name);
+  constructor(v1_1, v1_2) {
+    super(v1_1, v1_2);
     this.icon = "fa-id-card";
     this.caption = textManager.getString("editprofile.title");
     this.helpLink = "/help/account/";
@@ -26159,79 +33924,80 @@ class EditProfileDialog extends Dialog {
     this.minHeight = 340;
     this.rememberCheckbox = null;
     this.loadContent(this.loadFile("forms/editprofile.v2.html"));
-    var self = this;
-    this.content.on(UI.pointerEvent("click"), "#applyStatus", function (event) {
-      event.preventDefault();
-      self.applyStatus(self.content.find('input[name="status"]').val());
+    var v1_3 = this;
+    this.content.on(UI.pointerEvent("click"), "#applyStatus", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.applyStatus(v1_3.content.find('input[name="status"]').val());
     });
-    this.content.on(UI.pointerEvent("click"), "#clearStatus", function (event) {
-      event.preventDefault();
-      self.content.find('input[name="status"]').val("");
-      self.applyStatus("");
+    this.content.on(UI.pointerEvent("click"), "#clearStatus", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.content.find('input[name="status"]').val("");
+      v1_3.applyStatus("");
     });
     this.content.on("input", 'input[name="status"]', function () {
-      self.updateStatusButtons();
+      v1_3.updateStatusButtons();
     });
-    this.content.on("keydown", 'input[name="status"]', function (event) {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        self.applyStatus($(this).val());
+    this.content.on("keydown", 'input[name="status"]', function (v2_1) {
+      if (v2_1.key === "Enter") {
+        v2_1.preventDefault();
+        v1_3.applyStatus($(this).val());
       }
     });
-    this.content.on(UI.pointerEvent("click"), "#goToAccount", function (event) {
-      event.preventDefault();
-      self.hide();
+    this.content.on(UI.pointerEvent("click"), "#goToAccount", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.hide();
       UI.profileDialog.show();
     });
     this.content.find("#clearStatus").attr("title", textManager.getString("editprofile.btnClearStatus", null, false));
     this.content.find("#applyStatus").attr("title", textManager.getString("profile.info.btnApplyChanges", null, false));
-    this.content.on(UI.pointerEvent("click"), "#changeUsername", function (event) {
-      event.preventDefault();
-      self.enableModal(self.loadFile("forms/profile.modal.changeusername.html"));
-      self.modal.find('form[name="profileForm"]').submit(function (event) {
-        event.preventDefault();
-        self.changeAccount();
+    this.content.on(UI.pointerEvent("click"), "#changeUsername", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.enableModal(v1_3.loadFile("forms/profile.modal.changeusername.html"));
+      v1_3.modal.find('form[name="profileForm"]').submit(function (v3_1) {
+        v3_1.preventDefault();
+        v1_3.changeAccount();
       });
-      self.rememberCheckbox = new Checkbox(self.content.find('.check[name="newRemember"]').addClass("smallCheckbox"), textManager.getString("login.lblRememberMe"));
-      self.rememberCheckbox.setValue(UI.account.remembered);
-      self.content.find('input[name="newUsername"]').focus();
-      self.content.find('input[name="newUsername"]').val(UI.account.username);
+      v1_3.rememberCheckbox = new Checkbox(v1_3.content.find('.check[name="newRemember"]').addClass("smallCheckbox"), textManager.getString("login.lblRememberMe"));
+      v1_3.rememberCheckbox.setValue(UI.account.remembered);
+      v1_3.content.find('input[name="newUsername"]').focus();
+      v1_3.content.find('input[name="newUsername"]').val(UI.account.username);
     });
-    this.content.on(UI.pointerEvent("click"), "#confirmUsername", function (event) {
-      event.preventDefault();
-      self.changeAccount();
+    this.content.on(UI.pointerEvent("click"), "#confirmUsername", function (v2_1) {
+      v2_1.preventDefault();
+      v1_3.changeAccount();
     });
   }
-  loadContent(html) {
-    this.content.html(html);
+  loadContent(v1_1) {
+    this.content.html(v1_1);
   }
   changeAccount() {
-    var message = {
+    var v1_1 = {
       command: "USERSET",
       action: "Relog"
     };
-    message.username = this.content.find('input[name="newUsername"]').val();
-    message.password = this.content.find('input[name="newPassword"]').val();
-    message.remember = this.rememberCheckbox ? this.rememberCheckbox.getValue() : UI.account.remembered;
-    message.deviceId = storage.cid;
-    message.deviceInfo = device.getProperties();
-    socket.send(message, true);
+    var v1_2 = this.content.find('input[name="newUsername"]').val();
+    v1_1.username = newFnL40349(v1_2) == "" ? "Anonymous" : v1_2;
+    v1_1.password = this.content.find('input[name="newPassword"]').val();
+    v1_1.remember = this.rememberCheckbox ? this.rememberCheckbox.getValue() : UI.account.remembered;
+    v1_1.deviceId = storage.cid;
+    v1_1.deviceInfo = device.getProperties();
+    socket.send(v1_1, true);
     this.content.find('input[name="newUsername"]').val("");
     this.content.find('input[name="newPassword"]').val("");
     this.disableModal();
   }
-  usernameChanged(value) {
-    this.content.find('input[name="username"]').val(value);
+  usernameChanged(v1_1) {
+    this.content.find('input[name="username"]').val(v1_1);
   }
-  applyStatus(status) {
-    room.myself.changeStatus(status);
+  applyStatus(v1_1) {
+    room.myself.changeStatus(v1_1);
     this.updateStatusButtons();
   }
   updateStatusButtons() {
-    var value = this.content.find('input[name="status"]').val();
-    var current = room.myself.status || "";
-    this.content.find("#applyStatus").toggleClass("disabled", value === current);
-    this.content.find("#clearStatus").toggleClass("disabled", value === "" && current === "");
+    var v1_1 = this.content.find('input[name="status"]').val();
+    var v1_2 = room.myself.status || "";
+    this.content.find("#applyStatus").toggleClass("disabled", v1_1 === v1_2);
+    this.content.find("#clearStatus").toggleClass("disabled", v1_1 === "" && v1_2 === "");
   }
   onShow() {
     this.content.find('input[name="username"]').val(room.myself.username);
@@ -26242,6 +34008,7 @@ class EditProfileDialog extends Dialog {
     this.changed();
   }
 }
+
 class ColorDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -26428,6 +34195,7 @@ class ColorDialog extends Dialog {
     this.content.find('input[name="hex"]').focus();
   }
 }
+
 const config = {
   dialog: {
     icon: "fa-cogs",
@@ -26448,16 +34216,11 @@ const config = {
     blockedUsers: "blockedUsers",
     enableSmoothing: "enableSmoothing",
     mouseWheelMode: "mouseWheelMode",
-    enable1000PressureLevels: "enable1000PressureLevels",
-    maxOpacitySize: "maxOpacitySize",
-    opacityChangeThreshold: "opacityChangeThreshold",
     bypassDenied101: "bypassDenied101",
     mirroredText: "mirroredText",
     positionAwareMirroring: "positionAwareMirroring",
     positionAwareRotation: "positionAwareRotation",
-    resetPressureRelease: "resetPressureRelease",
     rmbActionFix: "rmbActionFix",
-    smartOpacityCap: "smartOpacityCap",
     mouseModeEnabled: "mouseModeEnabled",
     persistentBoardSync: "persistentBoardSync",
     holdToPickColor: "holdToPickColor",
@@ -26485,7 +34248,6 @@ const config = {
     paintWithinSelection: "paintWithinSelection",
     lineInterpolation: "lineInterpolation",
     lineSnappingShift: "lineSnappingShift",
-    brushCustomPressure: "brushCustomPressure",
     option20: "option20",
     option21: "option21",
     option22: "option22",
@@ -26720,6 +34482,7 @@ const StockMarketDB = {
 StockMarketDB.init().catch(error => {
   console.error("Failed to initialize StockMarketDB:", error);
 });
+
 const IDBHelper = {
   dbName: "IPStatsDatabase",
   storeName: "KeyValueStore",
@@ -27469,6 +35232,7 @@ const IPTracker = {
     }
   }
 };
+
 (async () => {
   // Check if IP tracking is enabled in localStorage
   const enableIPTracker = localStorage.getItem("enableIPTracker") === "true"; // Default to true if not set
@@ -27477,6 +35241,7 @@ const IPTracker = {
     await IPTracker.init();
   }
 })();
+
 class ModsDialog extends Dialog {
   constructor(parent) {
     super(parent);
@@ -27528,7 +35293,6 @@ class ModsDialog extends Dialog {
       <div class="sidebar-options">
 
         
-
 
         <button name="tweaks" class="subcontentOption" data-subcontent="tweaks" style="display: block; width: 100%; background: none; color: #fff; border: none; text-align: left; padding: 10px; font-size: 14px; cursor: pointer;">
             <i class="fa fa-wrench"></i> Tweaks
@@ -29006,7 +36770,6 @@ class ModsDialog extends Dialog {
             <h2 style="border-bottom:1px solid #444; padding-bottom:10px; margin-bottom:20px;">Tracker Settings</h2>
             
 
-
             <div class="trackers-container">
             <!--
               <div class="tracker-section">
@@ -29167,41 +36930,6 @@ class ModsDialog extends Dialog {
             <div id="tweaksContainer">
               <h2 style="border-bottom: 1px solid #444; padding-bottom: 10px;">Tweaks</h2>
               
-              <!-- Max Opacity Size Setting -->
-              <div class="form-group" style="margin-bottom: 20px;">
-                <label for="maxOpacitySizeInput" style="display: flex; flex-direction: column; cursor: pointer;">
-                  <span>Max Opacity Size:</span>
-                  <input 
-                    type="number" 
-                    id="maxOpacitySizeInput" 
-                    class="styled-input" 
-                    style="margin-top: 10px; padding: 5px; width: 100px; border: 1px solid #555; border-radius: 4px; background: #222; color: #ddd;" 
-                    step="0.1" 
-                    min="0"
-                  >
-                </label>
-              </div>
-              <!-- Opacity Change Threshold Setting -->
-              <div class="form-group" style="margin-bottom: 20px;">
-                <label for="opacityChangeThresholdInput" style="display: flex; flex-direction: column; cursor: pointer;">
-                  <span>Opacity Change Threshold:</span>
-                  <input 
-                    type="number" 
-                    id="opacityChangeThresholdInput" 
-                    class="styled-input" 
-                    style="margin-top: 10px; padding: 5px; width: 100px; border: 1px solid #555; border-radius: 4px; background: #222; color: #ddd;" 
-                    step="0.01" 
-                    min="0"
-                  >
-                </label>
-              </div>
-              <!-- Smart Opacity Cap Setting -->
-              <div class="form-group" style="margin-bottom: 20px;">
-                <label for="smartOpacityCap" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                  <input type="checkbox" id="smartOpacityCap" class="styled-checkbox">
-                  Smart Opacity Cap
-                </label>
-              </div>
               <!-- Mouse Mode Setting -->
               <div class="form-group" style="margin-bottom: 20px;">
                 <label for="mouseModeToggle" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
@@ -29235,14 +36963,6 @@ class ModsDialog extends Dialog {
                   <option value="cap">Cap</option>
                 </select>
               </div>
-              <!-- Enable 1000 Pressure Levels 
-              <div class="form-group" style="margin-bottom: 20px;">
-                <label for="enable1000PressureLevels" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                  <input type="checkbox" id="enable1000PressureLevels" class="styled-checkbox">
-                  Enable 1000 Pressure Levels
-                </label>
-              </div>
-              -->
               <!-- Bypass DENIED#101 Error -->
               <div class="form-group" style="margin-bottom: 20px;">
                 <label for="bypassDenied101" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
@@ -29276,13 +36996,6 @@ class ModsDialog extends Dialog {
                 <label for="rmbActionFix" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                   <input type="checkbox" id="rmbActionFix" class="styled-checkbox">
                   RMB Action Fix
-                </label>
-              </div>
-              <!-- Reset Pressure on Release -->
-              <div class="form-group" style="margin-bottom: 20px;">
-                <label for="resetPressureRelease" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                  <input type="checkbox" id="resetPressureRelease" class="styled-checkbox">
-                  Reset Pressure on Release
                 </label>
               </div>
               <!-- Persistent Board Sync -->
@@ -29442,12 +37155,6 @@ class ModsDialog extends Dialog {
                   Line Snapping on Shift
                 </label>
               </div>
-              <div class="form-group" style="margin-bottom: 20px;">
-                <label for="brushCustomPressure" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                  <input type="checkbox" id="brushCustomPressure" class="styled-checkbox">
-                  Custom Brush Pressure
-                </label>
-              </div>
               <!-- Background Color Control -->
               <div class="form-group socket-control-row" style="margin-bottom: 20px; display: flex; align-items: center;">
                 <label for="backgroundColorEnabled" class="socket-label" style="display: flex; align-items: center; gap: 10px; cursor: pointer; white-space: nowrap;">
@@ -29574,7 +37281,7 @@ class ModsDialog extends Dialog {
           config.localStorageKeys.resizeRotationBugFix = "resizeRotationBugFix";
           localStorage.setItem(config.localStorageKeys.resizeRotationBugFix, "false");
         }
-        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "brushCustomPressure", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
+        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
           if (!localStorage.getItem(config.localStorageKeys[option])) {
             config.localStorageKeys[option] = option;
             localStorage.setItem(config.localStorageKeys[option], "false");
@@ -29588,25 +37295,9 @@ class ModsDialog extends Dialog {
           config.localStorageKeys.mouseModeEnabled = "mouseModeEnabled";
           localStorage.setItem(config.localStorageKeys.mouseModeEnabled, "false");
         }
-        if (!localStorage.getItem(config.localStorageKeys.smartOpacityCap)) {
-          config.localStorageKeys.smartOpacityCap = "smartOpacityCap";
-          localStorage.setItem(config.localStorageKeys.smartOpacityCap, "false");
-        }
-        if (!localStorage.getItem(config.localStorageKeys.maxOpacitySize)) {
-          config.localStorageKeys.maxOpacitySize = "maxOpacitySize";
-          localStorage.setItem(config.localStorageKeys.maxOpacitySize, "1"); // Default to 1
-        }
         if (!localStorage.getItem(config.localStorageKeys.bypassDenied101)) {
           config.localStorageKeys.bypassDenied101 = "bypassDenied101";
           localStorage.setItem(config.localStorageKeys.bypassDenied101, "false");
-        }
-        if (!localStorage.getItem(config.localStorageKeys.enable1000PressureLevels)) {
-          config.localStorageKeys.enable1000PressureLevels = "enable1000PressureLevels";
-          localStorage.setItem(config.localStorageKeys.enable1000PressureLevels, "false");
-        }
-        if (!localStorage.getItem(config.localStorageKeys.opacityChangeThreshold)) {
-          config.localStorageKeys.opacityChangeThreshold = "opacityChangeThreshold";
-          localStorage.setItem(config.localStorageKeys.opacityChangeThreshold, "0");
         }
         if (!localStorage.getItem(config.localStorageKeys.positionAwareMirroring)) {
           config.localStorageKeys.positionAwareMirroring = "positionAwareMirroring";
@@ -29624,10 +37315,6 @@ class ModsDialog extends Dialog {
           config.localStorageKeys.rmbActionFix = "rmbActionFix";
           localStorage.setItem(config.localStorageKeys.rmbActionFix, "false");
         }
-        if (!localStorage.getItem(config.localStorageKeys.resetPressureRelease)) {
-          config.localStorageKeys.resetPressureRelease = "resetPressureRelease";
-          localStorage.setItem(config.localStorageKeys.resetPressureRelease, "false");
-        }
 
         // Load the stored values for the checkboxes and inputs
         const quickOpacityHotkeysEnabled = localStorage.getItem(config.localStorageKeys.quickOpacityHotkeys) === "true";
@@ -29641,23 +37328,18 @@ class ModsDialog extends Dialog {
         const fixResizingShiftEnabled = localStorage.getItem(config.localStorageKeys.fixResizingShift) === "true";
         const resizeRotationBugFixEnabled = localStorage.getItem(config.localStorageKeys.resizeRotationBugFix) === "true";
         const optionsEnabled = {};
-        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "brushCustomPressure", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
+        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
           optionsEnabled[option] = localStorage.getItem(config.localStorageKeys[option]) === "true";
         });
         const mouseModeEnabled = localStorage.getItem(config.localStorageKeys.mouseModeEnabled) === "true";
         const smoothingEnabled = localStorage.getItem(config.localStorageKeys.enableSmoothing) === "true";
         const storedTrollSound = localStorage.getItem(config.localStorageKeys.trollSound) || "nosound";
         const mouseWheelMode = localStorage.getItem(config.localStorageKeys.mouseWheelMode) || "vanillaFM";
-        const maxOpacitySize = isNaN(parseFloat(localStorage.getItem(config.localStorageKeys.maxOpacitySize))) ? 1 : parseFloat(localStorage.getItem(config.localStorageKeys.maxOpacitySize));
         const bypassDenied101Enabled = localStorage.getItem(config.localStorageKeys.bypassDenied101) === "true";
-        const enable1000PressureLevels = localStorage.getItem(config.localStorageKeys.enable1000PressureLevels) === "true";
-        const opacityChangeThreshold = isNaN(parseFloat(localStorage.getItem(config.localStorageKeys.opacityChangeThreshold))) ? 0 : parseFloat(localStorage.getItem(config.localStorageKeys.opacityChangeThreshold));
         const positionAwareMirroringEnabled = localStorage.getItem(config.localStorageKeys.positionAwareMirroring) === "true";
         const positionAwareRotationEnabled = localStorage.getItem(config.localStorageKeys.positionAwareRotation) === "true";
         const mirroredTextEnabled = localStorage.getItem(config.localStorageKeys.mirroredText) === "true";
         const rmbActionFixEnabled = localStorage.getItem(config.localStorageKeys.rmbActionFix) === "true";
-        const resetPressureReleaseEnabled = localStorage.getItem(config.localStorageKeys.resetPressureRelease) === "true";
-        const smartOpacityCapEnabled = localStorage.getItem(config.localStorageKeys.smartOpacityCap) === "true";
         const backgroundColorEnabled = localStorage.getItem(config.localStorageKeys.backgroundColorEnabled) === "true";
         const savedBackgroundColor = localStorage.getItem(config.localStorageKeys.backgroundColor) || "#000000";
 
@@ -29668,17 +37350,12 @@ class ModsDialog extends Dialog {
         this.content.find("#socketConnectVisible").prop("checked", socketConnectVisible);
         this.content.find("#socketDisconnectVisible").prop("checked", socketDisconnectVisible);
         this.content.find("#mouseModeToggle").prop("checked", mouseModeEnabled);
-        this.content.find("#smartOpacityCap").prop("checked", smartOpacityCapEnabled);
-        this.content.find("#maxOpacitySizeInput").val(maxOpacitySize);
         this.content.find("#resizeSmoothing").prop("checked", smoothingEnabled);
         this.content.find("#mouseWheelMode").val(mouseWheelMode);
         this.content.find("#bypassDenied101").prop("checked", bypassDenied101Enabled);
-        this.content.find("#enable1000PressureLevels").prop("checked", enable1000PressureLevels);
-        this.content.find("#opacityChangeThresholdInput").val(opacityChangeThreshold);
         this.content.find("#positionAwareMirroring").prop("checked", positionAwareMirroringEnabled);
         this.content.find("#mirroredText").prop("checked", mirroredTextEnabled);
         this.content.find("#rmbActionFix").prop("checked", rmbActionFixEnabled);
-        this.content.find("#resetPressureRelease").prop("checked", resetPressureReleaseEnabled);
         this.content.find("#positionAwareRotation").prop("checked", positionAwareRotationEnabled);
         this.content.find("#positionAwareMirroring").prop("checked", positionAwareMirroringEnabled);
         this.content.find("#persistentBoardSync").prop("checked", persistentBoardSyncEnabled);
@@ -29687,7 +37364,7 @@ class ModsDialog extends Dialog {
         this.content.find("#fixSelectionOptionsStuck").prop("checked", fixSelectionOptionsStuckEnabled);
         this.content.find("#fixResizingShift").prop("checked", fixResizingShiftEnabled);
         this.content.find("#resizeRotationBugFix").prop("checked", resizeRotationBugFixEnabled);
-        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "brushCustomPressure", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
+        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
           this.content.find(`#${option}`).prop("checked", localStorage.getItem(config.localStorageKeys[option]) === "true");
         });
         this.content.find("#quickOpacityHotkeys").on("change", function () {
@@ -29757,7 +37434,7 @@ class ModsDialog extends Dialog {
           const value = $(this).is(":checked");
           localStorage.setItem(config.localStorageKeys.resizeRotationBugFix, value.toString());
         });
-        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "brushCustomPressure", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
+        ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
           this.content.find(`#${option}`).on("change", function () {
             const value = $(this).is(":checked");
             localStorage.setItem(config.localStorageKeys[option], value.toString());
@@ -29767,18 +37444,6 @@ class ModsDialog extends Dialog {
           const mouseModeValue = $(this).is(":checked");
           localStorage.setItem(config.localStorageKeys.mouseModeEnabled, mouseModeValue.toString());
           window.mouseModeEnabled = mouseModeValue; // Reflect the updated value globally
-        });
-        this.content.find("#smartOpacityCap").on("change", function () {
-          const smartOpacityCapValue = $(this).is(":checked"); // Get true/false based on checkbox state
-          localStorage.setItem(config.localStorageKeys.smartOpacityCap, smartOpacityCapValue.toString()); // Save as string to localStorage
-          window.smartOpacityCap = smartOpacityCapValue; // Update the global variable
-        });
-        this.content.find("#maxOpacitySizeInput").on("input", function () {
-          const newMaxOpacitySize = parseFloat($(this).val());
-          if (!isNaN(newMaxOpacitySize) && newMaxOpacitySize >= 0) {
-            localStorage.setItem(config.localStorageKeys.maxOpacitySize, newMaxOpacitySize.toString());
-            window.maxOpacitySize = newMaxOpacitySize; // Ensure the global variable updates immediately
-          }
         });
         // Attach events to handle changes to the checkboxes
         this.content.find("#resizeSmoothing").on("change", function () {
@@ -29861,17 +37526,6 @@ class ModsDialog extends Dialog {
             }
           }
         });
-        this.content.find("#enable1000PressureLevels").on("change", function () {
-          const pressureValue = $(this).is(":checked");
-          localStorage.setItem(config.localStorageKeys.enable1000PressureLevels, pressureValue.toString());
-        });
-        this.content.find("#opacityChangeThresholdInput").on("input", function () {
-          const newThreshold = parseFloat($(this).val());
-          if (!isNaN(newThreshold) && newThreshold >= 0) {
-            localStorage.setItem(config.localStorageKeys.opacityChangeThreshold, newThreshold.toString());
-            window.opacityChangeThreshold = newThreshold; // Update the global variable
-          }
-        });
         this.content.find("#positionAwareMirroring").on("change", function () {
           const value = $(this).is(":checked");
           localStorage.setItem(config.localStorageKeys.positionAwareMirroring, value.toString());
@@ -29883,10 +37537,6 @@ class ModsDialog extends Dialog {
         this.content.find("#rmbActionFix").on("change", function () {
           const rmbActionFixValue = $(this).is(":checked");
           localStorage.setItem(config.localStorageKeys.rmbActionFix, rmbActionFixValue.toString());
-        });
-        this.content.find("#resetPressureRelease").on("change", function () {
-          const resetPressureValue = $(this).is(":checked");
-          localStorage.setItem(config.localStorageKeys.resetPressureRelease, resetPressureValue.toString());
         });
 
         // Handle the export button
@@ -29908,16 +37558,11 @@ class ModsDialog extends Dialog {
             undoHistoryDefault: localStorage.getItem(config.localStorageKeys.undoHistoryDefault) || "disabled",
             undoHistoryEnabled: localStorage.getItem("undoHistoryEnabled") === "true",
             mouseModeEnabled,
-            maxOpacitySize: parseFloat(localStorage.getItem(config.localStorageKeys.maxOpacitySize)) || 1,
-            opacityChangeThreshold: parseFloat(localStorage.getItem(config.localStorageKeys.opacityChangeThreshold)) || 0,
-            smartOpacityCap: localStorage.getItem(config.localStorageKeys.smartOpacityCap) === "true",
             smoothingEnabled,
             mouseWheelMode,
             bypassDenied101Enabled,
-            enable1000PressureLevels,
             mirroredTextEnabled,
             rmbActionFixEnabled,
-            resetPressureReleaseEnabled,
             positionAwareMirroringEnabled,
             positionAwareRotationEnabled: localStorage.getItem(config.localStorageKeys.positionAwareRotation) === "true",
             roomTimeData: JSON.parse(localStorage.getItem(config.localStorageKeys.roomTimeData)) || {},
@@ -29947,7 +37592,6 @@ class ModsDialog extends Dialog {
             paintWithinSelection: localStorage.getItem(config.localStorageKeys.paintWithinSelection) === "true",
             lineInterpolation: localStorage.getItem(config.localStorageKeys.lineInterpolation) === "true",
             lineSnappingShift: localStorage.getItem(config.localStorageKeys.lineSnappingShift) === "true",
-            brushCustomPressure: localStorage.getItem(config.localStorageKeys.brushCustomPressure) === "true",
             option20: localStorage.getItem(config.localStorageKeys.option20) === "true",
             option21: localStorage.getItem(config.localStorageKeys.option21) === "true",
             option22: localStorage.getItem(config.localStorageKeys.option22) === "true",
@@ -30135,7 +37779,7 @@ class ModsDialog extends Dialog {
                 }
 
                 // Various feature toggles
-                const booleanSettings = ["bypassDenied101", "enable1000PressureLevels", "smoothingEnabled", "smartOpacityCap", "mirroredText", "rmbActionFix", "resetPressureRelease", "positionAwareMirroring", "positionAwareRotation", "persistentBoardSync", "holdToPickColor", "reconnectAwareSync", "fixSelectionOptionsStuck", "fixResizingShift", "quickOpacityHotkeys", "resizeRotationBugFix"];
+                const booleanSettings = ["bypassDenied101", "smoothingEnabled", "mirroredText", "rmbActionFix", "positionAwareMirroring", "positionAwareRotation", "persistentBoardSync", "holdToPickColor", "reconnectAwareSync", "fixSelectionOptionsStuck", "fixResizingShift", "quickOpacityHotkeys", "resizeRotationBugFix"];
                 booleanSettings.forEach(setting => {
                   const key = setting.endsWith("Enabled") ? setting.replace("Enabled", "") : setting;
                   const storageKey = config.localStorageKeys[key];
@@ -30157,11 +37801,6 @@ class ModsDialog extends Dialog {
                 });
 
                 // Numeric settings
-                if (importedData.maxOpacitySize !== undefined) {
-                  localStorage.setItem(config.localStorageKeys.maxOpacitySize, importedData.maxOpacitySize.toString());
-                  this.content.find("#maxOpacitySizeInput").val(importedData.maxOpacitySize);
-                  window.maxOpacitySize = importedData.maxOpacitySize;
-                }
                 if (importedData.backgroundColor !== undefined) {
                   localStorage.setItem(config.localStorageKeys.backgroundColor, importedData.backgroundColor);
                   this.content.find("#backgroundColorPicker").val(importedData.backgroundColor);
@@ -30169,11 +37808,6 @@ class ModsDialog extends Dialog {
                     localStorage.setItem(config.localStorageKeys.backgroundColorEnabled, importedData.backgroundColorEnabled.toString());
                     this.content.find("#backgroundColorEnabled").prop("checked", importedData.backgroundColorEnabled);
                   }
-                }
-                if (importedData.opacityChangeThreshold !== undefined) {
-                  localStorage.setItem(config.localStorageKeys.opacityChangeThreshold, importedData.opacityChangeThreshold.toString());
-                  this.content.find("#opacityChangeThresholdInput").val(importedData.opacityChangeThreshold);
-                  window.opacityChangeThreshold = importedData.opacityChangeThreshold;
                 }
 
                 // Object data
@@ -30184,7 +37818,7 @@ class ModsDialog extends Dialog {
                 });
 
                 // Handle all toggleable options
-                ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "brushCustomPressure", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
+                ["instantReconnect", "quickLaunch", "unlimitedReconnect", "detectTrolling", "blurControl", "keepTabAlive", "disableBlur", "preAntsResizing", "extendedBoardByDefault", "smallerZoomStep", "preciseZoomDisplay", "skipSyncing", "fixAutoScroll", "fixCopyAction", "csCursor", "paintWithinSelection", "lineInterpolation", "lineSnappingShift", "option20", "option21", "option22", "option23", "option24", "option25", "option26", "option27", "option28", "option29", "option30"].forEach(option => {
                   if (importedData[option] !== undefined) {
                     localStorage.setItem(config.localStorageKeys[option], importedData[option].toString());
                     this.content.find(`#${option}`).prop("checked", importedData[option] || false);
@@ -34702,25 +42336,37 @@ function createDatasets(dataType, optimized, currentUnit) {
     URL.revokeObjectURL(url);
   }
 }
+
 class HelpDialog extends Dialog {
-  constructor(parent, name) {
-    super(parent, name);
+  constructor(v1_1, v1_2) {
+    super(v1_1, v1_2);
     this.icon = "fa-circle-question";
     this.caption = textManager.getString("help.title");
     this.width = 770;
     this.height = 600;
     this.loadContent(this.loadFile("forms/help.main.html"));
   }
-  loadContent(html) {
-    this.content.html(html);
+  loadContent(v1_1) {
+    this.content.html(v1_1);
   }
-  onShow(imageId) {
-    this.content.find("iframe").attr("src", imageId);
+  onShow(v1_1) {
+    this.content.find("iframe").attr("src", HelpDialog.localized(v1_1));
   }
   onHide() {
     this.content.find("iframe").attr("src", "");
   }
+  static localized(v1_1) {
+    var v1_2 = textManager.getLocale();
+    if (!v1_1 || !v1_2 || v1_2 == "en") {
+      return v1_1;
+    }
+    var v1_3 = v1_1.indexOf("#");
+    var v1_4 = v1_3 == -1 ? "" : v1_1.substring(v1_3);
+    var v1_5 = v1_3 == -1 ? v1_1 : v1_1.substring(0, v1_3);
+    return v1_5 + (v1_5.indexOf("?") == -1 ? "?" : "&") + "hl=" + encodeURIComponent(v1_2) + v1_4;
+  }
 }
+
 class FeedbackDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -34754,6 +42400,7 @@ class FeedbackDialog extends Dialog {
     this.changed();
   }
 }
+
 class ReportDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -34901,6 +42548,7 @@ class ReportDialog extends Dialog {
     this.show();
   }
 }
+
 class AnimationDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -34910,12 +42558,13 @@ class AnimationDialog extends Dialog {
     this.width = 820;
     this.height = 590;
     this.playing = false;
+    this.timer = null;
+    this.saving = false;
     this.rows = 0;
     this.cols = 0;
     this.layersCheckbox = [];
     this.frames = [];
-    this.canvas;
-    this.animationId;
+    this.position = 0;
     this.loadContent(this.loadFile("forms/animation.main.html"));
     var self = this;
     this.content.on(UI.pointerEvent("click"), ".subcontentOption", function (event) {
@@ -34935,295 +42584,455 @@ class AnimationDialog extends Dialog {
     this.rows = room.animRows;
     var self = this;
     if (subcontent !== undefined) {
+      if (this.saving) {
+        return;
+      }
+      this.page = subcontent;
       this.form.find(".subcontentOption").removeClass("selected");
       this.form.find(".subcontentOption[data-subcontent=" + subcontent + "]").addClass("selected");
       this.loading(true);
       this.stop();
+      this.dropFrames();
       if (subcontent == "play") {
         this.loadSubcontent(this.loadFile("forms/animation.play.html"));
         this.content.find("#frameBox").css("background-color", room.board.displayBackgroundColor);
         this.speedSlider = new Slider(this.content.find('div[name="speed"]'), 0.1, 15, 0.1);
-        $(this.speedSlider).on("sliderChanged", function (event) {
-          self.setPreference("speed", event.value);
+        this.speedSlider.setValue(NewClassL14090_count.speed());
+        $(this.speedSlider).on("sliderChanged", function (v4_1) {
+          NewClassL14090_count.setSpeed(v4_1.value);
           if (self.playing) {
             self.stop();
             self.play();
           }
         });
-        if (this.getPreference("speed") !== undefined) {
-          this.speedSlider.setValue(this.getPreference("speed"));
-        } else {
-          this.speedSlider.setValue(1.5);
-        }
-        this.content.find('a[name="previousFrame"]').on(UI.pointerEvent("click"), function (event) {
-          event.preventDefault();
+        this.content.find('a[name="previousFrame"]').on(UI.pointerEvent("click"), function (v4_1) {
+          v4_1.preventDefault();
           self.stop();
-          self.hideFrames();
-          self.previousFrame(true);
+          self.step(-1);
         });
-        this.content.find('a[name="nextFrame"]').on(UI.pointerEvent("click"), function (event) {
-          event.preventDefault();
+        this.content.find('a[name="nextFrame"]').on(UI.pointerEvent("click"), function (v4_1) {
+          v4_1.preventDefault();
           self.stop();
-          self.hideFrames();
-          self.nextFrame(true);
+          self.step(1);
         });
-        this.content.find('a[name="playPauseFrame"]').on(UI.pointerEvent("click"), function (event) {
-          event.preventDefault();
+        this.content.find('a[name="playPauseFrame"]').on(UI.pointerEvent("click"), function (v4_1) {
+          v4_1.preventDefault();
           if (self.playing) {
             self.stop();
           } else {
             self.play();
           }
         });
-        this.content.find("#framePreview").contextmenu(function (event) {
-          event.preventDefault();
+        this.content.find("#framePreview").contextmenu(function (v4_1) {
+          v4_1.preventDefault();
         });
-        this.content.find('a[name="stopFrame"]').on(UI.pointerEvent("click"), function (event) {
-          event.preventDefault();
+        this.content.find('a[name="stopFrame"]').on(UI.pointerEvent("click"), function (v4_1) {
+          v4_1.preventDefault();
           self.stop();
           self.showFrame(0);
         });
-        this.content.find('a[name="generate"]').on(UI.pointerEvent("click"), function (event) {
-          event.preventDefault();
-          self.loading(true);
-          self.stop();
-          var formData = new FormData();
-          formData.append("picture", self.canvas.getData());
-          formData.append("columns", self.cols);
-          formData.append("rows", self.rows);
-          formData.append("speed", self.speedSlider.getValue());
-          $.ajax({
-            url: "/api/gif/gifConverter.php",
-            data: formData,
-            cache: false,
-            contentType: false,
-            processData: false,
-            method: "POST"
-          }).done(function (response) {
-            loadImage("data:image/gif;base64," + response).then(img => {
-              UI.saveDialog.show("gif", img);
-              self.loading(false);
-            });
-          }).fail(function () {
-            UI.dialogHandler.showAlert(textManager.getString("alerts.txtGIFfailed"));
-            self.loading(false);
-          });
+        this.content.find('a[name="generate"]').on(UI.pointerEvent("click"), function (v4_1) {
+          v4_1.preventDefault();
+          self.loadPage("save");
         });
-        var width = room.board.canvasWidth / this.cols;
-        var height = room.board.canvasHeight / this.rows;
-        this.content.find("#framePreview").empty();
-        var allLayers = room.board.getAllLayers(0, 0, room.board.canvasWidth, room.board.canvasHeight);
-        allLayers.then(function (result) {
-          var canvas = new AdvancedCanvas(room.board.canvasWidth, room.board.canvasHeight);
-          canvas.clear(room.board.displayBackgroundColor);
-          let value = 0;
-          for (let key in result) {
-            value++;
+        var v1_3 = NewClassL14090_count.frames(1);
+        this.frames = NewClassL14090_count.playable(v1_3);
+        v1_3.filter(v4_1 => this.frames.indexOf(v4_1) == -1).forEach(v4_1 => {
+          v4_1.canvas.width = v4_1.canvas.height = 0;
+        });
+        var v1_4 = NewClassL14090_count.frameSize(1);
+        var v1_5 = this.content.find("#framePreview")[0];
+        v1_5.width = v1_4.width;
+        v1_5.height = v1_4.height;
+        this.showFrame(0);
+        this.play();
+        this.loading(false);
+      } else {
+        if (subcontent == "frames") {
+          this.loadSubcontent(this.loadFile("forms/animation.frames.html"));
+          var v1_6 = this.content.find('select[name="frameSelector"]');
+          var v1_7 = this.content.find('select[name="frameSelector2"]');
+          v1_6.empty();
+          v1_7.empty();
+          for (var v1_8 = 0; v1_8 < this.rows * this.cols; v1_8++) {
+            v1_6.append(new Option(v1_8 + 1, v1_8));
+            v1_7.append(new Option(v1_8 + 1, v1_8));
           }
-          var obj = {};
-          var value2 = 0;
-          self.frames = [];
-          let list = [];
-          $.each(result, function (id, value) {
-            list.push(loadImage(value).then(img => ({
-              id: id,
-              img: img
-            })));
+          this.actionSelector = new Selector(this.content.find('div[name="action"]'), {
+            clear: textManager.getString("animation.frames.optClear"),
+            clone: textManager.getString("animation.frames.optClone")
           });
-          Promise.all(list).then(result => {
-            result.forEach(({
-              id: item,
-              img: item2
-            }) => {
-              obj[item] = item2;
+          this.actionSelector.select("clear");
+          this.opacitySlider = new Slider(this.content.find('div[name="opacity"]'), 0, 1, 0.01, zeroToOnePercentage);
+          this.opacitySlider.setValue(1);
+          this.content.find("#animationLayers").empty();
+          this.layersCheckbox = [];
+          for (var v1_8 = 0; v1_8 < room.board.nLayers; v1_8++) {
+            var v1_9 = $("<div />");
+            v1_9.css({
+              float: "left",
+              width: 100 / room.board.nLayers + "%"
             });
-            for (var i = 0; i < room.board.nLayers; i++) {
-              if (i in obj) {
-                canvas.drawImage(obj[i]);
-              }
+            v1_9.addClass("smallCheckbox");
+            v1_9.attr("name", v1_8);
+            this.content.find("#animationLayers").prepend(v1_9);
+            var v1_10 = new Checkbox(v1_9, textManager.getString("animation.frames.lblLayer", v1_8 + 1, false));
+            v1_10.setValue(true);
+            this.layersCheckbox.push(v1_10);
+          }
+          if (room.board.nLayers == 1) {
+            this.content.find('fieldset[name="layers"]').hide();
+          } else {
+            this.content.find('fieldset[name="layers"]').show();
+          }
+          this.content.find('fieldset[name="cloning"]').hide();
+          $(this.actionSelector).on("optionSelected", function (v5_1) {
+            if (v5_1.option == "clear") {
+              self.content.find('fieldset[name="cloning"]').hide();
+            } else {
+              self.content.find('fieldset[name="cloning"]').show();
             }
-            self.canvas = canvas;
-            loadImage(canvas.getData()).then(img => {
-              let list = [];
-              let value = 0;
-              for (var i = 0; i < self.rows; i++) {
-                for (var j = 0; j < self.cols; j++) {
-                  let value2 = cropImage(img, j * width, i * height, width, height);
-                  list.push(loadImage(value2).then(img => {
-                    $(img).attr("name", value++);
-                    $(img).addClass("animationPreviewFrame noMouseInteraction");
-                    self.frames.push(img);
-                    self.content.find("#framePreview").append(img);
-                    self.changed();
-                  }));
+          });
+          this.content.find('a[name="applyChangesFrames"]').on(UI.pointerEvent("click"), function (v5_1) {
+            v5_1.preventDefault();
+            for (var v5_2 = 0; v5_2 < room.board.nLayers; v5_2++) {
+              if (self.layersCheckbox[v5_2].getValue()) {
+                if (self.actionSelector.getSelected() == "clear") {
+                  var v5_3 = {
+                    command: "LAYER",
+                    action: "FrameClear",
+                    layer: v5_2,
+                    source: v1_6.val()
+                  };
+                  socket.send(v5_3, true);
+                } else {
+                  var v5_3 = {
+                    command: "LAYER",
+                    action: "FrameClone",
+                    layer: v5_2,
+                    source: v1_6.val(),
+                    target: v1_7.val(),
+                    opacity: self.opacitySlider.getValue()
+                  };
+                  socket.send(v5_3, true);
                 }
               }
-              Promise.all(list).then(() => {
-                self.play();
-                self.loading(false);
-              });
-            });
+            }
           });
-        });
-      } else if (subcontent == "frames") {
-        this.loadSubcontent(this.loadFile("forms/animation.frames.html"));
-        var frameSelector = this.content.find('select[name="frameSelector"]');
-        var frameSelector2 = this.content.find('select[name="frameSelector2"]');
-        frameSelector.empty();
-        frameSelector2.empty();
-        for (var i = 0; i < this.rows * this.cols; i++) {
-          frameSelector.append(new Option(i + 1, i));
-          frameSelector2.append(new Option(i + 1, i));
-        }
-        this.actionSelector = new Selector(this.content.find('div[name="action"]'), {
-          clear: textManager.getString("animation.frames.optClear"),
-          clone: textManager.getString("animation.frames.optClone")
-        });
-        this.actionSelector.select("clear");
-        this.opacitySlider = new Slider(this.content.find('div[name="opacity"]'), 0, 1, 0.01, zeroToOnePercentage);
-        this.opacitySlider.setValue(1);
-        this.content.find("#animationLayers").empty();
-        this.layersCheckbox = [];
-        for (var i = 0; i < room.board.nLayers; i++) {
-          var div = $("<div />");
-          div.css({
-            float: "left",
-            width: 100 / room.board.nLayers + "%"
-          });
-          div.addClass("smallCheckbox");
-          div.attr("name", i);
-          this.content.find("#animationLayers").prepend(div);
-          var checkbox = new Checkbox(div, textManager.getString("animation.frames.lblLayer", i + 1, false));
-          checkbox.setValue(true);
-          this.layersCheckbox.push(checkbox);
-        }
-        if (room.board.nLayers == 1) {
-          this.content.find('fieldset[name="layers"]').hide();
+          this.scroll = this.content.find(".dialogContentArea").overlayScrollbars({
+            className: "os-theme-light",
+            overflowBehavior: {
+              x: "hidden"
+            }
+          }).overlayScrollbars();
+          this.scroll.addExt("fmExtension");
+          this.loading(false);
         } else {
-          this.content.find('fieldset[name="layers"]').show();
-        }
-        this.content.find('fieldset[name="cloning"]').hide();
-        $(this.actionSelector).on("optionSelected", function (event) {
-          if (event.option == "clear") {
-            self.content.find('fieldset[name="cloning"]').hide();
+          if (subcontent == "onion") {
+            this.loadSubcontent(this.loadFile("forms/animation.onion.html"));
+            var v1_11 = UI.sidebar.animationOptions.onion;
+            var v1_12 = new Switch(this.content.find('div[name="onionEnabled"]'), function (v6_1) {
+              return textManager.getString(v6_1 ? "global.enabled" : "global.disabled");
+            });
+            v1_12.setValue(!!v1_11.get("enabled"));
+            $(v1_12).on("checkboxChanged", function (v6_1) {
+              v1_11.set("enabled", v6_1.checked);
+            });
+            var v1_13 = new Slider(this.content.find('div[name="onionBefore"]'), 0, 3, 1);
+            v1_13.setValue(v1_11.get("before"));
+            $(v1_13).on("sliderChanged", function (v6_1) {
+              v1_11.set("before", v6_1.value);
+            });
+            var v1_14 = new Slider(this.content.find('div[name="onionAfter"]'), 0, 3, 1);
+            v1_14.setValue(v1_11.get("after"));
+            $(v1_14).on("sliderChanged", function (v6_1) {
+              v1_11.set("after", v6_1.value);
+            });
+            var v1_15 = new Slider(this.content.find('div[name="onionOpacity"]'), 0.1, 1, 0.05, zeroToOnePercentage);
+            v1_15.setValue(v1_11.get("opacity"));
+            $(v1_15).on("sliderChanged", function (v6_1) {
+              v1_11.set("opacity", v6_1.value);
+            });
+            var v1_16 = new Selector(this.content.find('div[name="onionLayers"]'), {
+              current: textManager.getString("animation.onion.optCurrentLayer"),
+              abovebottom: textManager.getString("animation.onion.optAboveBottom"),
+              all: textManager.getString("animation.onion.optAllLayers")
+            });
+            v1_16.select(["current", "abovebottom", "all"].indexOf(v1_11.get("layers")) >= 0 ? v1_11.get("layers") : "current");
+            $(v1_16).on("optionSelected", function (v6_1) {
+              v1_11.set("layers", v6_1.option);
+            });
+            this.loading(false);
           } else {
-            self.content.find('fieldset[name="cloning"]').show();
-          }
-        });
-        this.content.find('a[name="applyChangesFrames"]').on(UI.pointerEvent("click"), function (event) {
-          event.preventDefault();
-          for (var i = 0; i < room.board.nLayers; i++) {
-            if (self.layersCheckbox[i].getValue()) {
-              if (self.actionSelector.getSelected() == "clear") {
-                var message = {
-                  command: "LAYER",
-                  action: "FrameClear",
-                  layer: i
+            if (subcontent == "save") {
+              this.loadSubcontent(this.loadFile("forms/animation.save.html"));
+              var v1_17 = {
+                gif: textManager.getString("animation.save.optGif"),
+                strip: textManager.getString("animation.save.optStrip")
+              };
+              if (AnimationDialog.videoType()) {
+                v1_17 = {
+                  gif: v1_17.gif,
+                  video: textManager.getString("animation.save.optVideo"),
+                  strip: v1_17.strip
                 };
-                message.source = frameSelector.val();
-                socket.send(message, true);
-              } else {
-                var message = {
-                  command: "LAYER",
-                  action: "FrameClone",
-                  layer: i
-                };
-                message.source = frameSelector.val();
-                message.target = frameSelector2.val();
-                message.opacity = self.opacitySlider.getValue();
-                socket.send(message, true);
               }
+              this.formatSelector = new Selector(this.content.find('div[name="saveFormat"]'), v1_17);
+              this.formatSelector.select(this.getPreference("format") in v1_17 ? this.getPreference("format") : "gif");
+              this.scaleSelector = new Selector(this.content.find('div[name="saveScale"]'), {
+                s50: "50 %",
+                s100: "100 %",
+                s200: "200 %"
+              });
+              this.scaleSelector.select(["s50", "s100", "s200"].indexOf(this.getPreference("scale")) >= 0 ? this.getPreference("scale") : "s100");
+              this.backgroundSwitch = new Switch(this.content.find('div[name="saveBackground"]'), function (v7_1) {
+                if (v7_1) {
+                  return textManager.getString("global.transparent");
+                } else {
+                  return textManager.getString("global.opaque");
+                }
+              });
+              this.backgroundSwitch.setValue(!!this.getPreference("transparent"));
+              var v1_18 = function () {
+                var v7_1 = self.formatSelector.getSelected();
+                var v7_2 = AnimationDialog.scale(self.scaleSelector.getSelected());
+                var v7_3 = NewClassL14090_count.frameSize(v7_2);
+                var v7_4 = NewClassL14090_count.playable(NewClassL14090_count.frames(1 / 8)).length;
+                self.setPreference("format", v7_1);
+                self.setPreference("scale", self.scaleSelector.getSelected());
+                self.setPreference("transparent", self.backgroundSwitch.getValue());
+                self.content.find('div[name="saveBackgroundRow"]').toggle(v7_1 == "gif");
+                self.content.find('p[name="saveSummary"]').html(textManager.getString("animation.save.txtSummary", [v7_4, v7_3.width, v7_3.height, NewClassL14090_count.speed()]));
+              };
+              this.saveSpeedSlider = new Slider(this.content.find('div[name="saveSpeed"]'), 0.1, 15, 0.1);
+              this.saveSpeedSlider.setValue(NewClassL14090_count.speed());
+              $(this.saveSpeedSlider).on("sliderChanged", function (v7_1) {
+                NewClassL14090_count.setSpeed(v7_1.value);
+                v1_18();
+              });
+              $(this.formatSelector).on("optionSelected", v1_18);
+              $(this.scaleSelector).on("optionSelected", v1_18);
+              $(this.backgroundSwitch).on("checkboxChanged", v1_18);
+              v1_18();
+              this.content.find('a[name="saveAnimation"]').on(UI.pointerEvent("click"), function (v7_1) {
+                v7_1.preventDefault();
+                if (!self.saving) {
+                  self.save(self.formatSelector.getSelected(), AnimationDialog.scale(self.scaleSelector.getSelected()), self.backgroundSwitch.getValue());
+                }
+              });
+              this.loading(false);
             }
           }
-        });
-        this.scroll = this.content.find(".dialogContentArea").overlayScrollbars({
-          className: "os-theme-light",
-          overflowBehavior: {
-            x: "hidden"
-          }
-        }).overlayScrollbars();
-        this.scroll.addExt("fmExtension");
-        this.loading(false);
+        }
       }
       this.changed();
       this.processSizeType(this.sizeType);
     }
   }
+  chooseFrame(v1_1) {
+    this.content.find('select[name="frameSelector"]').val(v1_1);
+    this.content.find('select[name="frameSelector2"]').val(Math.min(v1_1 + 1, this.rows * this.cols - 1));
+  }
+  static scale(v1_1) {
+    return {
+      s50: 0.5,
+      s100: 1,
+      s200: 2
+    }[v1_1] || 1;
+  }
+  static videoType() {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+      return null;
+    }
+    var v1_1 = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    for (var v1_2 = 0; v1_2 < v1_1.length; v1_2++) {
+      if (window.MediaRecorder.isTypeSupported(v1_1[v1_2])) {
+        return v1_1[v1_2];
+      }
+    }
+    return null;
+  }
+  progress(v1_1) {
+    this.content.find('p[name="saveProgress"]').html(v1_1 || "");
+  }
+  async save(v1_1, v1_2, v1_3) {
+    this.saving = true;
+    this.loading(true);
+    this.content.find('a[name="saveAnimation"]').addClass("disabled");
+    try {
+      var v1_4 = room.board.displayBackgroundColor;
+      var v1_5 = v1_1 == "video" || v1_1 == "gif" && !v1_3;
+      var v1_6 = NewClassL14090_count.playable(NewClassL14090_count.frames(v1_2, v1_5 ? v1_4 : null));
+      var v1_7 = 1000 / NewClassL14090_count.speed();
+      var self = this;
+      if (v1_1 == "gif") {
+        var v1_9 = v1_6.map(v4_1 => NewClassL14090_count.context(v4_1.canvas).getImageData(0, 0, v4_1.canvas.width, v4_1.canvas.height));
+        var v1_10 = await NewClassL14213_encode.encode(v1_9, v1_7, !v1_5, function (v4_1) {
+          self.progress(textManager.getString("animation.save.txtEncoding", [Math.round(v4_1 * 100)]));
+        });
+        var v1_11 = await AnimationDialog.dataURL(new Blob([v1_10], {
+          type: "image/gif"
+        }));
+        var v1_12 = await loadImage(v1_11);
+        this.progress("");
+        UI.saveDialog.show("gif", v1_12);
+      } else {
+        if (v1_1 == "strip") {
+          var v1_13 = v1_6[0].canvas;
+          var v1_14 = NewClassL14090_count.canvas(v1_13.width * v1_6.length, v1_13.height);
+          var v1_15 = NewClassL14090_count.context(v1_14);
+          v1_6.forEach(function (v5_1, v5_2) {
+            v1_15.drawImage(v5_1.canvas, v5_2 * v1_13.width, 0);
+          });
+          UI.saveDialog.show("custom", [v1_14]);
+        } else {
+          if (v1_1 == "video") {
+            var v1_16 = await this.record(v1_6, v1_7);
+            var v1_17 = AnimationDialog.videoType();
+            var v1_18 = document.createElement("a");
+            v1_18.href = URL.createObjectURL(v1_16);
+            v1_18.download = (room.name || "animation") + (v1_17.indexOf("mp4") >= 0 ? ".mp4" : ".webm");
+            document.body.appendChild(v1_18);
+            v1_18.click();
+            v1_18.remove();
+            setTimeout(function () {
+              URL.revokeObjectURL(v1_18.href);
+            }, 60000);
+            this.progress(textManager.getString("animation.save.txtVideoSaved"));
+          }
+        }
+      }
+    } catch (v2_1) {
+      console.error(v2_1);
+      this.progress("");
+      UI.dialogHandler.showAlert(textManager.getString("alerts.txtGIFfailed"));
+    }
+    this.saving = false;
+    this.loading(false);
+    this.content.find('a[name="saveAnimation"]').removeClass("disabled");
+  }
+  static dataURL(v1_1) {
+    return new Promise(function (v2_1, v2_2) {
+      var v2_3 = new FileReader();
+      v2_3.onload = function () {
+        v2_1(v2_3.result);
+      };
+      v2_3.onerror = v2_2;
+      v2_3.readAsDataURL(v1_1);
+    });
+  }
+  record(v1_1, v1_2) {
+    var self = this;
+    var v1_4 = v1_1[0].canvas.width + v1_1[0].canvas.width % 2;
+    var v1_5 = v1_1[0].canvas.height + v1_1[0].canvas.height % 2;
+    var v1_6 = document.createElement("canvas");
+    v1_6.width = v1_4;
+    v1_6.height = v1_5;
+    var v1_7 = v1_6.getContext("2d", {
+      alpha: false
+    });
+    var v1_8 = v1_6.captureStream(0);
+    var v1_9 = v1_8.getVideoTracks()[0];
+    var v1_10 = new window.MediaRecorder(v1_8, {
+      mimeType: AnimationDialog.videoType(),
+      videoBitsPerSecond: 8000000
+    });
+    var v1_11 = [];
+    var v1_12 = Math.max(1, Math.min(10, Math.ceil(4000 / (v1_2 * v1_1.length))));
+    var v1_13 = v1_12 * v1_1.length;
+    v1_10.ondataavailable = function (v2_1) {
+      if (v2_1.data) {
+        if (v2_1.data.size) {
+          v1_11.push(v2_1.data);
+        }
+      }
+    };
+    return new Promise(function (v2_1, v2_2) {
+      v1_10.onstop = function () {
+        v2_1(new Blob(v1_11, {
+          type: AnimationDialog.videoType().split(";")[0]
+        }));
+      };
+      v1_10.onerror = function (v3_1) {
+        v2_2(v3_1.error || v3_1);
+      };
+      v1_10.start();
+      var v2_3 = 0;
+      var v2_4 = function () {
+        if (v2_3 >= v1_13) {
+          v1_10.stop();
+          return;
+        }
+        var v3_1 = v1_1[v2_3 % v1_1.length];
+        v1_7.fillStyle = room.board.displayBackgroundColor;
+        v1_7.fillRect(0, 0, v1_4, v1_5);
+        v1_7.drawImage(v3_1.canvas, 0, 0);
+        if (v1_9.requestFrame) {
+          v1_9.requestFrame();
+        }
+        v2_3++;
+        self.progress(textManager.getString("animation.save.txtRecording", [Math.round(v2_3 / v1_13 * 100)]));
+        setTimeout(v2_4, v1_2);
+      };
+      v2_4();
+    });
+  }
+  showFrame(v1_1) {
+    if (!this.frames.length) {
+      return;
+    }
+    this.position = (v1_1 + this.frames.length) % this.frames.length;
+    var v1_2 = this.content.find("#framePreview")[0];
+    if (!v1_2) {
+      return;
+    }
+    var v1_3 = v1_2.getContext("2d");
+    v1_3.clearRect(0, 0, v1_2.width, v1_2.height);
+    v1_3.drawImage(this.frames[this.position].canvas, 0, 0);
+    this.content.find('span[name="frameNumber"]').text(textManager.getString("animation.play.lblFrameNumber", [this.frames[this.position].index + 1, NewClassL14090_count.count()], false));
+  }
+  step(v1_1) {
+    this.showFrame(this.position + v1_1);
+  }
   play() {
+    if (this.playing || !this.frames.length) {
+      return;
+    }
     this.playing = true;
-    this.currentFrame = 0;
-    this.maxFrames = this.rows * this.cols;
-    this.hideFrames();
-    this.showFrame(0);
     this.content.find('a[name="playPauseFrame"]').html(new Icon("fa-pause").html());
     var self = this;
-    var now = performance.now();
-    var ratio = 1000 / this.speedSlider.getValue();
-    function step() {
-      var now2 = performance.now();
-      if (now2 - now >= ratio) {
-        now += ratio;
-        self.hideFrames();
-        self.nextFrame(true);
+    var v1_2 = function () {
+      if (!self.playing) {
+        return;
       }
-      if (self.playing) {
-        self.animationId = requestAnimationFrame(step);
-      }
-    }
-    this.animationId = requestAnimationFrame(step);
-  }
-  previousFrame(flag = false) {
-    this.currentFrame--;
-    if (this.currentFrame < 0) {
-      this.currentFrame = this.rows * this.cols - 1;
-    }
-    if (flag) {
-      this.showFrame(this.currentFrame);
-    }
-  }
-  nextFrame(flag = false) {
-    this.currentFrame++;
-    if (this.currentFrame >= this.rows * this.cols) {
-      this.currentFrame = 0;
-    }
-    if (flag) {
-      this.showFrame(this.currentFrame);
-    }
-  }
-  hideFrames() {
-    this.content.find("#framePreview").find("img:visible").hide();
-  }
-  showFrame(name) {
-    this.content.find("#framePreview").find('img[name="' + name + '"]').show();
-  }
-  pause() {
-    this.content.find('a[name="playPauseFrame"]').html(new Icon("fa-play").html());
+      self.step(1);
+      self.timer = setTimeout(v1_2, 1000 / NewClassL14090_count.speed());
+    };
+    this.timer = setTimeout(v1_2, 1000 / NewClassL14090_count.speed());
   }
   stop() {
+    clearTimeout(this.timer);
+    this.timer = null;
     if (this.playing) {
-      window.cancelAnimationFrame(this.animationId);
       this.content.find('a[name="playPauseFrame"]').html(new Icon("fa-play").html());
       this.playing = false;
     }
   }
   onResize() {
-    var width = this.content.find("#frameBox").width();
-    var width2 = this.content.find("#framePreview").width();
-    var height = this.content.find("#framePreview").height();
-    var width3 = this.content.find("#previewDiv").width();
-    var height2 = this.content.find("#previewDiv").height();
-    var ratio = room.board.canvasWidth / this.cols;
-    var value = room.board.canvasHeight / this.rows;
-    var fit = calculateAspectRatioFit(ratio, value, width3, height2);
-    var ratio2 = fit.width / this.canvasWidth;
-    this.content.find("#framePreview").css("transform", "scale(" + ratio2 + ")");
+    var v1_1 = this.content.find("#previewDiv").width();
+    var v1_2 = this.content.find("#previewDiv").height();
+    if (!v1_1 || !v1_2) {
+      return;
+    }
+    var v1_3 = NewClassL14090_count.frameSize(1);
+    var v1_4 = calculateAspectRatioFit(v1_3.width, v1_3.height, v1_1, v1_2);
     this.content.find("#frameBox").css({
-      width: fit.width,
-      height: fit.height
+      width: v1_4.width,
+      height: v1_4.height
     });
   }
-  onShow(subcontent = "play") {
-    this.loadPage(subcontent);
+  onShow(v1_1 = "play") {
+    this.loadPage(v1_1);
     if (room.can("manageframes")) {
       this.content.find('li a[data-subcontent="frames"]').show();
     } else {
@@ -35232,8 +43041,17 @@ class AnimationDialog extends Dialog {
   }
   onHide() {
     this.stop();
+    this.dropFrames();
+  }
+  dropFrames() {
+    for (var v1_1 = 0; v1_1 < this.frames.length; v1_1++) {
+      this.frames[v1_1].canvas.width = this.frames[v1_1].canvas.height = 0;
+    }
+    this.frames = [];
+    this.position = 0;
   }
 }
+
 class MessengerDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -35617,7 +43435,7 @@ class MessengerDialog extends Dialog {
     }
     var html = "";
     if (containsImage != null) {
-      html = '<div class="messengerThumb unloaded" name="' + containsImage.service + ":" + containsImage.value + '"></div> ';
+      html = this.previews.placeholderHTML("messengerThumb", containsImage);
     }
     var message = this.generateMessage(id, html, escaped, date);
     if (this.content.find("#messengerConversation .offlineMessage:first-child").data("uid") == uid) {
@@ -35636,7 +43454,7 @@ class MessengerDialog extends Dialog {
     }
     var html = "";
     if (containsImage != null) {
-      html = '<div class="messengerThumb unloaded" name="' + containsImage.service + ":" + containsImage.value + '"></div> ';
+      html = this.previews.placeholderHTML("messengerThumb", containsImage);
     }
     var message = this.generateMessage(id, html, escaped, date);
     if (this.content.find("#messengerConversation .offlineMessage:last-child").data("uid") == uid) {
@@ -35729,14 +43547,14 @@ class MessengerDialog extends Dialog {
   }
   embedImage(thumb) {
     var self = this;
-    var unloaded = this.content.find('div.messengerThumb.unloaded[name="' + thumb.service + ":" + thumb.id + '"]');
+    var unloaded = this.previews.findPlaceholders(this.content, "messengerThumb", thumb);
     if (unloaded.length > 0) {
       unloaded.removeClass("unloaded");
       loadImage(thumb.image).then(img => {
         var value = self.scroll.scroll();
         var value2 = 50;
         var value3 = value.max.y === 0 || Math.abs(value.max.y - value.position.y) <= value2;
-        unloaded.append('<a data-thumb-service="' + thumb.service + '" data-thumb-id="' + thumb.id + '" href="' + thumb.url + '" target="_blank" rel="noopener noreferrer"></a>').find("a").append(img);
+        unloaded.append(self.previews.thumbLink(thumb).append(img));
         if (value3) {
           setTimeout(function (unused) {
             self.scroll.scroll({
@@ -36029,6 +43847,7 @@ class MessengerDialog extends Dialog {
     return this.modal.is(":visible") || this.emojiList.isVisible();
   }
 }
+
 class FriendsDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -36517,6 +44336,7 @@ class FriendsDialog extends Dialog {
     }
   }
 }
+
 class GalleryImageDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -37175,7 +44995,7 @@ class GalleryImageDialog extends Dialog {
     var self = this;
     this.content.find(".imageTags").empty();
     $.each(tags, function (index, tag) {
-      var badge = $('<span class="badge badge-gallerytag imageTag clickableGalleryTag">#' + tag + "</span>");
+      var badge = $('<span class="badge badge-gallerytag imageTag clickableGalleryTag"></span>').text("#" + tag);
       badge.data("tag", tag);
       self.content.find(".imageTags").append(badge);
     });
@@ -37245,6 +45065,7 @@ class GalleryImageDialog extends Dialog {
     this.registerMoreMenu();
   }
 }
+
 class ImageViewerDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -37284,6 +45105,7 @@ class ImageViewerDialog extends Dialog {
     this.imageViewer.destroy();
   }
 }
+
 class SyncDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -37399,6 +45221,9 @@ class SyncDialog extends Dialog {
     var targetUserPreview = this.content.find("#targetUserPreview");
     targetUserPreview.empty();
     this.styleCanvasBox(targetUserPreview);
+    if (Array.isArray(targetLayers)) {
+      targetLayers = targetLayers.filter(newFnL40248);
+    }
     if (!targetLayers || !Array.isArray(targetLayers) || targetLayers.length === 0) {
       targetUserPreview.append($("<p>").text(textManager.getString("syncdialog.lblNoThumbnails", null, false)));
       return;
@@ -37524,6 +45349,7 @@ class SyncDialog extends Dialog {
     similarityScore.show();
   }
 }
+
 class AdminConsoleDialog extends Dialog {
   constructor(parent, name) {
     super(parent, name);
@@ -37724,6 +45550,7 @@ class AdminConsoleDialog extends Dialog {
     this.unloadPage();
   }
 }
+
 class AdminConsoleGallerySubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -37739,10 +45566,12 @@ class AdminConsoleGallerySubDialog extends SubDialog {
     this.usersTable.setFilterable(false);
     this.usersTable.setTitle("Featured Users");
     this.usersTable.setHeader(["Username"]);
+    this.usersTable.setTextColumns(["Username"]);
     this.tagsTable = new Table(this.subContent.find("#featuredTagsTable"), null, "tagsTable", "fmTable");
     this.tagsTable.setFilterable(false);
     this.tagsTable.setTitle("Featured Tags");
     this.tagsTable.setHeader(["Tag"]);
+    this.tagsTable.setTextColumns(["Tag"]);
     var self = this;
     $(this.usersTable).on("tableRowSelected", function () {
       self.subContent.find('a[name="removeFeaturedUser"]').removeClass("disabled");
@@ -37886,6 +45715,7 @@ class AdminConsoleGallerySubDialog extends SubDialog {
     }
   }
 }
+
 class AdminConsoleRoomsSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -37917,7 +45747,11 @@ class AdminConsoleRoomsSubDialog extends SubDialog {
     this.table.clear();
     var self = this;
     $.each(value, function (key, value) {
-      var html = '<span data-tooltip="<strong>Type:</strong> ' + value.type + "<br /><strong>Background:</strong> " + value.background + "<br /><strong>Size:</strong> " + value.size + "<br /><strong>Password:</strong> " + (value.password ? "Yes" : "No") + '">' + value.name + "</span>";
+      var esc = function (text) {
+        return escapeHTML(text == null ? "" : String(text));
+      };
+      var tooltip = "<strong>Type:</strong> " + esc(value.type) + "<br /><strong>Background:</strong> " + esc(value.background) + "<br /><strong>Size:</strong> " + esc(value.size) + "<br /><strong>Password:</strong> " + (value.password ? "Yes" : "No");
+      var html = '<span data-tooltip="' + escapeHTML(tooltip) + '">' + esc(value.name) + "</span>";
       self.table.addRow([html, value.hidden ? "Private" : "Public", value.usercount], false);
     });
     this.dialog.changed();
@@ -37926,6 +45760,7 @@ class AdminConsoleRoomsSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class AdminConsoleUsersSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -37945,9 +45780,11 @@ class AdminConsoleUsersSubDialog extends SubDialog {
     this.table = new Table(this.subContent.find("#adminAccountsTable"), null, "accountsTable", "fmTable");
     this.table.setFilterable(false);
     this.table.setHeader(["Parameter", "Value"]);
+    this.table.setTextColumns(["Parameter", "Value"]);
     this.tableRooms = new Table(this.subContent.find("#adminAccountsRoomsTable"), null, "accountsRoomsTable", "fmTable");
     this.tableRooms.setFilterable(false);
     this.tableRooms.setHeader(["Room"]);
+    this.tableRooms.setTextColumns(["Room"]);
     var self = this;
     $(this.dialog).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
       if (self.table) {
@@ -38095,6 +45932,7 @@ class AdminConsoleUsersSubDialog extends SubDialog {
     }
   }
 }
+
 class AdminConsoleClientsSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -38111,6 +45949,7 @@ class AdminConsoleClientsSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle("Active Clients");
     this.table.setHeader(["uniqueID", "uid", "Username", "Address", "User", "IP", "Room", "Client", "Connected since"]);
+    this.table.setTextColumns(["uniqueID", "uid", "Username", "Address"]);
     this.table.hideColumns([1, 2, 3, 4]);
     var self = this;
     $(this.dialog).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
@@ -38253,15 +46092,23 @@ class AdminConsoleClientsSubDialog extends SubDialog {
     this.table.clear();
     var self = this;
     $.each(value, function (key, value) {
+      var esc = function (text) {
+        return escapeHTML(text == null ? "" : String(text));
+      };
+      var info = value.info || {};
       var html;
       var html2 = "";
       if (value.rank != "UU") {
-        html2 = "<strong>Reg. Username:</strong> " + escapeHTML(value.regusername) + "<br /><strong>Rank:</strong> " + UI.userRank(value.rank, null, false) + "<br />";
+        html2 = "<strong>Reg. Username:</strong> " + esc(value.regusername) + "<br /><strong>Rank:</strong> " + UI.userRank(value.rank, null, false) + "<br />";
       }
-      html = '<span class="' + UI.rankToStyle(value.rank) + '" data-tooltip="<strong>UID:</strong> ' + value.uid + "<br />" + html2 + "<strong>Silenced:</strong> " + (value.silenced ? "Yes" : "No") + "<br /><strong>Muted:</strong> " + (value.muted ? "Yes" : "No") + "<br /><strong>Group:</strong> " + value.group + "<br /><strong>SID:</strong> " + (value.info ? value.info.software : "") + "<br /><strong>HID:</strong> " + (value.info ? value.info.hardware : "") + "<br /><strong>CID:</strong> " + (value.info ? value.info.cookie : "") + "<br /><strong>FP:</strong> " + (value.info ? value.info.fingerprint : "") + "<br /><strong>Serv:</strong> " + (value.info ? value.info.serv : "") + "<br/><strong>Bst:</strong> " + (value.info ? value.info.bst : "") + "<br /><strong>Tst:</strong> " + (value.info ? value.info.tst : "") + "<br /><strong>Languages:</strong> " + (value.info ? value.info.acceptLanguage : "") + '">' + (value.username || "") + "</span>";
-      var html3 = '<span data-tooltip="<strong>Version:</strong> ' + value.version + "<br /><strong>Encryption:</strong> " + value.encryption + '">' + (value.client || "") + "</span>";
-      var html4 = '<span data-tooltip="<strong>Visibility: </strong>' + (value.hiddenroom ? "Private" : "Public") + '">' + (value.room || "") + "</span>";
-      var html5 = '<span data-tooltip="<strong>IP Address:</strong> ' + value.ip + "<br /><strong>Connection ID:</strong> " + value.publicip + "<br /><strong>Proxy:</strong> " + (value.proxy ? "Yes" : "No") + "<br /><strong>Hosting:</strong> " + (value.hosting ? "Yes" : "No") + "<br /><strong>Country:</strong> " + value.country + "<br /><strong>Shadowbanned:</strong> " + (value.ghostbanned ? "Yes" : "No") + '">' + (isIPv4(value.ip) ? "IPv4" : "IPv6") + "</span>";
+      var userTip = "<strong>UID:</strong> " + esc(value.uid) + "<br />" + html2 + "<strong>Silenced:</strong> " + (value.silenced ? "Yes" : "No") + "<br /><strong>Muted:</strong> " + (value.muted ? "Yes" : "No") + "<br /><strong>Group:</strong> " + esc(value.group) + "<br /><strong>SID:</strong> " + esc(info.software) + "<br /><strong>HID:</strong> " + esc(info.hardware) + "<br /><strong>CID:</strong> " + esc(info.cookie) + "<br /><strong>FP:</strong> " + esc(info.fingerprint) + "<br /><strong>Serv:</strong> " + esc(info.serv) + "<br/><strong>Bst:</strong> " + esc(info.bst) + "<br /><strong>Tst:</strong> " + esc(info.tst) + "<br /><strong>Languages:</strong> " + esc(info.acceptLanguage);
+      html = '<span class="' + UI.rankToStyle(value.rank) + '" data-tooltip="' + escapeHTML(userTip) + '">' + esc(value.username) + "</span>";
+      var clientTip = "<strong>Version:</strong> " + esc(value.version) + "<br /><strong>Encryption:</strong> " + esc(value.encryption);
+      var html3 = '<span data-tooltip="' + escapeHTML(clientTip) + '">' + esc(value.client) + "</span>";
+      var roomTip = "<strong>Visibility: </strong>" + (value.hiddenroom ? "Private" : "Public");
+      var html4 = '<span data-tooltip="' + escapeHTML(roomTip) + '">' + esc(value.room) + "</span>";
+      var ipTip = "<strong>IP Address:</strong> " + esc(value.ip) + "<br /><strong>Connection ID:</strong> " + esc(value.publicip) + "<br /><strong>Proxy:</strong> " + (value.proxy ? "Yes" : "No") + "<br /><strong>Hosting:</strong> " + (value.hosting ? "Yes" : "No") + "<br /><strong>Country:</strong> " + esc(value.country) + "<br /><strong>Shadowbanned:</strong> " + (value.ghostbanned ? "Yes" : "No");
+      var html5 = '<span data-tooltip="' + escapeHTML(ipTip) + '">' + (isIPv4(value.ip) ? "IPv4" : "IPv6") + "</span>";
       var value2 = formatTimestamp(value.connectedSince);
       self.table.addRow([value.uniqueID, value.uid, value.username, value.ip, html, html5, html4, html3, value2], false);
     });
@@ -38277,6 +46124,7 @@ class AdminConsoleClientsSubDialog extends SubDialog {
   }
   gotResponse(event) {}
 }
+
 class AdminConsoleBansSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -38294,6 +46142,7 @@ class AdminConsoleBansSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle("Active Bans");
     this.table.setHeader(["ID", "IP", "Username", "Type", "Expires", "Banned by"]);
+    this.table.setTextColumns(["IP", "Username"]);
     this.table.hideColumns([1, 6]);
     var self = this;
     $(this.dialog).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
@@ -38436,7 +46285,7 @@ class AdminConsoleBansSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
   addBanRow(id, ip, username, ghost, expires, staffName, rank, staffuid) {
-    var html = '<span class="' + UI.rankToStyle(rank) + '">' + staffName + "</span>";
+    var html = '<span class="' + UI.rankToStyle(rank) + '">' + escapeHTML(staffName) + "</span>";
     var value = expires == 0 ? "Never" : formatTimestamp(expires);
     return this.table.addRow([id, ip, username, ghost ? "Shadowban" : "Serverban", value, html], false);
   }
@@ -38498,6 +46347,7 @@ class AdminConsoleBansSubDialog extends SubDialog {
     }
   }
 }
+
 class AdminConsoleEventsSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -38514,6 +46364,7 @@ class AdminConsoleEventsSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle("Events");
     this.table.setHeader(["ID", "Description", "Event", "Condition", "Action", "Enabled", "Active", "Added by"]);
+    this.table.setTextColumns(["Description", "Event", "Condition", "Action"]);
     this.table.hideColumns([4, 5, 6, 8]);
     var self = this;
     $(this.dialog).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
@@ -38681,6 +46532,7 @@ class AdminConsoleEventsSubDialog extends SubDialog {
     }
   }
 }
+
 class AdminConsoleFeedbackSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -38699,6 +46551,7 @@ class AdminConsoleFeedbackSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle("Feedback");
     this.table.setHeader(["Id", "Version", "Date", "From", "IP", "Time", "Comments"]);
+    this.table.setTextColumns(["Version", "From", "IP", "Comments"]);
     this.table.hideColumns([5, 6, 7]);
     $(this.dialog).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
       if (self.table) {
@@ -38740,6 +46593,7 @@ class AdminConsoleFeedbackSubDialog extends SubDialog {
     this.dialog.loading(false);
   }
 }
+
 class AdminConsoleReportsSubDialog extends SubDialog {
   constructor(parent, subContent) {
     super(parent, subContent);
@@ -39033,6 +46887,11 @@ class AdminConsoleReportsSubDialog extends SubDialog {
     }
   }
 }
+
+function newFnL39323(...v1) {
+  console.log(...v1);
+}
+
 class AdminConsoleSystemSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -39140,6 +46999,7 @@ class AdminConsoleSystemSubDialog extends SubDialog {
     }
   }
 }
+
 class AdminConsoleSummarySubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -39242,9 +47102,11 @@ class AdminConsoleSummarySubDialog extends SubDialog {
     return "off - " + value;
   }
 }
+
 function log(...args) {
   console.log(...args);
 }
+
 function GetVariable(value2) {
   var value3 = null;
   var parts = location.search.replace("?", "").split("&");
@@ -39256,6 +47118,7 @@ function GetVariable(value2) {
   });
   return value3;
 }
+
 function rgb2obj(hex) {
   hex = hex.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d+))?\)$/);
   return {
@@ -39264,6 +47127,7 @@ function rgb2obj(hex) {
     b: parseInt(hex[3])
   };
 }
+
 function rgb2hex(rgb) {
   rgb = rgb.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d+))?\)$/);
   function toHex(str) {
@@ -39271,6 +47135,7 @@ function rgb2hex(rgb) {
   }
   return "#" + toHex(rgb[1]) + toHex(rgb[2]) + toHex(rgb[3]);
 }
+
 function toHexColor(rgb) {
   if (rgb && rgb.indexOf("rgb") == 0) {
     return rgb2hex(rgb);
@@ -39278,6 +47143,7 @@ function toHexColor(rgb) {
     return rgb;
   }
 }
+
 function hex2rgb(hex) {
   if (hex.length == 4) {
     hex = hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
@@ -39292,6 +47158,7 @@ function hex2rgb(hex) {
   }
   return null;
 }
+
 function rgb2hsl(r, g, b) {
   r /= 255;
   g /= 255;
@@ -39325,6 +47192,7 @@ function rgb2hsl(r, g, b) {
     l: Math.floor(value3 * 100)
   };
 }
+
 function hsl2rgb(h, s, l) {
   var value;
   var value2;
@@ -39365,6 +47233,7 @@ function hsl2rgb(h, s, l) {
     b: Math.round(l2 * 255)
   };
 }
+
 function rgb2hsv(r, g, b) {
   let r2;
   let g2;
@@ -39411,6 +47280,7 @@ function rgb2hsv(r, g, b) {
     v: callback2(value5 * 100)
   };
 }
+
 function hsv2rgb(h, s, v) {
   h = h / 360;
   s = s / 100;
@@ -39466,9 +47336,27 @@ function hsv2rgb(h, s, v) {
     b: Math.round(v4 * 255)
   };
 }
+
 function isHexColor(color) {
   return typeof color === "string" && (color.length === 3 || color.length === 6) && !isNaN(Number("0x" + color));
 }
+
+function newFnL39509(v1) {
+  if (v1 >= 0 && v1 <= 767) {
+    return "xs";
+  } else {
+    if (v1 >= 768 && v1 <= 991) {
+      return "sm";
+    } else {
+      if (v1 >= 992 && v1 <= 1199) {
+        return "md";
+      } else {
+        return "lg";
+      }
+    }
+  }
+}
+
 function sizeToName(size) {
   if (size >= 0 && size <= 767) {
     return "xs";
@@ -39480,6 +47368,7 @@ function sizeToName(size) {
     return "lg";
   }
 }
+
 function cropImage(img, x, y, width, height) {
   x = parseInt(x);
   y = parseInt(y);
@@ -39492,6 +47381,7 @@ function cropImage(img, x, y, width, height) {
   canvas.remove();
   return dataUrl;
 }
+
 function createBlurredThumbnail(src, width, height, value = 128, value2 = 3) {
   return new Promise((resolve, reject) => {
     var img;
@@ -39544,6 +47434,7 @@ function createBlurredThumbnail(src, width, height, value = 128, value2 = 3) {
     }
   });
 }
+
 function getLimits(list) {
   if (!list || list.length === 0) {
     return new Point(0, 0);
@@ -39560,6 +47451,7 @@ function getLimits(list) {
   }
   return new Point(x, y);
 }
+
 function imagedataEqual(value, value2, value3, value4) {
   for (var i = 0; i < value.length; i++) {
     for (var j = 0; j < value3; j++) {
@@ -39574,21 +47466,26 @@ function imagedataEqual(value, value2, value3, value4) {
   }
   return true;
 }
+
 function pixelsEqual(list, value) {
   return list[0] == value[0] && list[1] == value[1] && list[2] == value[2] && list[3] == value[3];
 }
+
 function getPixelIndex(value, value2) {
   var data = value.data;
   var key = value2 * 4;
   return [data[key], data[key + 1], data[key + 2], data[key + 3]];
 }
+
 function getPixel(size, j, k) {
   return getPixelIndex(size, k * size.width + j);
 }
+
 function blurPercentage(value) {
   var value2 = 10;
   return parseInt(value * 100 / value2);
 }
+
 function yesnoFunction(value) {
   if (value) {
     return textManager.getString("global.lblYes");
@@ -39596,6 +47493,7 @@ function yesnoFunction(value) {
     return textManager.getString("global.lblNo");
   }
 }
+
 function lassoRectFunction(value) {
   if (value) {
     return textManager.getString("global.lblLasso");
@@ -39603,6 +47501,7 @@ function lassoRectFunction(value) {
     return textManager.getString("global.lblRectangle");
   }
 }
+
 function canvas2blob(dataUrl) {
   var decoded = atob(dataUrl.split(",")[1]);
   var bytes = new Uint8Array(decoded.length);
@@ -39613,6 +47512,7 @@ function canvas2blob(dataUrl) {
     type: "image/png"
   });
 }
+
 function tooltipShortcut(list) {
   var tooltipParam = list[0];
   if (list.length > 1) {
@@ -39623,14 +47523,20 @@ function tooltipShortcut(list) {
   }
   return textManager.getString(tooltipParam);
 }
+
 function tooltipText(list) {
   var tooltipParam = list[0];
   return textManager.getString(tooltipParam);
 }
+
 window.tooltipText = tooltipText;
+
 window.tooltipShortcut = tooltipShortcut;
+
 window.colorBubbleTooltip = colorBubbleTooltip;
+
 window.presetBubbleTooltip = presetBubbleTooltip;
+
 function colorBubbleTooltip(value) {
   var color = UI.bottombar.colorBubbles.getColor(value);
   var html = '<div class="params">';
@@ -39641,14 +47547,30 @@ function colorBubbleTooltip(value) {
   html += "</div>";
   return html;
 }
+
 function presetBubbleTooltip(value) {
   var preset = UI.sidebar.presets.getPreset(value);
   var html = '<div class="params">';
   if (preset) {
+    var brush = room && room.myself ? room.myself.surface.brushHandler.brushes[preset.brush] : null;
+    var hiddenCount = 0;
+    if (preset.brush == "custom") {
+      var image = NewClassL10499_follow.presetImage(preset);
+      if (image) {
+        html += '<img src="' + image + '" style="width: 200px; height: 36px; background: #FFFFFF; border-radius: 4px; display: block; margin-bottom: 4px">';
+      }
+    }
     html += '<div class="paramRow"><div class="paramName">' + textManager.getString("global.lblTool") + '</div><div class="paramValue">' + UI.brushToIcon(preset.brush).html() + " " + UI.brushToName(preset.brush) + "</div></div>";
     html += '<div class="paramRow"><div class="paramName">' + textManager.getString("global.lblColor") + '</div><div class="paramValue" style="background-color: ' + preset.color + '">&nbsp;</div></div>';
     $.each(preset.options, function (id, src) {
       var optionToObject = UI.optionToObject(id, src);
+      if (!optionToObject) {
+        return;
+      }
+      if (brush && brush.options[id] && brush.options[id].editorSection) {
+        hiddenCount++;
+        return;
+      }
       if (!optionToObject.hidden) {
         if (src === true) {
           src = textManager.getString("global.lblYes");
@@ -39667,20 +47589,42 @@ function presetBubbleTooltip(value) {
       }
     });
   }
+  if (hiddenCount > 0) {
+    html += '<div class="paramRow"><div class="paramName">' + textManager.getString("brusheditor.lblMoreSettings", hiddenCount) + "</div></div>";
+  }
   html += tooltipShortcut(["", "loadpreset" + (value + 1)]);
   html += "</div>";
   return html;
 }
-function openBrushDesigner() {
+
+function openBrushDesigner(v1 = "image") {
+  UI.tipTarget = v1;
   UI.dialogHandler.showDialog("brushdesigner");
-  UI.brushDesignerDialog.setImage(room.myself.surface.brushHandler.brush.getOption("image"));
+  var v2 = room.myself.surface.brushHandler.brush.getOption(v1);
+  if (v1 == "dualtip") {
+    v2 = NewClassL5961_brushStart.dualTipSource(v2);
+    if (!v2) {
+      if (UI.brushDesignerDialog.brush) {
+        UI.brushDesignerDialog.brush.clear();
+      }
+    }
+  }
+  UI.brushDesignerDialog.setImage(v2);
 }
+
+function newFnL39780(v1 = "image") {
+  UI.tipTarget = v1;
+  UI.dialogHandler.showDialog("tipgallery");
+}
+
 function openBrushGallery() {
-  UI.dialogHandler.showDialog("brushgallery");
+  UI.dialogHandler.showDialog("brusheditor");
 }
+
 function truncateToHundredths(truncate) {
   return parseInt(truncate * 100) / 100;
 }
+
 function angleSnap(value) {
   value = value % 360 + 180;
   if (value <= 22.5 || value >= 337.5) {
@@ -39703,34 +47647,66 @@ function angleSnap(value) {
   value -= 180;
   return value;
 }
-function rot13(message) {
-  var value = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-  var value2 = "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm";
-  var callback = item => value.indexOf(item);
-  var value3 = value => callback(value) > -1 ? value2[callback(value)] : value;
-  return message.split("").map(value3).join("");
+
+function rot13(v1) {
+  var v2 = v1.length;
+  var v3 = new Uint16Array(v2);
+  for (var v4 = 0; v4 < v2; v4++) {
+    var v5 = v1.charCodeAt(v4);
+    if (v5 >= 65 && v5 <= 90) {
+      v5 = (v5 - 52) % 26 + 65;
+    } else {
+      if (v5 >= 97) {
+        if (v5 <= 122) {
+          v5 = (v5 - 84) % 26 + 97;
+        }
+      }
+    }
+    v3[v4] = v5;
+  }
+  var v6 = [];
+  for (var v4 = 0; v4 < v2; v4 += 8192) {
+    v6.push(String.fromCharCode.apply(null, v3.subarray(v4, v4 + 8192)));
+  }
+  return v6.join("");
 }
+
 function encryptMessage(message, encryption = "none") {
   if (encryption == "rot13") {
     message = rot13(message);
   }
   return message;
 }
+
 function decryptMessage(message, encryption = "none") {
   if (encryption == "rot13") {
     message = rot13(message);
   }
   return message;
 }
-function firstMatch(supportedEncryptions, supportedEncryptions2) {
-  var supportedEncryption = null;
-  $.each(supportedEncryptions, function (index, item) {
-    if (supportedEncryption == null && supportedEncryptions2.indexOf(item) > -1) {
-      supportedEncryption = item;
+
+function newFnL39836(v1, v2) {
+  var v3 = null;
+  $.each(v1, function (v1_1, v1_2) {
+    if (v3 == null) {
+      if (v2.indexOf(v1_2) > -1) {
+        v3 = v1_2;
+      }
     }
   });
-  return supportedEncryption;
+  return v3;
 }
+
+function firstMatch(supported, supportedList) {
+  var matches = {};
+  $.each(supported, function (key, item) {
+    if (supportedList.indexOf(key) > -1) {
+      matches[key] = item;
+    }
+  });
+  return matches;
+}
+
 function processSizes(value) {
   var names = ["xs", "sm", "md", "lg", "xl", "xxl"];
   var obj = {};
@@ -39764,6 +47740,7 @@ function processSizes(value) {
     return obj;
   }
 }
+
 function formatHour(posted, flag = true, value = true, date = false) {
   var list = dateToObj(moment.unix(posted));
   var i = [];
@@ -39792,6 +47769,7 @@ function formatHour(posted, flag = true, value = true, date = false) {
   }
   return date2;
 }
+
 function formatTimestamp(registrationDate, flag = true) {
   var date = dateToObj(moment.unix(registrationDate));
   var list = [];
@@ -39806,6 +47784,7 @@ function formatTimestamp(registrationDate, flag = true) {
   var seconds = date.seconds;
   return day + " " + value + " " + year + " " + hours + ":" + minutes;
 }
+
 function formatSeconds(seconds) {
   var value = Math.floor(seconds / 3600);
   var value2 = Math.floor(seconds % 3600 / 60);
@@ -39820,6 +47799,7 @@ function formatSeconds(seconds) {
   str += " " + textManager.getString("global.lengths.lblSecond", value3, false);
   return str.substr(1);
 }
+
 function dateToObj(date = null) {
   if (date == null) {
     date = moment();
@@ -39833,10 +47813,12 @@ function dateToObj(date = null) {
   obj.seconds = date.format("ss");
   return obj;
 }
+
 function formatDateString(dateString) {
   var dateString = moment();
   return dateString.format("YYYYMMDDHHmmss");
 }
+
 function hash(legacyString) {
   var value = 0;
   var value2;
@@ -39851,6 +47833,15 @@ function hash(legacyString) {
   }
   return value;
 }
+
+function newFnL39959(v1, v2) {
+  var v3 = [];
+  $.each(v1, function (v1_1, v1_2) {
+    v3.push(firstMatch(v1_2, v2));
+  });
+  return v3;
+}
+
 function getNewListOfObjects(shortcuts, value) {
   var list = [];
   $.each(shortcuts, function (index, shortcut) {
@@ -39858,15 +47849,17 @@ function getNewListOfObjects(shortcuts, value) {
   });
   return list;
 }
-function getNewObject(shortcut, value) {
-  var obj = {};
-  $.each(shortcut, function (key, value2) {
-    if (value.indexOf(key) > -1) {
-      obj[key] = value2;
+
+function getNewObject(v1, v2) {
+  let v3 = false;
+  $.each(v2, function (v1_1, v1_2) {
+    if (v1_2 == v1) {
+      v3 = true;
     }
   });
-  return obj;
+  return v3;
 }
+
 function calculateAspectRatioFit(width, height, width2, height2) {
   var ratio = Math.min(width2 / width, height2 / height);
   return {
@@ -39874,30 +47867,36 @@ function calculateAspectRatioFit(width, height, width2, height2) {
     height: height * ratio
   };
 }
+
 function htmlToText(html) {
   return $("<textarea/>").html(html).text();
 }
-function getRadialAvg(imageData, x, y, value, hex = "#FFFFFF") {
+
+function getRadialAvg(imageData, x, y, value, hex = "#FFFFFF", offsetX = 0, offsetY = 0, maxX = imageData.width, maxY = imageData.height) {
   var value2 = value * value;
   var value3 = 0;
   var value4 = 0;
   var value5 = 0;
   var value6 = 0;
   var value7 = 0;
-  var list = [];
+  var data = imageData.data;
+  var rgb = hex2rgb(hex);
   for (var value8 = -value; value8 <= value; value8++) {
     for (var value9 = -value; value9 <= value; value9++) {
       if (value9 * value9 + value8 * value8 < value2) {
-        if (!(x + value9 < 0) && !(x + value9 > imageData.width) && !(y + value8 > imageData.height) && !(y + value8 < 0)) {
-          list = getPixel(imageData, parseInt(x + value9), parseInt(y + value8));
-          if (list[0] == 0 && list[1] == 0 && list[2] == 0 && list[3] == 0 || list[0] == undefined && list[1] == undefined && list[2] == undefined && list[3] == undefined) {
-            var rgb = hex2rgb(hex);
-            list = [rgb.r, rgb.g, rgb.b, 255];
+        if (!(x + value9 < 0 || x + value9 >= maxX || y + value8 >= maxY || y + value8 < 0)) {
+          var index = ((parseInt(y + value8) - offsetY) * imageData.width + parseInt(x + value9) - offsetX) * 4;
+          if (data[index] == 0 && data[index + 1] == 0 && data[index + 2] == 0 && data[index + 3] == 0) {
+            value3 += rgb.r;
+            value4 += rgb.g;
+            value5 += rgb.b;
+            value6 += 255;
+          } else {
+            value3 += data[index];
+            value4 += data[index + 1];
+            value5 += data[index + 2];
+            value6 += data[index + 3];
           }
-          value3 += list[0];
-          value4 += list[1];
-          value5 += list[2];
-          value6 += list[3];
           value7++;
         }
       }
@@ -39905,6 +47904,7 @@ function getRadialAvg(imageData, x, y, value, hex = "#FFFFFF") {
   }
   return [parseInt(value3 / value7), parseInt(value4 / value7), parseInt(value5 / value7), parseInt(value6 / value7)];
 }
+
 function leadingZeros(value, value2 = 1) {
   var value3 = value.toString();
   var value4 = "";
@@ -39913,6 +47913,7 @@ function leadingZeros(value, value2 = 1) {
   }
   return value4;
 }
+
 function loopValue(value, value2) {
   do {
     if (value >= value2) {
@@ -39923,6 +47924,7 @@ function loopValue(value, value2) {
   } while (value > value2 || value < 0);
   return value;
 }
+
 function stripBBCode(comment) {
   if (typeof comment !== "string") {
     return comment;
@@ -39939,6 +47941,7 @@ function parseURL(escaped) {
     return '<a href="' + escapeHTML(url) + '" data-url="' + escapeHTML(url) + '" target="_blank" rel="noopener noreferrer">' + match + "</a>";
   });
 }
+
 function nl2br(value, value2) {
   if (typeof value === "undefined" || value === null) {
     return "";
@@ -39946,6 +47949,7 @@ function nl2br(value, value2) {
   var html = value2 || typeof value2 === "undefined" ? "<br />" : "<br>";
   return (value + "").replace(/([^>\r\n]?)(\r\n|\n\r|\r|\n)/g, "$1" + html + "$2");
 }
+
 function shortcutToKeys(shortcut) {
   var html = "";
   if (shortcut && shortcut != "") {
@@ -39968,9 +47972,11 @@ function shortcutToKeys(shortcut) {
   }
   return html;
 }
+
 function isDigitKeyCode(code) {
   return code >= 48 && code <= 57 || code >= 96 && code <= 105;
 }
+
 function isValidIP(p) {
   var parts = p.split(".");
   let value = parts.length == 4;
@@ -39978,12 +47984,15 @@ function isValidIP(p) {
   let value2 = parts2.length >= 4;
   return value || value2;
 }
+
 function getExtension(name) {
   return name.split(".").pop().toUpperCase();
 }
+
 function randomElement(value) {
   return value[Math.floor(Math.random() * value.length)];
 }
+
 function rgba2rgb(r, g, b, value = 1) {
   var rgb = {};
   if (value != 1) {
@@ -40001,12 +48010,14 @@ function rgba2rgb(r, g, b, value = 1) {
   }
   return rgb;
 }
+
 function isValidEmail(email) {
   if (!email || typeof email !== "string") {
     return false;
   }
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
+
 function copyToClipboard(missing) {
   missing = String(missing === undefined || missing === null ? "" : missing);
   if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
@@ -40020,6 +48031,7 @@ function copyToClipboard(missing) {
   }
   copyToClipboardFallback(missing);
 }
+
 function copyToClipboardFallback(value) {
   var textArea = document.createElement("textarea");
   textArea.value = value;
@@ -40039,22 +48051,52 @@ function copyToClipboardFallback(value) {
   }
   document.body.removeChild(textArea);
 }
-function escapeHTML(text) {
-  if (typeof text === "string") {
-    var options = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    };
-    return text.replace(/[&<>"']/g, function (match) {
-      return options[match];
-    });
+
+function newFnL40208(v1) {
+  if (typeof v1 !== "string" || v1.length > 64) {
+    return false;
   }
-  return text;
+  return /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v1) || /^(rgb|rgba|hsl|hsla)\(\s*[0-9.+\-]+(deg|%)?(\s*[,\s\/]\s*[0-9.+\-]+%?){2,3}\s*\)$/i.test(v1);
 }
+
+function escapeHTML(v1) {
+  if (v1 === null || v1 === undefined) {
+    return "";
+  }
+  var v2 = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  };
+  return String(v1).replace(/[&<>"']/g, function (v1_1) {
+    return v2[v1_1];
+  });
+}
+
+function newFnL40230(v1, v2) {
+  var v3 = typeof v1 === "number" || typeof v1 === "string" ? Number(v1) : NaN;
+  if (v1 === "" || !isFinite(v3) || !(v2 > 0)) {
+    return v1;
+  }
+  return Math.max(-v2, Math.min(v2 * 2, v3));
+}
+
+function newFnL40236(v1) {
+  return newFnL40230(v1, room && room.board ? room.board.canvasWidth : 0);
+}
+
+function newFnL40242(v1) {
+  return newFnL40230(v1, room && room.board ? room.board.canvasHeight : 0);
+}
+
+function newFnL40248(v1) {
+  return typeof v1 === "string" && /^data:image\/(?:png|jpeg|webp);base64,/.test(v1);
+}
+
 var IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
 function safeImageDataURL(value) {
   if (!value || typeof value !== "object" || typeof value.data !== "string") {
     return null;
@@ -40065,9 +48107,11 @@ function safeImageDataURL(value) {
     return null;
   }
 }
+
 function unescapeHTML(description) {
   return description.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#039;/g, "'");
 }
+
 function matches(value, pressure) {
   if ($.isArray(value)) {
     if (value.length == pressure.length) {
@@ -40084,6 +48128,7 @@ function matches(value, pressure) {
   }
   return false;
 }
+
 function inArray(value, firstSyncFailed) {
   let value2 = false;
   $.each(firstSyncFailed, function (key, value3) {
@@ -40093,19 +48138,109 @@ function inArray(value, firstSyncFailed) {
   });
   return value2;
 }
-function getRoomFromURL(value) {
-  var match = new RegExp("/" + value + "/([^#/]*)").exec(window.location.href);
-  if (match == null) {
+
+function getRoomFromURL(v1) {
+  var v2 = new RegExp("/" + v1 + "/([^/]*)").exec(window.location.pathname);
+  if (v2 == null) {
     return null;
   }
-  return decodeURI(match[1]) || "";
+  var v3 = v2[1];
+  try {
+    v3 = decodeURIComponent(v3);
+  } catch (v1_1) {}
+  return newFnL40332(v3);
 }
+
+function newFnL40301(v1) {
+  return "/r/" + encodeURIComponent(v1);
+}
+
+var newVarL40304 = /[\s\u115F\u1160\u3164\uFFA0\u2800]/u;
+
+var newVarL40304_ = /[\p{Cc}\p{Cf}\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
+
+var newVarL40304__ = /\p{Extended_Pictographic}/u;
+
+var newVarL40304___ = /\p{Emoji_Modifier}/u;
+
+var newVarL40304____ = /[0-9#*]/;
+
+var newVarL40304_____ = 30;
+
+function newFnL40310(v1, v2, v3) {
+  var v4 = v1.codePointAt(0);
+  if (v4 === 8205) {
+    return !!v2 && !!v3 && newVarL40304__.test(v3) && (newVarL40304__.test(v2) || v2 === "️" || newVarL40304___.test(v2));
+  }
+  if (v4 === 65038 || v4 === 65039) {
+    return !!v2 && (newVarL40304__.test(v2) || newVarL40304____.test(v2) && v3 === "⃣");
+  }
+  if (v4 >= 917536 && v4 <= 917631) {
+    return !!v2 && (v2 === "🏴" || v2.codePointAt(0) >= 917536 && v2.codePointAt(0) <= 917631);
+  }
+  return false;
+}
+
+function newFnL40332(v1) {
+  if (v1 === undefined || v1 === null) {
+    return "";
+  }
+  var v2 = Array.from(String(v1).normalize("NFC"));
+  var v3 = "";
+  for (var v4 = 0; v4 < v2.length; v4++) {
+    var v5 = v2[v4];
+    if (v5 !== "﻿" && newVarL40304.test(v5)) {
+      v3 += " ";
+    } else {
+      if (!newVarL40304_.test(v5) || newFnL40310(v5, v2[v4 - 1], v2[v4 + 1])) {
+        v3 += v5;
+      }
+    }
+  }
+  return v3.trim().replace(/ +/g, "_").toLowerCase();
+}
+
+var newVarL40346 = /[\s\u115F\u1160\u3164\uFFA0\u2800\u17B4\u17B5\u180E]/u;
+
+var newVarL40346_ = /[\p{Cc}\p{Cf}\p{Cn}\u034F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
+
+var newVarL40346__ = /\p{M}/u;
+
+function newFnL40349(v1) {
+  if (v1 === undefined || v1 === null) {
+    return "";
+  }
+  var v2 = Array.from(String(v1).normalize("NFC"));
+  var v3 = [];
+  var v4 = 0;
+  for (var v5 = 0; v5 < v2.length; v5++) {
+    var v6 = v2[v5];
+    if (v6 !== "﻿" && newVarL40346.test(v6)) {
+      continue;
+    }
+    if (newVarL40346_.test(v6) && !newFnL40310(v6, v3[v3.length - 1], v2[v5 + 1])) {
+      continue;
+    }
+    if (!newVarL40346__.test(v6)) {
+      v4++;
+    }
+    v3.push(v6);
+  }
+  if (v4 > 0) {
+    return v3.join("");
+  } else {
+    return "";
+  }
+}
+
 function isIPv4(pv4) {
   return pv4.split(".").length == 4;
 }
+
 function randomInt(value, value2) {
   return Math.floor(Math.random() * (value2 - value + 1) + value);
 }
+
 function getLengthDescription(muteLength) {
   let permanentText;
   if (muteLength == 0) {
@@ -40125,6 +48260,7 @@ function getLengthDescription(muteLength) {
   }
   return permanentText;
 }
+
 function formatNumber(x, exponent = 2) {
   if (!isFinite(x)) {
     return 0;
@@ -40132,6 +48268,7 @@ function formatNumber(x, exponent = 2) {
   var value = Math.pow(10, exponent);
   return Math.round(x * value) / value;
 }
+
 function setCaretPosition(value, selectionEnd) {
   if (typeof value.selectionStart == "number") {
     value.selectionStart = value.selectionEnd = selectionEnd;
@@ -40142,6 +48279,7 @@ function setCaretPosition(value, selectionEnd) {
     textRange.select();
   }
 }
+
 function getCaretPosition(value) {
   var selectionStart = 0;
   if (document.selection) {
@@ -40154,6 +48292,15 @@ function getCaretPosition(value) {
   }
   return selectionStart;
 }
+
+function newFnL40450(v1, v2, v3 = 0, v4 = 0) {
+  if (typeof ImageData !== "undefined" && v2 instanceof ImageData) {
+    v1.putImageData(v2, v3, v4);
+  } else {
+    v1.drawImage(v2, v3, v4);
+  }
+}
+
 async function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -40162,74 +48309,79 @@ async function loadImage(src) {
     img.src = src;
   });
 }
+
 function toDownloadDataURL(str) {
   return str.replace("image/png", "image/octet-stream").replace("image/gif", "image/octet-stream");
 }
-function toPixelSteps(list = []) {
-  if (list.length < 2) {
-    return list.slice();
+
+function newFnL40469(v1 = []) {
+  if (v1.length < 2) {
+    return v1.slice();
   }
-  list = list.map(function (point) {
+  v1 = v1.map(function (v1_1) {
     return {
-      x: Math.round(point.x),
-      y: Math.round(point.y)
+      x: Math.round(v1_1.x),
+      y: Math.round(v1_1.y)
     };
   });
-  var list2 = [];
-  for (var i = 0; i < list.length - 1; i++) {
-    var point = list[i];
-    var point2 = list[i + 1];
-    list2.push({
-      x: point.x,
-      y: point.y
+  var v2 = [];
+  for (var v3 = 0; v3 < v1.length - 1; v3++) {
+    var v4 = v1[v3];
+    var v5 = v1[v3 + 1];
+    v2.push({
+      x: v4.x,
+      y: v4.y
     });
-    var dx = point2.x - point.x;
-    var dy = point2.y - point.y;
-    var value = Math.abs(dx);
-    var value2 = Math.abs(dy);
-    if (value > 0 || value2 > 0) {
-      var value3 = dx > 0 ? 1 : -1;
-      var value4 = dy > 0 ? 1 : -1;
-      var x = point.x;
-      var y = point.y;
-      while (x !== point2.x || y !== point2.y) {
-        var value5 = false;
-        var value6 = false;
-        if (x !== point2.x) {
-          value5 = true;
+    var v6 = v5.x - v4.x;
+    var v7 = v5.y - v4.y;
+    var v8 = Math.abs(v6);
+    var v9 = Math.abs(v7);
+    if (v8 > 0 || v9 > 0) {
+      var v10 = v6 > 0 ? 1 : -1;
+      var v11 = v7 > 0 ? 1 : -1;
+      var v12 = v4.x;
+      var v13 = v4.y;
+      while (v12 !== v5.x || v13 !== v5.y) {
+        var v14 = false;
+        var v15 = false;
+        if (v12 !== v5.x) {
+          v14 = true;
         }
-        if (y !== point2.y) {
-          value6 = true;
+        if (v13 !== v5.y) {
+          v15 = true;
         }
-        if (value5 && value6) {
-          var value7 = Math.abs(point2.x - x);
-          var value8 = Math.abs(point2.y - y);
-          if (value7 > value8) {
-            value6 = false;
-          } else if (value8 > value7) {
-            value5 = false;
+        if (v14 && v15) {
+          var v16 = Math.abs(v5.x - v12);
+          var v17 = Math.abs(v5.y - v13);
+          if (v16 > v17) {
+            v15 = false;
           } else {
-            value6 = false;
+            if (v17 > v16) {
+              v14 = false;
+            } else {
+              v15 = false;
+            }
           }
         }
-        if (value5) {
-          x += value3;
+        if (v14) {
+          v12 += v10;
         }
-        if (value6) {
-          y += value4;
+        if (v15) {
+          v13 += v11;
         }
-        if (x !== point2.x || y !== point2.y) {
-          list2.push({
-            x: x,
-            y: y
+        if (v12 !== v5.x || v13 !== v5.y) {
+          v2.push({
+            x: v12,
+            y: v13
           });
         }
       }
     }
   }
-  list2.push(list[list.length - 1]);
-  return list2;
+  v2.push(v1[v1.length - 1]);
+  return v2;
 }
+
 function usernameBadgeHtml(text, obj, flag = true, str = "") {
   obj = obj || {};
   var escaped = escapeHTML(text);
@@ -40260,6 +48412,7 @@ function usernameBadgeHtml(text, obj, flag = true, str = "") {
   }
   return html;
 }
+
 class UserPreferences {
   constructor(storage2 = null) {
     this.storage = storage2;
@@ -40352,6 +48505,37 @@ class UserPreferences {
     }
   }
 }
+
+var newVarL40620 = 64 * 1024 * 1024;
+
+var newVarL40620_ = 64 * 1024 * 1024;
+
+var newVarL40620__ = /^data:image\/(?:png|jpeg|gif|webp);base64,/;
+
+function newFnL40623(v1, v2) {
+  var v3 = new pako.Inflate();
+  var v4 = 0;
+  var v5 = [];
+  v3.onData = function (v1_1) {
+    v4 += v1_1.length;
+    if (v4 > v2) {
+      throw new Error("Layer inflates past " + v2 + " bytes");
+    }
+    v5.push(v1_1);
+  };
+  v3.push(v1, true);
+  if (v3.err) {
+    throw new Error(v3.msg || "inflate failed");
+  }
+  var v6 = new Uint8Array(v4);
+  var v7 = 0;
+  for (var v8 = 0; v8 < v5.length; v8++) {
+    v6.set(v5[v8], v7);
+    v7 += v5[v8].length;
+  }
+  return v6;
+}
+
 class Transfer {
   constructor(targetType, username, ttype, timestamp, sending = false) {
     this.targettype = targetType;
@@ -40374,7 +48558,7 @@ class Transfer {
   matches(targetType, username, ttype, timestamp) {
     return this.targettype == targetType && this.username == username && this.ttype == ttype && this.timestamp == timestamp;
   }
-  receive(layer, layerCount, position, max, x, y, width, height, rotation, item, compressed, checksum) {
+  receive(layer, layerCount, position, max, x, y, width, height, rotation, item, compressed, checksum, format) {
     if (!this.existsLayer(layer)) {
       this.addLayer(layer, x, y, width, height, rotation);
     }
@@ -40386,8 +48570,19 @@ class Transfer {
       if (checksum !== undefined) {
         this.layers[layerId].checksum = checksum;
       }
+      if (format !== undefined) {
+        this.layers[layerId].format = format;
+      }
       if (!this.layers[layerId].dataChunks) {
         this.layers[layerId].dataChunks = [];
+        this.layers[layerId].dataLength = 0;
+      }
+      item = typeof item === "string" ? item : "";
+      this.layers[layerId].dataLength += item.length;
+      if (this.layers[layerId].dataLength > newVarL40620) {
+        delete this.layers[layerId].dataChunks;
+        this.fail();
+        return;
       }
       this.layers[layerId].dataChunks.push(item);
       this.layers[layerId].position = position;
@@ -40396,21 +48591,35 @@ class Transfer {
       if (this.layers[layerId].position == this.layers[layerId].max) {
         this.layers[layerId].data = this.layers[layerId].dataChunks.join("");
         delete this.layers[layerId].dataChunks;
-        if (this.layers[layerId].compressed && typeof pako !== "undefined") {
-          try {
-            var from = Uint8Array.from(atob(this.layers[layerId].data), str => str.charCodeAt(0));
-            if (this.layers[layerId].checksum) {
-              var crc32 = this.calculateCRC32(from);
-              if (crc32 !== this.layers[layerId].checksum) {
-                throw new Error("Checksum mismatch: data corrupted during transfer");
+        if (this.layers[layerId].format == "url") {} else {
+          if (this.layers[layerId].compressed && typeof pako !== "undefined") {
+            try {
+              var from = Uint8Array.from(atob(this.layers[layerId].data), str => str.charCodeAt(0));
+              if (this.layers[layerId].checksum) {
+                var crc32 = this.calculateCRC32(from);
+                if (crc32 !== this.layers[layerId].checksum) {
+                  throw new Error("Checksum mismatch: data corrupted during transfer");
+                }
               }
+              var ungzip = newFnL40623(from, newVarL40620_);
+              this.layers[layerId].data = this.uint8ArrayToBase64(ungzip);
+            } catch (error) {
+              this.fail();
+              return;
             }
-            var ungzip = pako.ungzip(from);
-            this.layers[layerId].data = this.uint8ArrayToBase64(ungzip);
+          }
+        }
+        if (this.layers[layerId].format != "url") {
+          try {
+            this.layers[layerId].data = atob(this.layers[layerId].data);
           } catch (error) {
             this.fail();
             return;
           }
+        }
+        if (!newVarL40620__.test(this.layers[layerId].data)) {
+          this.fail();
+          return;
         }
         $(this).triggerHandler(new transferLayerCompleteEvent(this.targettype, this.username, this.ttype, this.timestamp, layer, this.layers[layerId].x, this.layers[layerId].y, this.layers[layerId].width, this.layers[layerId].height, this.layers[layerId].rotation, this.mask, this.layers[layerId].data).getEvent());
         if (this.layers.length == layerCount) {
@@ -40431,6 +48640,42 @@ class Transfer {
       self.fail();
     }, self.secTimeout * 1000);
   }
+  addImage(i, x, y, width, height, rotation, dataUrl) {
+    if (!this.existsLayer(i)) {
+      this.addLayer(i, x, y, width, height, rotation);
+    }
+    var layer = this.layers[this.getLayerId(i)];
+    layer.data = dataUrl;
+    layer.max = Math.ceil(dataUrl.length / this.maxLength);
+    layer.compressed = false;
+    layer.checksum = null;
+    layer.format = "url";
+  }
+  static encode(canvas) {
+    return new Promise(function (resolve) {
+      var fallback = function () {
+        resolve(canvas.toDataURL("image/png"));
+      };
+      if (!canvas.toBlob || typeof FileReader === "undefined") {
+        fallback();
+        return;
+      }
+      canvas.toBlob(function (blob) {
+        if (!blob) {
+          fallback();
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          resolve(reader.result);
+        };
+        reader.onerror = fallback;
+        reader.readAsDataURL(blob);
+      }, "image/png");
+    });
+  }
+  // Mod: the 13.5.11 path (gzipped base64 of the data URL), kept for mod callers such as
+  // mirror-images.js. 13.5.12 receivers still accept it (the non-"url" format).
   addData(i, x, y, width, height, rotation, base64) {
     if (!this.existsLayer(i)) {
       this.addLayer(i, x, y, width, height, rotation);
@@ -40478,7 +48723,9 @@ class Transfer {
       if (imageData.position <= imageData.max) {
         var data = imageData.data.substr((imageData.position - 1) * this.maxLength, this.maxLength);
         var checksum = imageData.position === 1 ? imageData.checksum : undefined;
-        $(this).triggerHandler(new transferChunkReadyEvent(this.targettype, this.username, this.ttype, this.timestamp, imageData.number, this.layers.length, imageData.position, imageData.max, imageData.x, imageData.y, imageData.width, imageData.height, imageData.rotation, data, imageData.compressed, checksum).getEvent());
+        var chunkEvent = new transferChunkReadyEvent(this.targettype, this.username, this.ttype, this.timestamp, imageData.number, this.layers.length, imageData.position, imageData.max, imageData.x, imageData.y, imageData.width, imageData.height, imageData.rotation, data, imageData.compressed, checksum).getEvent();
+        chunkEvent.format = imageData.format;
+        $(this).triggerHandler(chunkEvent);
         if (imageData.position == imageData.max) {
           this.currentLayerId++;
         }
@@ -40540,15 +48787,20 @@ class Transfer {
     return crcTable;
   }
 }
+
 function rejectTransfer(value) {
   var transfer = room.findTransfer(value.targettype, value.from, value.ttype, value.timestamp);
   if (transfer) {
     transfer.fail();
   }
 }
+
 function processTransfer(value) {
   var transfer = room.findTransfer(value.targettype, value.from, value.ttype, value.timestamp);
   if (!transfer && value.firstPart) {
+    if (value.targettype == "BROADCAST") {
+      room.board.beforeDamage(null, "transfer:" + value.from);
+    }
     transfer = new Transfer(value.targettype, value.from, value.ttype, value.timestamp);
     if (value.mask) {
       transfer.addMask(value.mask);
@@ -40589,7 +48841,7 @@ function processTransfer(value) {
           transfer.previewCreated = true;
         }
       }
-      transfer.receive(value.layer, value.layerCount, value.position, value.max, value.x, value.y, value.width, value.height, value.rotation, value.chunk, value.compressed, value.checksum);
+      transfer.receive(value.layer, value.layerCount, value.position, value.max, value.x, value.y, value.width, value.height, value.rotation, value.chunk, value.compressed, value.checksum, value.format);
     }
     if (value.targettype != "BROADCAST" && transfer != null && !transfer.completed) {
       var message = {
@@ -40614,6 +48866,7 @@ function processTransfer(value) {
     socket.send(message, true);
   }
 }
+
 function transferFail(user) {
   if (UI.topbar.progressBar.getName() == user.username + "," + user.ttype + "," + user.timestamp) {
     UI.topbar.progressBar.hide();
@@ -40651,6 +48904,7 @@ function transferFail(user) {
   }
   room.deleteTransfer(user.username, user.ttype, user.timestamp);
 }
+
 function transferComplete(user) {
   if (UI.topbar.progressBar.getName() == user.username + "," + user.ttype + "," + user.timestamp) {
     UI.topbar.progressBar.setProgress(100);
@@ -40664,10 +48918,10 @@ function transferComplete(user) {
     if (!user.fullboard) {
       value = "events.txtPartialUndo";
     }
-    UI.chatDialog.registerEvent(textManager.getString(value, user.username, false));
+    UI.chatDialog.registerEvent(textManager.getString(value, escapeHTML(String(user.username)), false));
     room.deleteTransfer(user.username, user.ttype, user.timestamp);
   } else if (user.ttype == "sync") {
-    UI.chatDialog.registerEvent(textManager.getString("events.txtSync", user.username, false));
+    UI.chatDialog.registerEvent(textManager.getString("events.txtSync", escapeHTML(String(user.username)), false));
     var transfer = room.findTransfer(user.targettype, user.username, user.ttype, user.timestamp);
     var promise = transfer && transfer.layerDataPromises.length > 0 ? Promise.all(transfer.layerDataPromises) : Promise.resolve();
     promise.then(function () {
@@ -40693,7 +48947,7 @@ function transferComplete(user) {
     });
     room.deleteTransfer(user.username, user.ttype, user.timestamp);
   } else if (user.ttype == "load") {
-    UI.chatDialog.registerEvent(textManager.getString("events.txtLoad", user.username, false));
+    UI.chatDialog.registerEvent(textManager.getString("events.txtLoad", escapeHTML(String(user.username)), false));
     room.deleteTransfer(user.username, user.ttype, user.timestamp);
   } else {
     room.deleteTransfer(user.username, user.ttype, user.timestamp);
@@ -40702,6 +48956,7 @@ function transferComplete(user) {
     $(UI).triggerHandler(new firstSyncEndedEvent(user.username, false).getEvent());
   }
 }
+
 function transferLayerComplete(user) {
   if (user.ttype == "undo") {
     if (user.mask && user.mask.length > 0) {
@@ -40712,7 +48967,7 @@ function transferLayerComplete(user) {
   } else if (user.ttype == "sync") {
     room.board.clearLayer(user.layer, -1);
   }
-  var putLayerData = room.board.putLayerData(user.layer, atob(user.chunk), user.x, user.y, null, null, user.rotation);
+  var putLayerData = room.board.putLayerData(user.layer, user.chunk, user.x, user.y, null, null, user.rotation);
   if (user.ttype == "sync" && putLayerData) {
     var transfer = room.findTransfer(user.targettype, user.username, user.ttype, user.timestamp);
     if (transfer) {
@@ -40720,6 +48975,7 @@ function transferLayerComplete(user) {
     }
   }
 }
+
 function transferProgress(user) {
   var ratio = 100 / user.layerCount;
   var value = ratio / user.max * (user.max - user.position);
@@ -40734,59 +48990,66 @@ function transferProgress(user) {
     $(UI).triggerHandler(new firstSyncProgressEvent(user.username, progress).getEvent());
   }
 }
-function sendChunk(user) {
-  var message = {
-    command: user.targettype == "BROADCAST" ? "IMG" : "DIRECT",
-    targettype: user.targettype,
-    target: user.username,
+
+function sendChunk(v1) {
+  var v2 = {
+    command: v1.targettype == "BROADCAST" ? "IMG" : "DIRECT",
+    targettype: v1.targettype,
+    target: v1.username,
     action: "PARTIAL",
-    ttype: user.ttype,
-    timestamp: user.timestamp
+    ttype: v1.ttype,
+    timestamp: v1.timestamp
   };
-  if (user.type == "transferStart") {
-    message.firstPart = true;
-    if (user.mask.length > 0) {
-      message.mask = user.mask;
+  if (v1.type == "transferStart") {
+    v2.firstPart = true;
+    if (v1.mask.length > 0) {
+      v2.mask = v1.mask;
     }
-    if (user.thumb) {
-      message.thumb = user.thumb;
+    if (v1.thumb) {
+      v2.thumb = v1.thumb;
     }
-    if (user.x !== undefined) {
-      message.x = user.x;
+    if (v1.x !== undefined) {
+      v2.x = v1.x;
     }
-    if (user.y !== undefined) {
-      message.y = user.y;
+    if (v1.y !== undefined) {
+      v2.y = v1.y;
     }
-    if (user.width !== undefined) {
-      message.width = user.width;
+    if (v1.width !== undefined) {
+      v2.width = v1.width;
     }
-    if (user.height !== undefined) {
-      message.height = user.height;
+    if (v1.height !== undefined) {
+      v2.height = v1.height;
     }
-    if (user.rotation !== undefined) {
-      message.rotation = user.rotation;
+    if (v1.rotation !== undefined) {
+      v2.rotation = v1.rotation;
     }
-    if (user.layerCount !== undefined) {
-      message.layerCount = user.layerCount;
+    if (v1.layerCount !== undefined) {
+      v2.layerCount = v1.layerCount;
     }
   } else {
-    message.layer = user.layer;
-    message.layerCount = user.layerCount;
-    message.position = user.position;
-    message.max = user.max;
-    message.x = user.x;
-    message.y = user.y;
-    message.width = user.width;
-    message.height = user.height;
-    message.rotation = user.rotation;
-    message.chunk = user.chunk;
-    message.compressed = user.compressed;
-    if (user.checksum !== undefined) {
-      message.checksum = user.checksum;
+    v2.layer = v1.layer;
+    v2.layerCount = v1.layerCount;
+    v2.position = v1.position;
+    v2.max = v1.max;
+    v2.x = v1.x;
+    v2.y = v1.y;
+    v2.width = v1.width;
+    v2.height = v1.height;
+    v2.rotation = v1.rotation;
+    v2.chunk = v1.chunk;
+    v2.compressed = v1.compressed;
+    if (v1.checksum !== undefined) {
+      if (v1.checksum !== null) {
+        v2.checksum = v1.checksum;
+      }
+    }
+    if (v1.format) {
+      v2.format = v1.format;
     }
   }
-  socket.send(message, true);
+  socket.send(v2, true);
 }
+
 class TransferLayer {
   constructor(number, position, max, x, y, width, height, rotation, data) {
     this.number = number;
@@ -40802,6 +49065,7 @@ class TransferLayer {
     this.checksum = null;
   }
 }
+
 class TransferPreviewManager {
   constructor(container) {
     this.container = container;
@@ -40875,6 +49139,7 @@ class TransferPreviewManager {
     return value + "-" + value2 + "-" + value3 + "-" + value4;
   }
 }
+
 class LocalStorage {
   constructor(name) {
     this.cid;
@@ -41049,6 +49314,7 @@ class LocalStorage {
     link.remove();
   }
 }
+
 class AdvancedCanvas {
   constructor(width, height) {
     this.width = width;
@@ -41192,17 +49458,21 @@ class AdvancedCanvas {
       alpha: 1,
       blur: 0
     });
-    var self = this;
-    return loadImage(this.getData()).then(function (img) {
-      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      ctx.save();
-      ctx.translate(ctx.canvas.width / 2, ctx.canvas.height / 2);
-      ctx.scale(flag ? -1 : 1, value ? -1 : 1);
-      self.drawImage(img, -ctx.canvas.width / 2, -ctx.canvas.height / 2, ctx.canvas.width, ctx.canvas.height);
-      ctx.restore();
-      self.clearCanvasProperties();
-      return "ok";
-    });
+    var width = ctx.canvas.width;
+    var height = ctx.canvas.height;
+    var copy = document.createElement("canvas");
+    copy.width = width;
+    copy.height = height;
+    copy.getContext("2d").drawImage(ctx.canvas, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(flag ? -1 : 1, value ? -1 : 1);
+    this.drawImage(copy, -width / 2, -height / 2, width, height);
+    ctx.restore();
+    this.clearCanvasProperties();
+    copy.width = copy.height = 0;
+    return Promise.resolve("ok");
   }
   blur(key = 1) {
     var blurMulTable = AdvancedCanvas.blurMulTable;
@@ -41374,55 +49644,55 @@ class AdvancedCanvas {
         if (globalCompositeOperation == "normal") {
           globalCompositeOperation = "source-over";
         }
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.globalCompositeOperation != globalCompositeOperation) {
           ctx.globalCompositeOperation = globalCompositeOperation;
         }
       } else if (key == "alpha") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.globalAlpha != globalCompositeOperation) {
           ctx.globalAlpha = globalCompositeOperation;
         }
       } else if (key == "blur") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
-          if (globalCompositeOperation == 0) {
-            ctx.filter = "none";
-          } else {
-            ctx.filter = "blur(" + globalCompositeOperation + "px)";
-          }
+        var filter = globalCompositeOperation == 0 ? "none" : "blur(" + globalCompositeOperation + "px)";
+        if (ctx.filter != filter) {
+          ctx.filter = filter;
         }
       } else if (key == "linedash") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
-          ctx.setLineDash(globalCompositeOperation);
+        var lineDash = ctx.getLineDash();
+        if (Array.isArray(globalCompositeOperation)) {
+          if (lineDash.length != globalCompositeOperation.length || lineDash.some((dash, index) => dash != globalCompositeOperation[index])) {
+            ctx.setLineDash(globalCompositeOperation);
+          }
         }
       } else if (key == "linejoin") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.lineJoin != globalCompositeOperation) {
           ctx.lineJoin = globalCompositeOperation;
         }
       } else if (key == "linecap") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.lineCap != globalCompositeOperation) {
           ctx.lineCap = globalCompositeOperation;
         }
       } else if (key == "linewidth") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.lineWidth != globalCompositeOperation) {
           ctx.lineWidth = globalCompositeOperation;
         }
       } else if (key == "strokestyle") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.strokeStyle != globalCompositeOperation) {
           ctx.strokeStyle = globalCompositeOperation;
         }
       } else if (key == "fillstyle") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.fillStyle != globalCompositeOperation) {
           ctx.fillStyle = globalCompositeOperation;
         }
       } else if (key == "font") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.font != globalCompositeOperation) {
           ctx.font = globalCompositeOperation;
         }
       } else if (key == "textbaseline") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.textBaseline != globalCompositeOperation) {
           ctx.textBaseline = globalCompositeOperation;
         }
       } else if (key == "linedashoffset") {
-        if (this.getCanvasProperty(key) != globalCompositeOperation) {
+        if (ctx.lineDashOffset != globalCompositeOperation) {
           ctx.lineDashOffset = globalCompositeOperation;
         }
       }
@@ -41437,6 +49707,41 @@ class AdvancedCanvas {
   }
   clearCSSProperties() {
     this.currentCSSProperties = {};
+  }
+  resetState() {
+    var ctx = this.getContext();
+    if (ctx) {
+      for (var i = 0; i < 16; i++) {
+        ctx.restore();
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.filter = "none";
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "low";
+      ctx.strokeStyle = "#000000";
+      ctx.fillStyle = "#000000";
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = "rgba(0, 0, 0, 0)";
+      ctx.lineWidth = 1;
+      ctx.lineCap = "butt";
+      ctx.lineJoin = "miter";
+      ctx.miterLimit = 10;
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+      ctx.font = "10px sans-serif";
+      ctx.textAlign = "start";
+      ctx.textBaseline = "alphabetic";
+      ctx.direction = "inherit";
+      ctx.beginPath();
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    }
+    this.canvas.removeAttr("style");
+    this.clearCanvasProperties();
+    this.clearCSSProperties();
   }
   setCSSProperties(value = {}) {
     for (var key in value) {
@@ -41471,15 +49776,16 @@ class AdvancedCanvas {
 }
 AdvancedCanvas.blurMulTable = [1, 57, 41, 21, 203, 34, 97, 73, 227, 91, 149, 62, 105, 45, 39, 137, 241, 107, 3, 173, 39, 71, 65, 238, 219, 101, 187, 87, 81, 151, 141, 133, 249, 117, 221, 209, 197, 187, 177, 169, 5, 153, 73, 139, 133, 127, 243, 233, 223, 107, 103, 99, 191, 23, 177, 171, 165, 159, 77, 149, 9, 139, 135, 131, 253, 245, 119, 231, 224, 109, 211, 103, 25, 195, 189, 23, 45, 175, 171, 83, 81, 79, 155, 151, 147, 9, 141, 137, 67, 131, 129, 251, 123, 30, 235, 115, 113, 221, 217, 53, 13, 51, 50, 49, 193, 189, 185, 91, 179, 175, 43, 169, 83, 163, 5, 79, 155, 19, 75, 147, 145, 143, 35, 69, 17, 67, 33, 65, 255, 251, 247, 243, 239, 59, 29, 229, 113, 111, 219, 27, 213, 105, 207, 51, 201, 199, 49, 193, 191, 47, 93, 183, 181, 179, 11, 87, 43, 85, 167, 165, 163, 161, 159, 157, 155, 77, 19, 75, 37, 73, 145, 143, 141, 35, 138, 137, 135, 67, 33, 131, 129, 255, 63, 250, 247, 61, 121, 239, 237, 117, 29, 229, 227, 225, 111, 55, 109, 216, 213, 211, 209, 207, 205, 203, 201, 199, 197, 195, 193, 48, 190, 47, 93, 185, 183, 181, 179, 178, 176, 175, 173, 171, 85, 21, 167, 165, 41, 163, 161, 5, 79, 157, 78, 154, 153, 19, 75, 149, 74, 147, 73, 144, 143, 71, 141, 140, 139, 137, 17, 135, 134, 133, 66, 131, 65, 129, 1];
 AdvancedCanvas.blurShgTable = [0, 9, 10, 10, 14, 12, 14, 14, 16, 15, 16, 15, 16, 15, 15, 17, 18, 17, 12, 18, 16, 17, 17, 19, 19, 18, 19, 18, 18, 19, 19, 19, 20, 19, 20, 20, 20, 20, 20, 20, 15, 20, 19, 20, 20, 20, 21, 21, 21, 20, 20, 20, 21, 18, 21, 21, 21, 21, 20, 21, 17, 21, 21, 21, 22, 22, 21, 22, 22, 21, 22, 21, 19, 22, 22, 19, 20, 22, 22, 21, 21, 21, 22, 22, 22, 18, 22, 22, 21, 22, 22, 23, 22, 20, 23, 22, 22, 23, 23, 21, 19, 21, 21, 21, 23, 23, 23, 22, 23, 23, 21, 23, 22, 23, 18, 22, 23, 20, 22, 23, 23, 23, 21, 22, 20, 22, 21, 22, 24, 24, 24, 24, 24, 22, 21, 24, 23, 23, 24, 21, 24, 23, 24, 22, 24, 24, 22, 24, 24, 22, 23, 24, 24, 24, 20, 23, 22, 23, 24, 24, 24, 24, 24, 24, 24, 23, 21, 23, 22, 23, 24, 24, 24, 22, 24, 24, 24, 23, 22, 24, 24, 25, 23, 25, 25, 23, 24, 25, 25, 24, 22, 25, 25, 25, 24, 23, 24, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 23, 25, 23, 24, 25, 25, 25, 25, 25, 25, 25, 25, 25, 24, 22, 25, 25, 23, 25, 25, 20, 24, 25, 24, 25, 25, 22, 24, 25, 24, 25, 24, 25, 25, 24, 25, 25, 25, 25, 22, 25, 25, 25, 24, 25, 24, 25, 18];
+
 class Layer {
-  constructor(number, width, height, className = "board", zIndex = null) {
-    this.number = number;
+  constructor(v1_1, v1_2, v1_3, v1_4 = "board", v1_5 = null) {
+    this.number = v1_1;
     this.locked = false;
     this.visible = true;
-    this.advCanvas = new AdvancedCanvas(width, height);
-    this.advCanvas.canvas.addClass(className);
-    if (zIndex != null) {
-      this.advCanvas.canvas.css("z-index", zIndex);
+    this.advCanvas = new AdvancedCanvas(v1_2, v1_3);
+    this.advCanvas.canvas.addClass(v1_4);
+    if (v1_5 != null) {
+      this.advCanvas.canvas.css("z-index", v1_5);
     }
   }
   getCanvas() {
@@ -41494,19 +49800,19 @@ class Layer {
   getOffset() {
     return this.advCanvas.canvas.offset();
   }
-  putData(value, value2 = 0, value3 = 0, value4 = null, value5 = null, value6 = 0) {
-    return this.advCanvas.putData(value, value2, value3, value4, value5, value6);
+  putData(v1_1, v1_2 = 0, v1_3 = 0, v1_4 = null, v1_5 = null, v1_6 = 0) {
+    return this.advCanvas.putData(v1_1, v1_2, v1_3, v1_4, v1_5, v1_6);
   }
-  clear(fillStyle = -1, x = 0, y = 0, width = null, height = null) {
-    this.advCanvas.clear(fillStyle, x, y, width, height);
+  clear(v1_1 = -1, v1_2 = 0, v1_3 = 0, v1_4 = null, v1_5 = null) {
+    this.advCanvas.clear(v1_1, v1_2, v1_3, v1_4, v1_5);
     $(this).triggerHandler(new layerClearedEvent(this.number).getEvent());
   }
-  clearMask(value, value2 = -1) {
-    this.advCanvas.clearMask(value, value2);
+  clearMask(v1_1, v1_2 = -1) {
+    this.advCanvas.clearMask(v1_1, v1_2);
   }
-  flip(flag = true, value = false) {
-    this.advCanvas.flip(flag, value);
-    $(self).triggerHandler(new layerFlippedEvent(self.number).getEvent());
+  flip(v1_1 = true, v1_2 = false) {
+    this.advCanvas.flip(v1_1, v1_2);
+    $(this).triggerHandler(new layerFlippedEvent(this.number).getEvent());
   }
   show() {
     this.advCanvas.canvas.show();
@@ -41518,9 +49824,10 @@ class Layer {
   }
   toggle() {
     this.advCanvas.canvas.toggle();
+    this.visible = !this.visible;
   }
   isVisible() {
-    return this.advCanvas.canvas.is(":visible");
+    return this.visible;
   }
   lock() {
     this.locked = true;
@@ -41532,13 +49839,16 @@ class Layer {
     this.advCanvas.remove();
   }
 }
+
 window.updateUndoSteps = function (steps) {
   // Update the current board instance if it exists
   if (room?.board) {
     room.board.maxUndoSteps = steps;
   }
 };
+
 var positionAwareRotation = localStorage.getItem("positionAwareRotation") === "true";
+
 class Board {
   constructor(boardContainer, width, height, nLayers, backgroundColor, bottomTransparency) {
     this.canvasWidth;
@@ -41555,8 +49865,6 @@ class Board {
     this.gridVisible = false;
     this.gridRows = 0;
     this.gridCols = 0;
-    this.onion;
-    this.onionSkin = false;
     this.scale = 0;
     this.rotation = 0;
     // Check if smallerZoomStep is enabled
@@ -42680,16 +50988,6 @@ class Board {
     this.canvasContainer.append(layer.advCanvas.canvas);
     this.clearLayer(currentLayer);
   }
-  onionSkin(imageData) {
-    if (this.onionSkin) {
-      this.onion.putImageData(imageData);
-    }
-  }
-  changeOnionSkinOpacity(opacity) {
-    if (this.onionSkin) {
-      $(this.onion.canvas).css("opacity", opacity);
-    }
-  }
   createLayers() {
     this.grid = new AdvancedCanvas(this.canvasWidth, this.canvasHeight);
     this.grid.canvas.addClass("canvasGrid noMouseInteraction");
@@ -42697,11 +50995,6 @@ class Board {
     this.canvasContainer.append(this.grid.canvas);
     if (this.gridVisible && this.gridRows > 0 && this.gridCols > 0) {
       this.drawGrid(this.gridRows, this.gridCols);
-    }
-    if (this.onionSkin) {
-      this.onion = new AdvancedCanvas(this.canvasWidth, this.canvasHeight);
-      this.onion.canvas.addClass("canvasOnion noMouseInteraction");
-      this.canvasContainer.append(this.onion.canvas);
     }
     for (var i = 0; i < this.nLayers; i++) {
       this.addLayer(i);
@@ -42716,10 +51009,6 @@ class Board {
     this.layers = [];
     this.canvasContainer.find("canvas.board").remove();
     this.canvasContainer.find("canvas.canvasGrid").remove();
-    if (this.onionSkin) {
-      this.canvasContainer.find("canvas.canvasOnion").remove();
-      this.onion.remove();
-    }
     if (this.grid) {
       this.grid.remove();
     }
@@ -42766,6 +51055,12 @@ class Board {
   }
   offset() {
     return this.canvasContainer.offset();
+  }
+  beforeDamage(layers, source) {
+    $(this).triggerHandler(jQuery.Event("beforeDamage", {
+      layers: layers,
+      source: source
+    }));
   }
   layerChanged(layer, immediate = false) {
     $(this).triggerHandler(new layerChangedEvent(layer, immediate).getEvent());
@@ -42839,7 +51134,8 @@ class Board {
         ctx2.clearRect(0, 0, ctx2.canvas.width, ctx2.canvas.height);
         ctx3.clearRect(0, 0, ctx3.canvas.width, ctx3.canvas.height);
         self.layers[layer].advCanvas.setCanvasProperties({
-          blendmode: "normal"
+          blendmode: "normal",
+          blur: 0
         });
         let globalAlpha = ctx3.globalAlpha;
         ctx3.globalAlpha = 1;
@@ -43038,6 +51334,7 @@ class Board {
     }
   }
 }
+
 class Cursor {
   constructor(surface) {
     this.surface = surface;
@@ -43046,8 +51343,18 @@ class Cursor {
     this.size;
     this.pressure = 1;
     this.subPointerVisible = true;
+    this.visible = true;
+    this.drawnSize = null;
+    this.drawnPressure = null;
+    this.drawnPosition = null;
+    this.position = null;
+    this.positionFrame = null;
     this.labelOffset = new Point(5, -5);
     this.graphic = $("<div />").addClass("cursor");
+    this.graphic.css({
+      left: 0,
+      top: 0
+    });
     if (this.surface.isMyself) {
       this.graphic.addClass("myself");
     }
@@ -43142,43 +51449,71 @@ class Cursor {
   getUsername() {
     this.label.html();
   }
-  setUsername(html) {
-    this.label.html(html);
+  setUsername(username) {
+    this.label.text(username == null ? "" : String(username));
   }
   update(x, y, height, pressure) {
-    this.graphic.css({
-      left: x - height / 2,
-      top: y - height / 2
-    });
-    this.pointer.css({
-      width: height + "px",
-      height: height + "px"
-    });
-    var width = height * pressure;
-    this.subPointer.css({
-      left: (height - width) / 2 + "px",
-      top: (height - width) / 2 + "px",
-      width: width + "px",
-      height: width + "px"
-    });
-    this.label.css({
-      left: this.labelOffset.x + height / 2 + "px",
-      top: this.labelOffset.y + height / 2 + "px"
-    });
+    if (pressure === undefined) {
+      pressure = this.pressure;
+    }
+    if (isFinite(height) && (height !== this.drawnSize || pressure !== this.drawnPressure)) {
+      this.drawnSize = height;
+      this.drawnPressure = pressure;
+      this.pointer.css({
+        width: height + "px",
+        height: height + "px"
+      });
+      var width = height * pressure;
+      if (isFinite(width)) {
+        this.subPointer.css({
+          left: (height - width) / 2 + "px",
+          top: (height - width) / 2 + "px",
+          width: width + "px",
+          height: width + "px"
+        });
+      }
+      this.label.css({
+        left: this.labelOffset.x + height / 2 + "px",
+        top: this.labelOffset.y + height / 2 + "px"
+      });
+    }
+    var left = x - height / 2;
+    var top = y - height / 2;
+    if (!isFinite(left) || !isFinite(top)) {
+      return;
+    }
+    this.position = "translate(" + left + "px, " + top + "px) translateZ(0)";
+    if (this.positionFrame === null && this.position !== this.drawnPosition) {
+      var self = this;
+      this.positionFrame = requestAnimationFrame(function () {
+        self.positionFrame = null;
+        if (self.position !== self.drawnPosition) {
+          self.graphic[0].style.transform = self.position;
+          self.drawnPosition = self.position;
+        }
+      });
+    }
   }
   isVisible() {
-    return this.label.is(":visible");
+    return this.visible && this.graphic[0].style.display !== "none" && !this.graphic[0].classList.contains("uploading");
   }
   show() {
     this.graphic.show();
+    this.visible = true;
   }
   hide() {
     this.graphic.hide();
+    this.visible = false;
   }
   delete() {
+    if (this.positionFrame !== null) {
+      cancelAnimationFrame(this.positionFrame);
+      this.positionFrame = null;
+    }
     this.graphic.remove();
   }
 }
+
 class FMEvent {
   constructor() {
     this.event = null;
@@ -43187,6 +51522,7 @@ class FMEvent {
     return this.event;
   }
 }
+
 class checkboxChangeEvent extends FMEvent {
   constructor(checked) {
     super();
@@ -43194,6 +51530,7 @@ class checkboxChangeEvent extends FMEvent {
     this.event.checked = checked;
   }
 }
+
 class checkboxChangedEvent extends FMEvent {
   constructor(checked) {
     super();
@@ -43201,18 +51538,21 @@ class checkboxChangedEvent extends FMEvent {
     this.event.checked = checked;
   }
 }
+
 class buttonClickedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("buttonClicked");
   }
 }
+
 class contentChangedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("contentChanged");
   }
 }
+
 class listChangedEvent extends FMEvent {
   constructor(value) {
     super();
@@ -43220,6 +51560,7 @@ class listChangedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class sliderChangeEvent extends FMEvent {
   constructor(value, oldValue = null) {
     super();
@@ -43228,6 +51569,7 @@ class sliderChangeEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class sliderChangedEvent extends FMEvent {
   constructor(value, oldValue = null) {
     super();
@@ -43236,6 +51578,7 @@ class sliderChangedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class sliderCheckChangeEvent extends FMEvent {
   constructor(value, oldValue = null) {
     super();
@@ -43244,6 +51587,7 @@ class sliderCheckChangeEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class sliderCheckChangedEvent extends FMEvent {
   constructor(value, oldValue = null) {
     super();
@@ -43252,6 +51596,7 @@ class sliderCheckChangedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class sliderMovedEvent extends FMEvent {
   constructor(value, oldValue = null) {
     super();
@@ -43260,6 +51605,7 @@ class sliderMovedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class transferStartEvent extends FMEvent {
   constructor(targetType, username, ttype, timestamp, mask, layerCount) {
     super();
@@ -43272,6 +51618,7 @@ class transferStartEvent extends FMEvent {
     this.event.layerCount = layerCount;
   }
 }
+
 class slateUseChangedEvent extends FMEvent {
   constructor(inUse) {
     super();
@@ -43279,6 +51626,7 @@ class slateUseChangedEvent extends FMEvent {
     this.event.inUse = inUse;
   }
 }
+
 class uploadModeChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43286,6 +51634,7 @@ class uploadModeChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class transferLayerCompleteEvent extends FMEvent {
   constructor(targetType, username, ttype, timestamp, layer, x, y, width, height, rotation, mask, chunk) {
     super();
@@ -43304,6 +51653,7 @@ class transferLayerCompleteEvent extends FMEvent {
     this.event.chunk = chunk;
   }
 }
+
 class transferCompleteEvent extends FMEvent {
   constructor(targetType, username, ttype, timestamp, fullBoard) {
     super();
@@ -43315,6 +51665,7 @@ class transferCompleteEvent extends FMEvent {
     this.event.fullboard = fullBoard;
   }
 }
+
 class transferProgressEvent extends FMEvent {
   constructor(targetType, username, ttype, timestamp, layerPos, layerCount, position, max) {
     super();
@@ -43329,6 +51680,7 @@ class transferProgressEvent extends FMEvent {
     this.event.max = max;
   }
 }
+
 class transferFailEvent extends FMEvent {
   constructor(targetType, username, ttype, timestamp) {
     super();
@@ -43339,6 +51691,7 @@ class transferFailEvent extends FMEvent {
     this.event.timestamp = timestamp;
   }
 }
+
 class transferChunkReadyEvent extends FMEvent {
   constructor(targetType, username, ttype, timestamp, layer, layerCount, position, max, x, y, width, height, rotation, chunk, compressed, checksum) {
     super();
@@ -43361,6 +51714,7 @@ class transferChunkReadyEvent extends FMEvent {
     this.event.checksum = checksum;
   }
 }
+
 class usernameChangedEvent extends FMEvent {
   constructor(newName, oldName) {
     super();
@@ -43369,6 +51723,7 @@ class usernameChangedEvent extends FMEvent {
     this.event.newname = newName;
   }
 }
+
 class statusChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43376,6 +51731,7 @@ class statusChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class rankChangedEvent extends FMEvent {
   constructor(rank) {
     super();
@@ -43383,6 +51739,7 @@ class rankChangedEvent extends FMEvent {
     this.event.rank = rank;
   }
 }
+
 class connectionIssueChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43390,6 +51747,7 @@ class connectionIssueChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class muteChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43397,6 +51755,7 @@ class muteChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class muteTimerStartedEvent extends FMEvent {
   constructor(time) {
     super();
@@ -43404,6 +51763,7 @@ class muteTimerStartedEvent extends FMEvent {
     this.event.time = time;
   }
 }
+
 class silenceChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43411,6 +51771,7 @@ class silenceChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class ignoreChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43418,6 +51779,7 @@ class ignoreChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class userIgnoredEvent extends FMEvent {
   constructor(username) {
     super();
@@ -43425,6 +51787,7 @@ class userIgnoredEvent extends FMEvent {
     this.event.username = username;
   }
 }
+
 class userUnignoredEvent extends FMEvent {
   constructor(username) {
     super();
@@ -43432,6 +51795,7 @@ class userUnignoredEvent extends FMEvent {
     this.event.username = username;
   }
 }
+
 class inactiveChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43439,6 +51803,7 @@ class inactiveChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class drawingActivityChangedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43446,6 +51811,7 @@ class drawingActivityChangedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class inputDeviceChangedEvent extends FMEvent {
   constructor(inputDevice) {
     super();
@@ -43453,6 +51819,7 @@ class inputDeviceChangedEvent extends FMEvent {
     this.event.inputDevice = inputDevice;
   }
 }
+
 class scaleChangedEvent extends FMEvent {
   constructor(scale, center) {
     super();
@@ -43461,6 +51828,7 @@ class scaleChangedEvent extends FMEvent {
     this.event.center = center;
   }
 }
+
 class rotationChangedEvent extends FMEvent {
   constructor(rotation) {
     super();
@@ -43468,6 +51836,7 @@ class rotationChangedEvent extends FMEvent {
     this.event.rotation = rotation;
   }
 }
+
 class roomChangedEvent extends FMEvent {
   constructor(newName, oldName) {
     super();
@@ -43476,6 +51845,7 @@ class roomChangedEvent extends FMEvent {
     this.event.oldName = oldName;
   }
 }
+
 class roomTypeChangedEvent extends FMEvent {
   constructor(newType, oldType) {
     super();
@@ -43484,6 +51854,7 @@ class roomTypeChangedEvent extends FMEvent {
     this.event.oldType = oldType;
   }
 }
+
 class roomPrivilegesChangedEvent extends FMEvent {
   constructor(privileges) {
     super();
@@ -43491,6 +51862,7 @@ class roomPrivilegesChangedEvent extends FMEvent {
     this.event.privileges = privileges;
   }
 }
+
 class roomToolsChangedEvent extends FMEvent {
   constructor(tools) {
     super();
@@ -43498,6 +51870,7 @@ class roomToolsChangedEvent extends FMEvent {
     this.event.tools = tools;
   }
 }
+
 class canvasSizeChangeEvent extends FMEvent {
   constructor(newWidth, newHeight, oldWidth, oldHeight) {
     super();
@@ -43508,6 +51881,7 @@ class canvasSizeChangeEvent extends FMEvent {
     this.event.oldHeight = oldHeight;
   }
 }
+
 class canvasSizeChangedEvent extends FMEvent {
   constructor(newWidth, newHeight, oldWidth, oldHeight) {
     super();
@@ -43518,6 +51892,7 @@ class canvasSizeChangedEvent extends FMEvent {
     this.event.oldHeight = oldHeight;
   }
 }
+
 class imageChangedEvent extends FMEvent {
   constructor(x, y, width, height, rotation) {
     super();
@@ -43529,6 +51904,7 @@ class imageChangedEvent extends FMEvent {
     this.event.rotation = rotation;
   }
 }
+
 class silhouetteChangedEvent extends FMEvent {
   constructor(x, y, width, height, rotation) {
     super();
@@ -43540,6 +51916,7 @@ class silhouetteChangedEvent extends FMEvent {
     this.event.rotation = rotation;
   }
 }
+
 class backgroundColorChangedEvent extends FMEvent {
   constructor(newColor, oldColor) {
     super();
@@ -43548,6 +51925,7 @@ class backgroundColorChangedEvent extends FMEvent {
     this.event.oldColor = oldColor;
   }
 }
+
 class bottomLayerTransparencyChangedEvent extends FMEvent {
   constructor(transparency) {
     super();
@@ -43555,6 +51933,7 @@ class bottomLayerTransparencyChangedEvent extends FMEvent {
     this.event.transparency = transparency;
   }
 }
+
 class roomConnectedEvent extends FMEvent {
   constructor(room2, rtype, description, isQuickReconnect = false) {
     super();
@@ -43565,6 +51944,7 @@ class roomConnectedEvent extends FMEvent {
     this.event.isquickreconnect = isQuickReconnect;
   }
 }
+
 class roomDisconnectedEvent extends FMEvent {
   constructor(room2, type, description) {
     super();
@@ -43572,6 +51952,7 @@ class roomDisconnectedEvent extends FMEvent {
     this.event.room = room2;
   }
 }
+
 class layerCountChangedEvent extends FMEvent {
   constructor(layers, oldLayers = null) {
     super();
@@ -43580,6 +51961,7 @@ class layerCountChangedEvent extends FMEvent {
     this.event.oldLayers = oldLayers;
   }
 }
+
 class layerCountChangeEvent extends FMEvent {
   constructor(oldLayers, nLayers) {
     super();
@@ -43588,6 +51970,7 @@ class layerCountChangeEvent extends FMEvent {
     this.event.oldLayers = oldLayers;
   }
 }
+
 class layerChangedEvent extends FMEvent {
   constructor(layer, immediate = false) {
     super();
@@ -43596,6 +51979,7 @@ class layerChangedEvent extends FMEvent {
     this.event.immediate = immediate;
   }
 }
+
 class layerSelectedEvent extends FMEvent {
   constructor(layer) {
     super();
@@ -43603,6 +51987,7 @@ class layerSelectedEvent extends FMEvent {
     this.event.layer = layer;
   }
 }
+
 class slatePriorityChangedEvent extends FMEvent {
   constructor(zindex) {
     super();
@@ -43610,14 +51995,17 @@ class slatePriorityChangedEvent extends FMEvent {
     this.event.zindex = zindex;
   }
 }
+
 class penDownEvent extends FMEvent {
-  constructor(x, y) {
+  constructor(v1_1, v1_2, v1_3) {
     super();
     this.event = jQuery.Event("penDown");
-    this.event.x = x;
-    this.event.y = y;
+    this.event.x = v1_1;
+    this.event.y = v1_2;
+    this.event.pressure = v1_3;
   }
 }
+
 class penUpEvent extends FMEvent {
   constructor(x, y) {
     super();
@@ -43626,32 +52014,38 @@ class penUpEvent extends FMEvent {
     this.event.y = y;
   }
 }
+
 class penMoveEvent extends FMEvent {
-  constructor(x, y) {
+  constructor(v1_1, v1_2, v1_3) {
     super();
     this.event = jQuery.Event("penMove");
-    this.event.x = x;
-    this.event.y = y;
+    this.event.x = v1_1;
+    this.event.y = v1_2;
+    this.event.pressure = v1_3;
   }
 }
+
 class penCancelEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("penCancel");
   }
 }
+
 class penHideEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("penHide");
   }
 }
+
 class penShowEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("penShow");
   }
 }
+
 class keyPressEvent extends FMEvent {
   constructor(key) {
     super();
@@ -43659,6 +52053,7 @@ class keyPressEvent extends FMEvent {
     this.event.key = key;
   }
 }
+
 class modifierDownEvent extends FMEvent {
   constructor(code) {
     super();
@@ -43666,6 +52061,7 @@ class modifierDownEvent extends FMEvent {
     this.event.code = code;
   }
 }
+
 class modifierUpEvent extends FMEvent {
   constructor(code) {
     super();
@@ -43673,6 +52069,7 @@ class modifierUpEvent extends FMEvent {
     this.event.code = code;
   }
 }
+
 class brushParameterEvent extends FMEvent {
   constructor(brush, parameters) {
     super();
@@ -43681,6 +52078,7 @@ class brushParameterEvent extends FMEvent {
     this.event.parameters = parameters;
   }
 }
+
 class clearLayerEvent extends FMEvent {
   constructor(layer) {
     super();
@@ -43688,6 +52086,7 @@ class clearLayerEvent extends FMEvent {
     this.event.layer = layer;
   }
 }
+
 class layerActionRequestEvent extends FMEvent {
   constructor(action, layerFrom, layerTo) {
     super();
@@ -43697,6 +52096,7 @@ class layerActionRequestEvent extends FMEvent {
     this.event.layerTo = layerTo;
   }
 }
+
 class userActionRequestEvent extends FMEvent {
   constructor(action, username) {
     super();
@@ -43705,6 +52105,7 @@ class userActionRequestEvent extends FMEvent {
     this.event.username = username;
   }
 }
+
 class flipLayerEvent extends FMEvent {
   constructor(layer, mode) {
     super();
@@ -43713,6 +52114,7 @@ class flipLayerEvent extends FMEvent {
     this.event.mode = mode;
   }
 }
+
 class mergeLayerEvent extends FMEvent {
   constructor(layerFrom, layerTo) {
     super();
@@ -43721,6 +52123,7 @@ class mergeLayerEvent extends FMEvent {
     this.event.layerTo = layerTo;
   }
 }
+
 class colorChangedEvent extends FMEvent {
   constructor(color) {
     super();
@@ -43728,6 +52131,7 @@ class colorChangedEvent extends FMEvent {
     this.event.color = color;
   }
 }
+
 class brushChangedEvent extends FMEvent {
   constructor(brush) {
     super();
@@ -43735,6 +52139,7 @@ class brushChangedEvent extends FMEvent {
     this.event.brush = brush;
   }
 }
+
 class brushOptionChangedEvent extends FMEvent {
   constructor(option, value) {
     super();
@@ -43743,6 +52148,7 @@ class brushOptionChangedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class brushOptionReadOnlyEvent extends FMEvent {
   constructor(option, status) {
     super();
@@ -43751,6 +52157,7 @@ class brushOptionReadOnlyEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class userJoinedEvent extends FMEvent {
   constructor(username, wasintheroom, isQuickReconnect) {
     super();
@@ -43760,6 +52167,7 @@ class userJoinedEvent extends FMEvent {
     this.event.isquickreconnect = isQuickReconnect;
   }
 }
+
 class userLeavingEvent extends FMEvent {
   constructor(username, reason = null) {
     super();
@@ -43768,6 +52176,7 @@ class userLeavingEvent extends FMEvent {
     this.event.reason = reason;
   }
 }
+
 class userLeftEvent extends FMEvent {
   constructor(username, reason = null) {
     super();
@@ -43776,6 +52185,7 @@ class userLeftEvent extends FMEvent {
     this.event.reason = reason;
   }
 }
+
 class youLeftEvent extends FMEvent {
   constructor(username, room2) {
     super();
@@ -43784,6 +52194,7 @@ class youLeftEvent extends FMEvent {
     this.event.room = room2;
   }
 }
+
 class confirmationClosedEvent extends FMEvent {
   constructor(response) {
     super();
@@ -43791,30 +52202,35 @@ class confirmationClosedEvent extends FMEvent {
     this.event.response = response;
   }
 }
+
 class floatingToolbarOpenedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("floatingToolbarOpened");
   }
 }
+
 class floatingToolbarClosedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("floatingToolbarClosed");
   }
 }
+
 class uploaderOpenedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("uploaderOpened");
   }
 }
+
 class uploaderClosedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("uploaderClosed");
   }
 }
+
 class dialogOpenedEvent extends FMEvent {
   constructor(name) {
     super();
@@ -43822,6 +52238,7 @@ class dialogOpenedEvent extends FMEvent {
     this.event.name = name;
   }
 }
+
 class dialogClosedEvent extends FMEvent {
   constructor(name) {
     super();
@@ -43829,24 +52246,28 @@ class dialogClosedEvent extends FMEvent {
     this.event.name = name;
   }
 }
+
 class dialogModalEnabledEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogModalEnabled");
   }
 }
+
 class dialogModalDisabledEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogModalDisabled");
   }
 }
+
 class dialogContentChangedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogContentChanged");
   }
 }
+
 class dialogSizeTypeChangedEvent extends FMEvent {
   constructor(current, previous) {
     super();
@@ -43855,18 +52276,21 @@ class dialogSizeTypeChangedEvent extends FMEvent {
     this.event.previous = previous;
   }
 }
+
 class windowResizingStartedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("windowResizingStarted");
   }
 }
+
 class windowResizingEndedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("windowResizingEnded");
   }
 }
+
 class dialogResizingStartedEvent extends FMEvent {
   constructor(resizeType = "Dialog") {
     super();
@@ -43874,36 +52298,42 @@ class dialogResizingStartedEvent extends FMEvent {
     this.event.resizeType = resizeType;
   }
 }
+
 class dialogResizingEndedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogResizingEnded");
   }
 }
+
 class dialogDraggingStartedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogDraggingStarted");
   }
 }
+
 class dialogDraggingEndedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogDraggingEnded");
   }
 }
+
 class dialogMaximizedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogMaximized");
   }
 }
+
 class dialogRestoredEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("dialogRestored");
   }
 }
+
 class layerFlippedEvent extends FMEvent {
   constructor(number) {
     super();
@@ -43911,6 +52341,7 @@ class layerFlippedEvent extends FMEvent {
     this.event.number = number;
   }
 }
+
 class layerClearedEvent extends FMEvent {
   constructor(number) {
     super();
@@ -43918,6 +52349,7 @@ class layerClearedEvent extends FMEvent {
     this.event.number = number;
   }
 }
+
 class layerLockedEvent extends FMEvent {
   constructor(layer) {
     super();
@@ -43925,6 +52357,7 @@ class layerLockedEvent extends FMEvent {
     this.event.layer = layer;
   }
 }
+
 class layerUnlockedEvent extends FMEvent {
   constructor(layer) {
     super();
@@ -43932,6 +52365,7 @@ class layerUnlockedEvent extends FMEvent {
     this.event.layer = layer;
   }
 }
+
 class optionSelectedEvent extends FMEvent {
   constructor(option) {
     super();
@@ -43939,6 +52373,7 @@ class optionSelectedEvent extends FMEvent {
     this.event.option = option;
   }
 }
+
 class viewFlippedEvent extends FMEvent {
   constructor(status) {
     super();
@@ -43946,6 +52381,7 @@ class viewFlippedEvent extends FMEvent {
     this.event.status = status;
   }
 }
+
 class elementResizedEvent extends FMEvent {
   constructor(x, y, width, height, movingFrom) {
     super();
@@ -43957,6 +52393,7 @@ class elementResizedEvent extends FMEvent {
     this.event.movingFrom = movingFrom;
   }
 }
+
 class shortcutPressedEvent extends FMEvent {
   constructor(id, stype, shortcut, category, wod, eventType) {
     super();
@@ -43969,6 +52406,7 @@ class shortcutPressedEvent extends FMEvent {
     this.event.eventType = eventType;
   }
 }
+
 class shortcutReleasedEvent extends FMEvent {
   constructor(id, stype, shortcut, category, wod, eventType, heldFor) {
     super();
@@ -43982,6 +52420,7 @@ class shortcutReleasedEvent extends FMEvent {
     this.event.heldFor = heldFor;
   }
 }
+
 class pageSelectedEvent extends FMEvent {
   constructor(page) {
     super();
@@ -43989,6 +52428,7 @@ class pageSelectedEvent extends FMEvent {
     this.event.page = page;
   }
 }
+
 class tableRowSelectedEvent extends FMEvent {
   constructor(selection) {
     super();
@@ -43996,12 +52436,14 @@ class tableRowSelectedEvent extends FMEvent {
     this.event.selection = selection;
   }
 }
+
 class tableRowUnselectedEvent extends FMEvent {
   constructor(unused) {
     super();
     this.event = jQuery.Event("tableRowUnselected");
   }
 }
+
 class tableRowDoubleClickEvent extends FMEvent {
   constructor(selection) {
     super();
@@ -44009,12 +52451,14 @@ class tableRowDoubleClickEvent extends FMEvent {
     this.event.selection = selection;
   }
 }
+
 class socketConnectedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("socketConnected");
   }
 }
+
 class socketDisconnectedEvent extends FMEvent {
   constructor(intentional, inRoom) {
     super();
@@ -44023,6 +52467,7 @@ class socketDisconnectedEvent extends FMEvent {
     this.event.inRoom = inRoom;
   }
 }
+
 class socketErrorEvent extends FMEvent {
   constructor(gotContact) {
     super();
@@ -44030,12 +52475,14 @@ class socketErrorEvent extends FMEvent {
     this.event.gotContact = gotContact;
   }
 }
+
 class socketNegotiatedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("socketNegotiated");
   }
 }
+
 class buttonPressedEvent extends FMEvent {
   constructor(id, element = null) {
     super();
@@ -44044,6 +52491,7 @@ class buttonPressedEvent extends FMEvent {
     this.event.element = element;
   }
 }
+
 class bubbleClickedEvent extends FMEvent {
   constructor(gridid, number, etype, btype, obj = null) {
     super();
@@ -44055,6 +52503,7 @@ class bubbleClickedEvent extends FMEvent {
     this.event.obj = obj;
   }
 }
+
 class layerOptionClickedEvent extends FMEvent {
   constructor(id, layer, parameters) {
     super();
@@ -44064,18 +52513,21 @@ class layerOptionClickedEvent extends FMEvent {
     this.event.parameters = parameters;
   }
 }
+
 class windowFocusedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("windowFocused");
   }
 }
+
 class windowBlurredEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("windowBlurred");
   }
 }
+
 class emojiSelectedEvent extends FMEvent {
   constructor(emoji) {
     super();
@@ -44083,6 +52535,7 @@ class emojiSelectedEvent extends FMEvent {
     this.event.emoji = emoji;
   }
 }
+
 class processFinishedEvent extends FMEvent {
   constructor(process) {
     super();
@@ -44090,18 +52543,21 @@ class processFinishedEvent extends FMEvent {
     this.event.process = process;
   }
 }
+
 class imageLoadedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("imageLoaded");
   }
 }
+
 class fileLoadedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("fileLoaded");
   }
 }
+
 class localeChangedEvent extends FMEvent {
   constructor(current, previous) {
     super();
@@ -44110,6 +52566,7 @@ class localeChangedEvent extends FMEvent {
     this.event.previous = previous;
   }
 }
+
 class unreadMessagesEvent extends FMEvent {
   constructor(messages, messageType = null) {
     super();
@@ -44118,6 +52575,7 @@ class unreadMessagesEvent extends FMEvent {
     this.event.messagetype = messageType;
   }
 }
+
 class presenceChangedEvent extends FMEvent {
   constructor(presence) {
     super();
@@ -44125,6 +52583,7 @@ class presenceChangedEvent extends FMEvent {
     this.event.presence = presence;
   }
 }
+
 class chatChannelPropertyChangedEvent extends FMEvent {
   constructor(prop, value) {
     super();
@@ -44133,18 +52592,21 @@ class chatChannelPropertyChangedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class sidebarCollapsedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("sidebarCollapsed");
   }
 }
+
 class sidebarUncollapsedEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("sidebarUncollapsed");
   }
 }
+
 class elementCollapsedEvent extends FMEvent {
   constructor(id) {
     super();
@@ -44152,6 +52614,7 @@ class elementCollapsedEvent extends FMEvent {
     this.event.id = id;
   }
 }
+
 class elementHeightChangedEvent extends FMEvent {
   constructor(id, height) {
     super();
@@ -44160,6 +52623,7 @@ class elementHeightChangedEvent extends FMEvent {
     this.event.height = height;
   }
 }
+
 class elementUncollapsedEvent extends FMEvent {
   constructor(id) {
     super();
@@ -44167,18 +52631,21 @@ class elementUncollapsedEvent extends FMEvent {
     this.event.id = id;
   }
 }
+
 class componentEnabledEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("componentEnabled");
   }
 }
+
 class componentDisabledEvent extends FMEvent {
   constructor() {
     super();
     this.event = jQuery.Event("componentDisabled");
   }
 }
+
 class firstSyncStartedEvent extends FMEvent {
   constructor(username, roomSession) {
     super();
@@ -44187,6 +52654,7 @@ class firstSyncStartedEvent extends FMEvent {
     this.event.roomsession = roomSession;
   }
 }
+
 class firstSyncProgressEvent extends FMEvent {
   constructor(username, progress) {
     super();
@@ -44195,6 +52663,7 @@ class firstSyncProgressEvent extends FMEvent {
     this.event.progress = progress;
   }
 }
+
 class firstSyncEndedEvent extends FMEvent {
   constructor(username, failed = false) {
     super();
@@ -44204,6 +52673,7 @@ class firstSyncEndedEvent extends FMEvent {
     UI.firstSyncEnabled = false;
   }
 }
+
 class userRenamedEvent extends FMEvent {
   constructor(beforeRank, beforeUsername, afterRank, afterUsername) {
     super();
@@ -44214,6 +52684,7 @@ class userRenamedEvent extends FMEvent {
     this.event.afterUsername = afterUsername;
   }
 }
+
 class userUnwantedEvent extends FMEvent {
   constructor(reason, message = "") {
     super();
@@ -44222,6 +52693,7 @@ class userUnwantedEvent extends FMEvent {
     this.event.message = message || "";
   }
 }
+
 class animationFrameChangedEvent extends FMEvent {
   constructor(rows, cols) {
     super();
@@ -44230,6 +52702,7 @@ class animationFrameChangedEvent extends FMEvent {
     this.event.cols = cols;
   }
 }
+
 class viewSizeChangedEvent extends FMEvent {
   constructor(limited, width, height) {
     super();
@@ -44239,6 +52712,7 @@ class viewSizeChangedEvent extends FMEvent {
     this.event.height = height;
   }
 }
+
 class userTaggedEvent extends FMEvent {
   constructor(username, filter = "") {
     super();
@@ -44247,6 +52721,7 @@ class userTaggedEvent extends FMEvent {
     this.event.filter = filter;
   }
 }
+
 class propertyChangedEvent extends FMEvent {
   constructor(property, value) {
     super();
@@ -44255,6 +52730,7 @@ class propertyChangedEvent extends FMEvent {
     this.event.value = value;
   }
 }
+
 class tagAddedEvent extends FMEvent {
   constructor(tag) {
     super();
@@ -44262,6 +52738,7 @@ class tagAddedEvent extends FMEvent {
     this.event.tag = tag;
   }
 }
+
 class tagRemovedEvent extends FMEvent {
   constructor(tag) {
     super();
@@ -44269,6 +52746,7 @@ class tagRemovedEvent extends FMEvent {
     this.event.tag = tag;
   }
 }
+
 class tagsChangedEvent extends FMEvent {
   constructor(tags) {
     super();
@@ -44276,6 +52754,7 @@ class tagsChangedEvent extends FMEvent {
     this.event.tags = tags;
   }
 }
+
 class imageSelectedEvent extends FMEvent {
   constructor(imageId) {
     super();
@@ -44283,6 +52762,7 @@ class imageSelectedEvent extends FMEvent {
     this.event.imageId = imageId;
   }
 }
+
 class showcaseReorderedEvent extends FMEvent {
   constructor(ids) {
     super();
@@ -44290,7 +52770,9 @@ class showcaseReorderedEvent extends FMEvent {
     this.event.ids = ids;
   }
 }
+
 var bypassDenied101 = localStorage.getItem("bypassDenied101") === "true";
+
 class FrameBuffer {
   constructor(user) {
     this.user = user;
@@ -44489,6 +52971,10 @@ class FrameBuffer {
     this.buffer.push(item);
   }
   execFrame() {
+    this.sendOut();
+    this.runCommands(Infinity);
+  }
+  sendOut() {
     if (bypassDenied101) {
       // Throttled version with authorization
       const now = Date.now();
@@ -44513,10 +52999,8 @@ class FrameBuffer {
         }
       }
     } else
-      // Non-throttled version with authorization
+      // Non-throttled version with authorization, sent in packets of up to 100 like vanilla
       if (this.obuffer.length > 0) {
-        let message = "";
-        let value = "";
         let authorizedEvents = [];
         while (this.obuffer.length > 0) {
           const event = this.obuffer.shift();
@@ -44524,18 +53008,23 @@ class FrameBuffer {
             authorizedEvents.push(event.data);
           }
         }
-        if (authorizedEvents.length > 0) {
-          for (let i = 0; i < authorizedEvents.length; i++) {
-            message += value + authorizedEvents[i];
-            value = "\t";
-          }
-          socket.send(message);
+        while (authorizedEvents.length > 0) {
+          socket.send(authorizedEvents.splice(0, 100).join("\t"));
         }
       }
-
-    // Process input buffer (common for both versions)
-    while (this.buffer.length > 0) {
+  }
+  runCommands(limit, deadline = Infinity, waitForBrush = true) {
+    var count = 0;
+    while (this.buffer.length > 0 && count < limit && (count == 0 || deadline === Infinity || performance.now() < deadline)) {
+      // Mod: guarded, a brush without pending() (mod brush) never holds the queue
+      if (waitForBrush && this.user.surface && this.user.surface.brushHandler && this.user.surface.brushHandler.brush && typeof this.user.surface.brushHandler.brush.pending == "function" && this.user.surface.brushHandler.brush.pending()) {
+        break;
+      }
+      if (waitForBrush && this.user.surface && this.user.surface.awaitsSlate && this.user.surface.awaitsSlate(this.buffer[0])) {
+        break;
+      }
       var item = this.buffer.shift();
+      count++;
       if (this.deferDrawing && this.isDrawingCommand(item.action)) {
         this.deferredBuffer.push(item);
       } else {
@@ -44544,8 +53033,87 @@ class FrameBuffer {
         } catch (error) {}
       }
     }
+    return count;
+  }
+  drain() {
+    this.runCommands(Infinity, Infinity, false);
+  }
+  static runUsers(users) {
+    var keys = Object.keys(users);
+    var userCount = keys.length;
+    if (userCount == 0) {
+      return;
+    }
+    var queued = 0;
+    for (var i = 0; i < userCount; i++) {
+      var user = users[keys[i]];
+      queued += user && user.frameBuffer ? user.frameBuffer.buffer.length : 0;
+    }
+    var deadline = performance.now() + (queued > FrameBuffer.catchUpAt ? FrameBuffer.catchUpBudget : FrameBuffer.budget);
+    var start = FrameBuffer.turn++ % userCount;
+    var pass = 0;
+    var more = true;
+    while (more) {
+      more = false;
+      for (var i = 0; i < userCount; i++) {
+        var user = users[keys[(start + i) % userCount]];
+        if (!user || !user.frameBuffer) {
+          continue;
+        }
+        var frameBuffer = user.frameBuffer;
+        frameBuffer.sendOut();
+        if (frameBuffer.buffer.length > FrameBuffer.backlogLimit) {
+          frameBuffer.drain();
+        }
+        var ran = frameBuffer.runCommands(pass == 0 ? FrameBuffer.guaranteed : FrameBuffer.slice, pass == 0 ? Infinity : deadline);
+        var brush = user.surface && user.surface.brushHandler ? user.surface.brushHandler.brush : null;
+        if (ran > 0 && FrameBuffer.settle && brush) {
+          // Mod: guarded for brushes without the settle API
+          if (typeof brush.needsSettle == "function" && brush.needsSettle()) {
+            brush.settle();
+          }
+        }
+        if (frameBuffer.buffer.length > 0) {
+          more = true;
+        }
+        if (pass > 0 && performance.now() >= deadline) {
+          return;
+        }
+      }
+      pass++;
+      if (performance.now() >= deadline) {
+        return;
+      }
+    }
+  }
+  static drainUsers(users) {
+    $.each(users || {}, function (key, user) {
+      if (user) {
+        if (user.frameBuffer) {
+          user.frameBuffer.drain();
+        }
+      }
+    });
   }
 }
+FrameBuffer.budget = 8;
+FrameBuffer.catchUpAt = 600;
+FrameBuffer.catchUpBudget = 14;
+FrameBuffer.guaranteed = 1;
+FrameBuffer.slice = 16;
+FrameBuffer.backlogLimit = 3000;
+FrameBuffer.turn = 0;
+FrameBuffer.settle = true;
+FrameBuffer.chooseSettle = function (engine, setting) {
+  if (setting == "always") {
+    return true;
+  }
+  if (setting == "never") {
+    return false;
+  }
+  return engine != "gecko" && engine != "webkit";
+};
+
 class NetworkCode {
   constructor(user) {
     this.user = user;
@@ -44557,6 +53125,11 @@ class NetworkCode {
     };
     message.x = formatNumber(point.x, 2);
     message.y = formatNumber(point.y, 2);
+    if (point.pressure !== undefined) {
+      message.p = formatNumber(point.pressure, 2);
+    }
+    this.sentPose = null;
+    this.addPose(message);
     return JSON.stringify(message);
   }
   penUp(point) {
@@ -44575,7 +53148,28 @@ class NetworkCode {
     };
     message.x = formatNumber(point.x, 2);
     message.y = formatNumber(point.y, 2);
+    if (point.pressure !== undefined) {
+      message.p = formatNumber(point.pressure, 2);
+    }
+    if (this.user.surface.penPressed) {
+      this.addPose(message);
+    }
     return JSON.stringify(message);
+  }
+  addPose(message) {
+    var pose = this.user.surface.pointPose;
+    var poseKey = pose ? pose.l + "|" + pose.a + "|" + pose.w : null;
+    if (!pose || poseKey === this.sentPose) {
+      return;
+    }
+    message.tl = pose.l;
+    if (pose.a !== null) {
+      message.ta = pose.a;
+    }
+    if (pose.w !== null) {
+      message.tw = pose.w;
+    }
+    this.sentPose = poseKey;
   }
   penCancel(event) {
     return JSON.stringify({
@@ -44733,11 +53327,23 @@ class NetworkCode {
   }
   execFrame(event) {
     if (event.action == "Pm") {
-      this.user.surface.penMove(event.x, event.y);
+      if (event.tl !== undefined) {
+        this.user.surface.setPose({
+          l: event.tl,
+          a: event.ta,
+          w: event.tw
+        });
+      }
+      this.user.surface.penMove(newFnL40236(event.x), newFnL40242(event.y), event.p);
     } else if (event.action == "Pu") {
-      this.user.surface.penUp(event.x, event.y);
+      this.user.surface.penUp(newFnL40236(event.x), newFnL40242(event.y));
     } else if (event.action == "Pd") {
-      this.user.surface.penDown(event.x, event.y);
+      this.user.surface.setPose(event.tl !== undefined ? {
+        l: event.tl,
+        a: event.ta,
+        w: event.tw
+      } : null);
+      this.user.surface.penDown(newFnL40236(event.x), newFnL40242(event.y), event.p);
     } else if (event.action == "Pcl") {
       this.user.surface.penCancel();
     } else if (event.action == "Cch") {
@@ -44773,17 +53379,173 @@ class NetworkCode {
     }
   }
 }
+
+class NewClassL44365_take {
+  static take(v1_1, v1_2) {
+    NewClassL44365_take.resize(v1_1, v1_2);
+    var v1_3 = NewClassL44365_take.spares.pop();
+    var v1_4 = v1_3 ? v1_3.slate : NewClassL44365_take.make();
+    NewClassL44365_take.topUp();
+    return v1_4;
+  }
+  static give(v1_1) {
+    v1_1.canvas.detach();
+    var v1_2 = v1_1.canvas[0];
+    if (v1_2.width != NewClassL44365_take.width || v1_2.height != NewClassL44365_take.height || NewClassL44365_take.spares.length >= NewClassL44365_take.maxSpare || NewClassL44365_take.lent() + NewClassL44365_take.spares.length >= NewClassL44365_take.users()) {
+      NewClassL44365_take.free(v1_1);
+      return;
+    }
+    v1_1.resetState();
+    NewClassL44365_take.spares.push({
+      slate: v1_1,
+      since: performance.now()
+    });
+    NewClassL44365_take.scheduleTrim();
+  }
+  static resize(v1_1, v1_2) {
+    if (v1_1 != NewClassL44365_take.width || v1_2 != NewClassL44365_take.height) {
+      NewClassL44365_take.spares.forEach(v3_1 => NewClassL44365_take.free(v3_1.slate));
+      NewClassL44365_take.spares = [];
+      NewClassL44365_take.width = v1_1;
+      NewClassL44365_take.height = v1_2;
+    }
+  }
+  static request(v1_1) {
+    if (NewClassL44365_take.queue.indexOf(v1_1) < 0) {
+      NewClassL44365_take.queue.push(v1_1);
+    }
+    if (NewClassL44365_take.making) {
+      return;
+    }
+    NewClassL44365_take.making = true;
+    var v1_2 = function () {
+      NewClassL44365_take.queue = NewClassL44365_take.queue.filter(v3_1 => !v3_1.hasSlate && !v3_1.deleted);
+      if (NewClassL44365_take.queue.length > NewClassL44365_take.spares.length && NewClassL44365_take.width && NewClassL44365_take.height) {
+        NewClassL44365_take.spares.push({
+          slate: NewClassL44365_take.make(),
+          since: performance.now()
+        });
+        NewClassL44365_take.scheduleTrim();
+        requestAnimationFrame(v1_2);
+        return;
+      }
+      NewClassL44365_take.making = false;
+    };
+    requestAnimationFrame(v1_2);
+  }
+  static ready(v1_1) {
+    var v1_2 = NewClassL44365_take.queue.indexOf(v1_1);
+    if (v1_2 < 0) {
+      return NewClassL44365_take.spares.length > NewClassL44365_take.queue.length;
+    } else {
+      return v1_2 < NewClassL44365_take.spares.length;
+    }
+  }
+  static leave(v1_1) {
+    var v1_2 = NewClassL44365_take.queue.indexOf(v1_1);
+    if (v1_2 >= 0) {
+      NewClassL44365_take.queue.splice(v1_2, 1);
+    }
+  }
+  static make() {
+    var v1_1 = new AdvancedCanvas(NewClassL44365_take.width, NewClassL44365_take.height);
+    var v1_2 = v1_1.getContext(PenSurface.slateInMemory);
+    v1_2.clearRect(0, 0, NewClassL44365_take.width, NewClassL44365_take.height);
+    if (PenSurface.slateInMemory) {
+      v1_2.getImageData(0, 0, 1, 1);
+    }
+    return v1_1;
+  }
+  static free(v1_1) {
+    v1_1.canvas.attr("width", 0);
+    v1_1.canvas.attr("height", 0);
+    v1_1.canvas.remove();
+  }
+  static users() {
+    if (room && room.users) {
+      return Object.values(room.users).filter(v3_1 => v3_1 && v3_1.surface).length;
+    } else {
+      return 0;
+    }
+  }
+  static lent() {
+    if (room && room.users) {
+      return Object.values(room.users).filter(v3_1 => v3_1 && v3_1.surface && v3_1.surface.hasSlate).length;
+    } else {
+      return 0;
+    }
+  }
+  static topUp() {
+    if (NewClassL44365_take.toppingUp || !NewClassL44365_take.width || !NewClassL44365_take.height) {
+      return;
+    }
+    var v1_1 = Math.min(NewClassL44365_take.minSpare, NewClassL44365_take.users() - NewClassL44365_take.lent());
+    if (NewClassL44365_take.spares.length >= v1_1) {
+      return;
+    }
+    NewClassL44365_take.toppingUp = true;
+    var v1_2 = window.requestIdleCallback || (v2_1 => setTimeout(v2_1, 200));
+    v1_2(() => {
+      NewClassL44365_take.toppingUp = false;
+      if (NewClassL44365_take.spares.length < Math.min(NewClassL44365_take.minSpare, NewClassL44365_take.users() - NewClassL44365_take.lent())) {
+        NewClassL44365_take.spares.push({
+          slate: NewClassL44365_take.make(),
+          since: performance.now()
+        });
+        NewClassL44365_take.scheduleTrim();
+        NewClassL44365_take.topUp();
+      }
+    });
+  }
+  static scheduleTrim() {
+    if (!NewClassL44365_take.trimming) {
+      NewClassL44365_take.trimming = setTimeout(NewClassL44365_take.trim, NewClassL44365_take.spareLife);
+    }
+  }
+  static trim() {
+    NewClassL44365_take.trimming = null;
+    var v1_1 = performance.now();
+    var v1_2 = NewClassL44365_take.users() - NewClassL44365_take.lent();
+    NewClassL44365_take.spares = NewClassL44365_take.spares.filter((v2_1, v2_2, v2_3) => {
+      var v2_4 = v2_3.length - v2_2 <= v1_2 && (v2_3.length - v2_2 <= NewClassL44365_take.minSpare || v1_1 - v2_1.since < NewClassL44365_take.spareLife);
+      if (!v2_4) {
+        NewClassL44365_take.free(v2_1.slate);
+      }
+      return v2_4;
+    });
+    if (NewClassL44365_take.spares.length > 0) {
+      NewClassL44365_take.scheduleTrim();
+    }
+  }
+}
+NewClassL44365_take.spares = [];
+NewClassL44365_take.queue = [];
+NewClassL44365_take.width = 0;
+NewClassL44365_take.height = 0;
+NewClassL44365_take.idleRelease = 60000;
+NewClassL44365_take.minSpare = 2;
+NewClassL44365_take.maxSpare = 4;
+NewClassL44365_take.spareLife = 180000;
+NewClassL44365_take.waitLimit = 3000;
+
 var fixSelectionOptionsStuck = localStorage.getItem("fixSelectionOptionsStuck");
+
 class PenSurface {
   constructor(isMyself = false) {
     this.isMyself = isMyself;
     this.user = null;
     this.penPressed = false;
     this.uploadMode = false;
-    this.slate = new AdvancedCanvas(room.board.canvasWidth, room.board.canvasHeight);
+    this.hasSlate = this.isMyself;
+    this.slate = this.isMyself ? new AdvancedCanvas(room.board.canvasWidth, room.board.canvasHeight) : new AdvancedCanvas(0, 0);
     this.slate.canvas.addClass("slate " + (this.isMyself ? "myself" : "noMouseInteraction"));
     this.slateInUse = false;
+    this.slate.getContext(PenSurface.slateInMemory);
     room.board.canvasContainer.append(this.slate.canvas);
+    this.selectionOutline = new NewClassL17894_setSize(room.board.canvasWidth, room.board.canvasHeight, "board");
+    this.selectionOutline.element.addClass("noMouseInteraction");
+    this.selectionOutline.setVisible(false);
+    room.board.canvasContainer.append(this.selectionOutline.element);
     this.setCurrentLayer(0);
     this.drawColor = "#000000";
     this.stepFrom;
@@ -44793,7 +53555,12 @@ class PenSurface {
     this.lastPenUp;
     this.maxSize = 140;
     this.modifiersDown = [];
+    this.pointPose = null;
     this.brushHandler = new BrushHandler(this);
+    if (!this.isMyself) {
+      NewClassL44365_take.resize(room.board.canvasWidth, room.board.canvasHeight);
+      NewClassL44365_take.topUp();
+    }
     if (fixSelectionOptionsStuck === "true") {
       this.setBrushOptionReadOnly = this.setBrushOptionReadOnlyModified;
     }
@@ -47924,9 +56691,102 @@ class PenSurface {
     playNextStroke();
     return "Started replaying all strokes";
   }
-  penDown(x, y) {
+  useSlate() {
+    clearTimeout(this.slateReturn);
+    this.slateReturn = null;
+    if (this.hasSlate || !room || !room.board) {
+      return;
+    }
+    NewClassL44365_take.leave(this);
+    this.awaitingSlate = null;
+    this.attachSlate(NewClassL44365_take.take(room.board.canvasWidth, room.board.canvasHeight));
+    this.hasSlate = true;
+    this.brushHandler.brush.slateAttached();
+    if (!this.slateInUse) {
+      this.scheduleSlateReturn();
+    }
+  }
+  awaitsSlate(item) {
+    if (this.hasSlate || this.isMyself || !item || item.action != "Pd" && item.action != "Psh" || !room || !room.board) {
+      return false;
+    }
+    NewClassL44365_take.resize(room.board.canvasWidth, room.board.canvasHeight);
+    if (NewClassL44365_take.ready(this) || this.awaitingSlate && performance.now() - this.awaitingSlate > NewClassL44365_take.waitLimit) {
+      this.useSlate();
+      return false;
+    }
+    this.awaitingSlate = this.awaitingSlate || performance.now();
+    NewClassL44365_take.request(this);
+    return true;
+  }
+  scheduleSlateReturn() {
+    if (!this.hasSlate || this.isMyself) {
+      return;
+    }
+    clearTimeout(this.slateReturn);
+    this.slateReturn = setTimeout(() => this.returnSlate(), NewClassL44365_take.idleRelease);
+  }
+  returnSlate() {
+    this.slateReturn = null;
+    if (!this.hasSlate || this.isMyself || this.slateInUse) {
+      return;
+    }
+    if (this.penPressed || this.uploadMode || this.brushHandler.brush.isUsingSlate()) {
+      this.scheduleSlateReturn();
+      return;
+    }
+    var slate = this.slate;
+    this.attachSlate(new AdvancedCanvas(0, 0));
+    this.hasSlate = false;
+    NewClassL44365_take.give(slate);
+  }
+  attachSlate(slate) {
+    slate.canvas.attr("class", "slate noMouseInteraction");
+    slate.canvas.css("z-index", this.slatePriority);
+    slate.canvas.toggle(this.slateInUse);
+    this.slate.canvas.replaceWith(slate.canvas);
+    this.slate = slate;
+    var contextSlate = slate.getContext(PenSurface.slateInMemory);
+    $.each(this.brushHandler.brushes, function (key, brush) {
+      brush.contextSlate = contextSlate;
+    });
+  }
+  setPose(pose) {
+    if (!pose || typeof pose != "object") {
+      this.pointPose = null;
+      return;
+    }
+    var toAngle = function (value) {
+      value = parseFloat(value);
+      if (!isFinite(value)) {
+        return null;
+      }
+      return (Math.round(value / 5) * 5 % 360 + 360) % 360;
+    };
+    var lean = Math.max(0, Math.min(1, parseFloat(pose.l) || 0));
+    this.pointPose = {
+      l: Math.round(lean * 20) / 20,
+      a: toAngle(pose.a),
+      w: toAngle(pose.w)
+    };
+  }
+  readPressure(pressure) {
+    pressure = parseFloat(pressure);
+    if (!isFinite(pressure)) {
+      return undefined;
+    }
+    return Math.round(Math.max(0, Math.min(1, pressure)) * 100) / 100;
+  }
+  penDown(x, y, pressure) {
     x = formatNumberMod(x);
     y = formatNumberMod(y);
+    this.useSlate();
+    this.pointPressure = this.readPressure(pressure);
+    if (!this.isMyself && room && room.board && (this.brushHandler.currentBrush == "eraser" || this.brushHandler.currentBrush == "fill")) {
+      var brush = this.brushHandler.brush;
+      var damagedLayers = this.brushHandler.currentBrush == "eraser" && brush.getOption("multilayer") ? brush.getOption("allowedlayers") : [this.currentLayer];
+      room.board.beforeDamage(damagedLayers, this);
+    }
 
     // Only reset snap variables if the feature is enabled and it's my surface
     if (this.lineSnapFeatureEnabled && this.isMyself) {
@@ -47965,7 +56825,7 @@ class PenSurface {
 
       // Start drawing from the previous point
       this.isConnectingPoints = true; // Flag to prevent normal snap during connection
-      this.penDown(tempLastPoint.x, tempLastPoint.y);
+      this.penDown(tempLastPoint.x, tempLastPoint.y, this.pointPressure);
 
       // Move to the target point (current click)
       this.penMove(targetX, targetY);
@@ -48071,7 +56931,7 @@ class PenSurface {
         this.user.lastDrawTime = Date.now();
         this.user.updateDrawingActivity();
       }
-      $(this).triggerHandler(new penDownEvent(x, y).getEvent());
+      $(this).triggerHandler(new penDownEvent(x, y, this.pointPressure).getEvent());
     } // CUSTOM: Record stroke start with full brush options ONLY if it's our own drawing
     if (this.isMyself && !this.isReplaying) {
       if (isTextTool) {
@@ -48256,9 +57116,12 @@ class PenSurface {
       window.myPenDownCallback(x, y);
     }
   }
-  penMove(x, y) {
+  penMove(x, y, pressure) {
     x = formatNumberMod(x);
     y = formatNumberMod(y);
+    if (pressure !== undefined) {
+      this.pointPressure = this.readPressure(pressure);
+    }
     const isSelectionTool = this.getCurrentBrush() === "selection";
     const isPolygonalMode = isSelectionTool && this.getBrushOption("polygonalselection") && this.getBrushOption("selectiontype");
 
@@ -48278,7 +57141,7 @@ class PenSurface {
     if (isPolygonalMode && this.polygonPoints && this.polygonPoints.length > 0) {
       if (!this.isAddingPolygonPoint) {
         // Update cursor position but don't execute drawing logic
-        this.cursor.update(x, y, this.brushHandler.getOption("size"));
+        this.cursor.update(x, y, this.brushHandler.getOption("size"), this.cursor.pressure);
         return;
       }
     }
@@ -48331,6 +57194,9 @@ class PenSurface {
     }
     var point = new Point(x, y);
     if (this.penPressed) {
+      if (!this.hasSlate) {
+        this.useSlate();
+      }
       if (this.dotStart && (x !== this.dotStart.x || y !== this.dotStart.y)) {
         this.dotStart = null;
       }
@@ -48369,8 +57235,8 @@ class PenSurface {
         });
       }
     }
-    this.cursor.update(x, y, this.brushHandler.getOption("size"));
-    $(this).triggerHandler(new penMoveEvent(x, y).getEvent());
+    this.cursor.update(x, y, this.brushHandler.getOption("size"), this.cursor.pressure);
+    $(this).triggerHandler(new penMoveEvent(x, y, this.penPressed ? this.pointPressure : undefined).getEvent());
   }
   penUp(x, y) {
     x = formatNumberMod(x);
@@ -48460,6 +57326,7 @@ class PenSurface {
 
       // Perform the standard drawEnd and update pen state
       this.brushHandler.brush.drawEnd(x, y, this.drawColor);
+      this.brushHandler.brush.releaseScratch();
       this.stepFrom = new Point(x, y);
       this.penPressed = false;
       this.lastPenUp = parseInt(new Date().getTime() / 1000);
@@ -48834,7 +57701,7 @@ class PenSurface {
       this.brushHandler.setBrush(currentBrush);
       $(this).triggerHandler(new brushChangedEvent(currentBrush).getEvent());
       if (wasPressed) {
-        this.penDown(this.stepFrom.x, this.stepFrom.y);
+        this.penDown(this.stepFrom.x, this.stepFrom.y, this.pointPressure);
       }
     }
   }
@@ -48965,6 +57832,7 @@ class PenSurface {
       }
 
       // Clean up other state
+      customBrush.releaseScratch();
       this.penPressed = false;
       $(this).triggerHandler(new penCancelEvent().getEvent());
 
@@ -49056,6 +57924,7 @@ class PenSurface {
       // Proceed with standard eraser cancellation
       this.penPressed = false;
       this.brushHandler.brush.cancel();
+      this.brushHandler.brush.releaseScratch();
       $(this).triggerHandler(new penCancelEvent().getEvent());
 
       // Reset current stroke data
@@ -49088,6 +57957,7 @@ class PenSurface {
       // Now proceed with standard cancellation
       this.penPressed = false;
       this.brushHandler.brush.cancel();
+      this.brushHandler.brush.releaseScratch();
       $(this).triggerHandler(new penCancelEvent().getEvent());
 
       // Reset current stroke data after cancellation
@@ -49102,6 +57972,7 @@ class PenSurface {
       // They're either drawn completely or not at all
       this.penPressed = false;
       this.brushHandler.brush.cancel();
+      this.brushHandler.brush.releaseScratch();
       $(this).triggerHandler(new penCancelEvent().getEvent());
 
       // Reset current stroke data
@@ -49116,6 +57987,7 @@ class PenSurface {
       if (this.currentStrokeData.brushName === "custom") {
         this.penPressed = false;
         this.brushHandler.brush.cancel();
+        this.brushHandler.brush.releaseScratch();
         $(this).triggerHandler(new penCancelEvent().getEvent());
         this.currentStrokeData = null;
         return;
@@ -49199,6 +58071,7 @@ class PenSurface {
 
         // Call original cancel behavior
         this.brushHandler.brush.cancel();
+        this.brushHandler.brush.releaseScratch();
         $(this).triggerHandler(new penCancelEvent().getEvent());
         return; // Exit the function
       }
@@ -49208,6 +58081,7 @@ class PenSurface {
     if (this.penPressed || this.brushHandler.currentBrush == "text" || this.brushHandler.currentBrush == "selection") {
       this.penPressed = false;
       this.brushHandler.brush.cancel();
+      this.brushHandler.brush.releaseScratch();
       $(this).triggerHandler(new penCancelEvent().getEvent());
 
       // CRITICAL FIX: Always ensure custom brush strokes are completely removed
@@ -49338,6 +58212,7 @@ class PenSurface {
         this.setSlateUse(false);
       }
       this.uploadMode = uploadMode;
+      this.brushHandler.brush.uploadModeChanged(uploadMode);
       $(this).triggerHandler(new uploadModeChangedEvent(uploadMode).getEvent());
     }
   }
@@ -49484,6 +58359,7 @@ class PenSurface {
     return this.brushHandler.brush.getSync();
   }
   setBrushSync(brushSync) {
+    this.useSlate();
     this.brushHandler.brush.setSync(brushSync);
   }
   getBrushesOptions() {
@@ -49497,8 +58373,9 @@ class PenSurface {
     $.each(brushOptions, function (option, value) {
       var option2 = self.brushHandler.getOption(option);
       if (!matches(option2, value)) {
-        self.brushHandler.setOption(option, value);
-        $(self).triggerHandler(new brushOptionChangedEvent(option, value).getEvent());
+        if (self.brushHandler.setOption(option, value) !== false) {
+          $(self).triggerHandler(new brushOptionChangedEvent(option, self.brushHandler.getOption(option)).getEvent());
+        }
       }
     });
   }
@@ -49511,10 +58388,9 @@ class PenSurface {
           value = 0;
         }
         var option2 = self.brushHandler.getBrushOption(key, option);
-        if (!matches(option2, value)) {
-          self.brushHandler.setBrushOption(key, option, value);
+        if (!matches(option2, value) && self.brushHandler.setBrushOption(key, option, value) !== false) {
           if (self.brushHandler.currentBrush == key) {
-            $(self).triggerHandler(new brushOptionChangedEvent(option, value).getEvent());
+            $(self).triggerHandler(new brushOptionChangedEvent(option, self.brushHandler.getBrushOption(key, option)).getEvent());
           }
         }
       });
@@ -49559,8 +58435,10 @@ class PenSurface {
           return;
         }
       }
-      this.brushHandler.setOption(option, pressure);
-      $(this).triggerHandler(new brushOptionChangedEvent(option, pressure).getEvent());
+      if (this.brushHandler.setOption(option, pressure) === false) {
+        return;
+      }
+      $(this).triggerHandler(new brushOptionChangedEvent(option, this.brushHandler.getOption(option)).getEvent());
       // The eraser drops its buffered points on an option change. Send the last point again so
       // the next segment still has a start, here and on every other client.
       if (this.isMyself && this.penPressed && !this.isReplaying && this.getCurrentBrush() === "eraser") {
@@ -49569,7 +58447,7 @@ class PenSurface {
     }
   }
   setColor(drawColor) {
-    if (drawColor.toUpperCase().includes("NAN")) {
+    if (!newFnL40208(drawColor)) {
       drawColor = "#000000";
     }
     if (this.drawColor != drawColor) {
@@ -49588,20 +58466,26 @@ class PenSurface {
     }
   }
   setSlatePriority(zIndex) {
-    var zIndex2 = parseInt(this.slate.canvas.css("z-index"));
-    if (zIndex2 != zIndex) {
+    if (this.slatePriority != zIndex) {
+      this.slatePriority = zIndex;
       this.slate.canvas.css("z-index", zIndex);
+      this.selectionOutline.setZIndex(zIndex);
       $(this).triggerHandler(new slatePriorityChangedEvent(zIndex).getEvent());
     }
   }
   setSlateUse(slateInUse) {
+    if (slateInUse) {
+      this.useSlate();
+    }
     if (this.slateInUse != slateInUse) {
       this.slateInUse = slateInUse;
       if (slateInUse) {
         this.slate.canvas.show();
       } else {
         this.slate.canvas.hide();
+        this.scheduleSlateReturn();
       }
+      this.selectionOutline.setVisible(slateInUse);
       $(this).triggerHandler(new slateUseChangedEvent(slateInUse).getEvent());
     }
   }
@@ -49629,23 +58513,53 @@ class PenSurface {
   getBrushDrawingTool() {
     return this.brushHandler.brush.drawingTool;
   }
+  changeSize(width, height) {
+    if (this.hasSlate) {
+      this.slate.changeSize(width, height);
+    }
+    this.selectionOutline.setSize(width, height);
+    NewClassL44365_take.resize(width, height);
+  }
   delete() {
     this.cursor.delete();
-    this.slate.remove();
+    this.brushHandler.release();
+    clearTimeout(this.slateReturn);
+    NewClassL44365_take.leave(this);
+    this.deleted = true;
+    if (this.hasSlate && !this.isMyself) {
+      this.hasSlate = false;
+      NewClassL44365_take.give(this.slate);
+    } else {
+      this.slate.remove();
+    }
+    this.selectionOutline.remove();
   }
 }
+PenSurface.slateInMemory = true;
+PenSurface.chooseSlateMemory = function (engine, setting) {
+  if (setting == "memory") {
+    return true;
+  }
+  if (setting == "gpu") {
+    return false;
+  }
+  return engine != "blink";
+};
+
 class Point {
   constructor(x, y) {
     this.x = x;
     this.y = y;
   }
 }
+
 class Size {
   constructor(width, height) {
     this.width = width;
     this.height = height;
   }
 }
+
 class Rect {
   constructor(x, y, width, height) {
     this.x = x;
@@ -49654,6 +58568,7 @@ class Rect {
     this.height = height;
   }
 }
+
 class ButtonType {
   constructor(name, caption, style = "", icon = "") {
     this.name = name;
@@ -49662,6 +58577,7 @@ class ButtonType {
     this.icon = icon;
   }
 }
+
 class Room {
   constructor(boardContainer, name, type = "L", numLayers = 3, size = "LG") {
     this.name = name;
@@ -49789,6 +58705,7 @@ class Room {
   removeUser(username, reason = null) {
     if (this.users[username]) {
       $(this).triggerHandler(new userLeavingEvent(username, reason).getEvent());
+      this.users[username].frameBuffer.drain();
       this.users[username].surface.delete();
       $(this.users[username]).off(".userEvents");
       delete this.users[username];
@@ -49893,6 +58810,9 @@ class Room {
     this.tools = tools;
     $(this).triggerHandler(new roomToolsChangedEvent(tools).getEvent());
   }
+  toolAllowed(tool) {
+    return !this.tools || this.tools[tool] === true;
+  }
   isMyself(username) {
     if (!this.users[username] && this.myself.username == username) {
       return true;
@@ -49966,11 +58886,12 @@ class Room {
     return value;
   }
 }
+
 class CommandHandler {
-  constructor(socket2) {
-    this.socket = socket2;
+  constructor(v1_1) {
+    this.socket = v1_1;
   }
-  execute(event) {
+  execute(v1_1) {
     throw new Error("execute() must be implemented by subclass");
   }
   get room() {
@@ -49991,20 +58912,22 @@ class CommandHandler {
   get cm() {
     return cm;
   }
-  getUserInRoom(userKey) {
-    if (userKey in this.room.users) {
-      return this.room.users[userKey];
+  getUserInRoom(v1_1) {
+    if (v1_1 in this.room.users) {
+      return this.room.users[v1_1];
     }
     return null;
   }
-  registerChatEvent(key, params = []) {
-    this.UI.chatDialog.registerEvent(this.textManager.getString(key, params, false));
+  registerChatEvent(v1_1, v1_2 = []) {
+    const v1_3 = v1_2.map(v2_1 => typeof v2_1 === "string" ? escapeHTML(v2_1) : v2_1);
+    this.UI.chatDialog.registerEvent(this.textManager.getString(v1_1, v1_3, false));
   }
-  showAlert(key, ...params) {
-    const text = params.length > 0 ? this.textManager.getString(key, params, false) : key.startsWith("alerts.") || key.startsWith("global.") ? this.textManager.getString(key) : key;
-    this.UI.dialogHandler.showAlert(text);
+  showAlert(v1_1, ...v1_2) {
+    const v1_3 = v1_2.length > 0 ? this.textManager.getString(v1_1, v1_2, false) : v1_1.startsWith("alerts.") || v1_1.startsWith("global.") ? this.textManager.getString(v1_1) : v1_1;
+    this.UI.dialogHandler.showAlert(v1_3);
   }
 }
+
 class CmdHELLO extends CommandHandler {
   execute(event) {
     var message = {
@@ -50017,27 +58940,29 @@ class CmdHELLO extends CommandHandler {
     this.socket.send(message, true, true);
   }
 }
+
 class CmdLETSTALK extends CommandHandler {
-  execute(event) {
-    var encryption;
-    if (this.socket.supportedEncryptions.indexOf(event.suggestedencryption) > -1) {
-      encryption = event.suggestedencryption;
+  execute(v1_1) {
+    var v1_2;
+    if (this.socket.supportedEncryptions.indexOf(v1_1.suggestedencryption) > -1) {
+      v1_2 = v1_1.suggestedencryption;
     } else {
-      encryption = firstMatch(event.supportedencryptions, this.socket.supportedEncryptions);
+      v1_2 = newFnL39836(v1_1.supportedencryptions, this.socket.supportedEncryptions);
     }
-    if (encryption) {
-      var message = {
+    if (v1_2) {
+      var v1_3 = {
         command: "CONNECTION",
         option: "READY",
-        encryption: encryption
+        encryption: v1_2,
+        string: encryptMessage(v1_1.string, v1_2)
       };
-      message.string = encryptMessage(event.string, encryption);
-      this.socket.send(message, true, true);
+      this.socket.send(v1_3, true, true);
     } else {
       this.socket.disconnect(true);
     }
   }
 }
+
 class CmdSUCCESS extends CommandHandler {
   async execute(event) {
     this.socket.encryption = event.encryption;
@@ -50072,6 +58997,7 @@ class CmdSUCCESS extends CommandHandler {
     this.socket.send(message, true, true);
   }
 }
+
 class CmdFAIL extends CommandHandler {
   execute(event) {
     if (event.reason == "OUTDATED") {
@@ -50087,6 +59013,7 @@ class CmdFAIL extends CommandHandler {
     this.socket.disconnect(true);
   }
 }
+
 class CmdWELCOME extends CommandHandler {
   execute(event) {
     this.socket.setNegotiated(true);
@@ -50095,11 +59022,13 @@ class CmdWELCOME extends CommandHandler {
     }, 3000);
   }
 }
+
 class CmdPONG extends CommandHandler {
   execute(event) {
     this.socket.pong(event.ping);
   }
 }
+
 class CmdPING extends CommandHandler {
   execute(event) {
     var message = {
@@ -50110,6 +59039,7 @@ class CmdPING extends CommandHandler {
     this.socket.send(message, true);
   }
 }
+
 class CmdSERVERCHANGE extends CommandHandler {
   execute(event) {
     this.socket.disconnect(true);
@@ -50117,11 +59047,13 @@ class CmdSERVERCHANGE extends CommandHandler {
     this.socket.connect();
   }
 }
+
 class CmdFLAG extends CommandHandler {
   execute(event) {
     this.socket.flag = event.flag;
   }
 }
+
 class CmdENTERED extends CommandHandler {
   execute(event) {
     this.room.connected &&= false;
@@ -50131,6 +59063,7 @@ class CmdENTERED extends CommandHandler {
       this.UI.setupControls();
       this.UI.bindEvents();
     }
+    this.room.setTools(event.you.tools);
     this.UI.sessionId = event.sessionId;
     this.room.capacity = event.capacity;
     this.room.description = unescapeHTML(event.description);
@@ -50152,7 +59085,6 @@ class CmdENTERED extends CommandHandler {
     this.room.myself.changeMute(event.you.muted);
     this.room.myself.changeSilence(event.you.silenced);
     this.room.setPrivileges(event.you.privileges);
-    this.room.setTools(event.you.tools);
     if (event.you.uid && event.you.uid > 0) {
       this.room.myself.setAccount(event.you.regusername, event.you.uid);
     }
@@ -50177,6 +59109,7 @@ class CmdENTERED extends CommandHandler {
     this.UI.sidebar.layerPreview.updatePreviews();
   }
 }
+
 class CmdJOINED extends CommandHandler {
   execute(event) {
     var ip = event.ip || "";
@@ -50193,16 +59126,19 @@ class CmdJOINED extends CommandHandler {
     this.UI.syncBrushes(event.username);
   }
 }
+
 class CmdYOULEFT extends CommandHandler {
   execute(event) {
     this.room.leave();
   }
 }
+
 class CmdLEFT extends CommandHandler {
   execute(event) {
     this.room.removeUser(event.username, event.reason);
   }
 }
+
 class CmdINTHEROOM extends CommandHandler {
   execute(event) {
     $.each(event.users, function (unused, user) {
@@ -50240,25 +59176,37 @@ class CmdINTHEROOM extends CommandHandler {
     }
   }
 }
+
 class CmdCONNECTIONISSUES extends CommandHandler {
   execute(event) {
     this.room.connectionIssues(event.username, event.issues);
   }
 }
+
 class CmdGLOBALRESPONSE extends CommandHandler {
+  debugValue(value) {
+    if (value !== null && typeof value === "object") {
+      try {
+        return JSON.stringify(value);
+      } catch (error) {
+        return String(value);
+      }
+    }
+    return value;
+  }
   execute(event) {
     if (event.option == "DEBUG") {
       this.UI.debugDialog.name = event.target;
       this.UI.debugDialog.table.clear();
       $.each(event.user, function (value, text) {
-        this.UI.debugDialog.table.addRow([value, escapeHTML(text)], false);
+        this.UI.debugDialog.table.addRow([String(value), this.debugValue(text)], false);
       }.bind(this));
       this.UI.debugDialog.table.updated();
       this.UI.dialogHandler.showDialog("debug");
     } else if (event.option == "DEBUGCLIENT") {
       if (this.UI.dialogHandler.getActiveDialogName() == "debug" && this.UI.debugDialog.name == event.target) {
         $.each(event.params, function (value, text) {
-          this.UI.debugDialog.table.addRow([value, escapeHTML(text)], false);
+          this.UI.debugDialog.table.addRow([String(value), this.debugValue(text)], false);
         }.bind(this));
         this.UI.debugDialog.name = "";
         this.UI.debugDialog.table.updated();
@@ -50266,6 +59214,7 @@ class CmdGLOBALRESPONSE extends CommandHandler {
     }
   }
 }
+
 class CmdCHATMSG extends CommandHandler {
   execute(event) {
     const userInRoom = this.getUserInRoom(event.from);
@@ -50277,6 +59226,7 @@ class CmdCHATMSG extends CommandHandler {
     }
   }
 }
+
 class CmdCHATACK extends CommandHandler {
   execute(event) {
     if (!event.localRef || !event.id) {
@@ -50285,26 +59235,31 @@ class CmdCHATACK extends CommandHandler {
     this.UI.chatDialog.acknowledgeMessage(event.localRef, event.id);
   }
 }
+
 class CmdCHATREACTIONS extends CommandHandler {
   execute(event) {
     this.UI.chatDialog.applyReactions(event.id, event.reactions);
   }
 }
+
 class CmdCHATEDITED extends CommandHandler {
   execute(event) {
     this.UI.chatDialog.applyEdit(event.id, event.message);
   }
 }
+
 class CmdCHATDELETED extends CommandHandler {
   execute(event) {
     this.UI.chatDialog.applyDelete(event.id, event.by);
   }
 }
+
 class CmdCHATDELETEDBY extends CommandHandler {
   execute(event) {
     this.UI.chatDialog.applyDeletedBy(event.id, event.moderator);
   }
 }
+
 class CmdRELOGGED extends CommandHandler {
   execute(event) {
     if (this.room.userExists(event.beforeusername)) {
@@ -50314,40 +59269,42 @@ class CmdRELOGGED extends CommandHandler {
     console.warn("RELOGGED for a user this client does not have:", event.beforeusername, "->", event.afterusername);
   }
 }
+
 class CmdYOURELOGGED extends CommandHandler {
-  execute(event) {
-    this.room.myself.changeUsername(event.afterusername);
-    this.room.myself.changeRank(event.afterrank);
-    this.room.myself.galleryMod = event.aftergallerymod === true;
-    if (event.afteruid && event.afteruid > 0) {
-      this.room.myself.setAccount(event.afterregusername, event.afteruid);
+  execute(v1_1) {
+    this.room.myself.changeUsername(v1_1.afterusername);
+    this.room.myself.changeRank(v1_1.afterrank);
+    this.room.myself.galleryMod = v1_1.aftergallerymod === true;
+    if (v1_1.afteruid && v1_1.afteruid > 0) {
+      this.room.myself.setAccount(v1_1.afterregusername, v1_1.afteruid);
     } else {
       this.room.myself.unsetAccount();
     }
-    if (event.token) {
+    if (v1_1.token) {
       this.UI.account.setSession({
-        token: event.token,
-        username: event.afterregusername || event.afterusername,
-        uid: event.afteruid,
-        rank: event.afterlobbyrank,
-        remembered: event.remembered
+        token: v1_1.token,
+        username: v1_1.afterregusername || v1_1.afterusername,
+        uid: v1_1.afteruid,
+        rank: v1_1.afterlobbyrank,
+        remembered: v1_1.remembered
       });
     } else {
       this.UI.account.clearSession();
-      this.UI.account.change(event.afterusername);
+      this.UI.account.change(v1_1.afterusername);
     }
     if (this.UI.editProfileDialog) {
-      this.UI.editProfileDialog.usernameChanged(event.afterusername);
+      this.UI.editProfileDialog.usernameChanged(v1_1.afterusername);
     }
-    if (event.privileges) {
-      this.room.setPrivileges(event.privileges);
+    if (v1_1.privileges) {
+      this.room.setPrivileges(v1_1.privileges);
     }
-    if (event.tools) {
-      this.room.setTools(event.tools);
+    if (v1_1.tools) {
+      this.room.setTools(v1_1.tools);
     }
-    this.registerChatEvent("events.txtYouNowKnown", [this.UI.userRank(event.afterrank), event.afterusername]);
+    this.UI.chatDialog.registerEvent(this.textManager.getString("events.txtYouNowKnown", [this.UI.userRank(v1_1.afterrank), escapeHTML(String(v1_1.afterusername))], false));
   }
 }
+
 class CmdDIRECT extends CommandHandler {
   execute(event) {
     if (event.action == "SYNC") {
@@ -50367,7 +59324,7 @@ class CmdDIRECT extends CommandHandler {
   handleSync(value) {
     const userInRoom = this.getUserInRoom(value.from);
     if (userInRoom) {
-      userInRoom.status = value.status;
+      userInRoom.status = typeof value.status === "string" ? value.status : "";
       userInRoom.inactive = value.inactive;
       userInRoom.surface.cursor.x = value.x;
       userInRoom.surface.cursor.y = value.y;
@@ -50390,17 +59347,17 @@ class CmdDIRECT extends CommandHandler {
   }
   syncStepFrom(value, surface) {
     if (value.stepFrom && isFinite(value.stepFrom.x) && isFinite(value.stepFrom.y)) {
-      return new Point(value.stepFrom.x, value.stepFrom.y);
+      return new Point(newFnL40236(value.stepFrom.x), newFnL40242(value.stepFrom.y));
     }
-    var clicks = value.brushSync ? value.brushSync.clicks : null;
+    var clicks = value.brushSync && Array.isArray(value.brushSync.clicks) ? value.brushSync.clicks : null;
     if (clicks && clicks.length > 0) {
       var click = clicks[clicks.length - 1];
-      if (isFinite(click.x) && isFinite(click.y)) {
-        return new Point(click.x, click.y);
+      if (click && isFinite(click.x) && isFinite(click.y)) {
+        return new Point(newFnL40236(click.x), newFnL40242(click.y));
       }
     }
     if (isFinite(value.x) && isFinite(value.y)) {
-      return new Point(value.x, value.y);
+      return new Point(newFnL40236(value.x), newFnL40242(value.y));
     }
     return surface.stepFrom;
   }
@@ -50414,13 +59371,32 @@ class CmdDIRECT extends CommandHandler {
       this.socket.send(transfer, true);
       return;
     }
-    var i = new Transfer("DIRECT", value.from, "sync", new Date().getTime(), true);
-    $(i).on("transferStart transferChunkReady", sendChunk);
-    for (var v2_3 = 0; v2_3 < this.room.board.nLayers; v2_3++) {
-      i.addData(v2_3, 0, 0, this.room.board.canvasWidth, this.room.board.canvasHeight, 0, btoa(this.room.board.getLayerData(v2_3)));
+    FrameBuffer.drainUsers(this.room.users);
+    var room = this.room;
+    var transfer = new Transfer("DIRECT", value.from, "sync", new Date().getTime(), true);
+    $(transfer).on("transferStart transferChunkReady", sendChunk);
+    room.addTransfer(transfer);
+    var width = room.board.canvasWidth;
+    var height = room.board.canvasHeight;
+    var canvases = [];
+    for (var layer = 0; layer < room.board.nLayers; layer++) {
+      var canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(room.board.layers[layer].getCanvas(), 0, 0);
+      canvases.push(canvas);
     }
-    i.send();
-    this.room.addTransfer(i);
+    (async function () {
+      for (var i = 0; i < canvases.length; i++) {
+        var dataUrl = await Transfer.encode(canvases[i]);
+        canvases[i].width = canvases[i].height = 0;
+        if (transfer.failed) {
+          return;
+        }
+        transfer.addImage(i, 0, 0, width, height, 0, dataUrl);
+      }
+      transfer.send();
+    })();
   }
   handlePartial(value) {
     if (this.UI.acceptingSync(value.from)) {
@@ -50451,10 +59427,14 @@ class CmdDIRECT extends CommandHandler {
     });
   }
 }
+
 class CmdSTAFFACTION extends CommandHandler {
   execute(event) {
     if ("layer" in event) {
       event.layer = parseInt(event.layer);
+    }
+    if (event.option == "Clear" || event.option == "FlipHorizontal" || event.option == "FlipVertical" || event.option == "Merge") {
+      this.room.board.beforeDamage(event.option == "Merge" ? null : [event.layer], "staff:" + event.from);
     }
     if (event.option == "Clear") {
       this.clearLayer(event);
@@ -50538,7 +59518,10 @@ class CmdSTAFFACTION extends CommandHandler {
         alpha: event.opacity
       });
       this.room.board.layers[event.layer].advCanvas.drawImage(img, width * value3, height * value2, width, height);
-      this.room.board.layers[event.layer].advCanvas.renderAll();
+      this.room.board.layers[event.layer].advCanvas.setCanvasProperties({
+        alpha: 1
+      });
+      this.room.board.layerChanged(event.layer, true);
     }.bind(this));
     canvas.remove();
     this.registerChatEvent("events.txtAnimationFrameClone", [event.layer, parseInt(event.source) + 1, parseInt(event.target) + 1, event.from]);
@@ -50579,12 +59562,16 @@ class CmdSTAFFACTION extends CommandHandler {
     if (user.online) {
       this.room.rankUser(user.username, user.rank);
     }
+    if (this.room.isMyself(user.username)) {
+      return;
+    }
     this.registerChatEvent("events.txtRankUpdate", [user.username, user.from]);
   }
   undoCandidateUsers(event) {
     this.UI.undoDialog.userList(event.users);
   }
 }
+
 class CmdUSERRESPONSE extends CommandHandler {
   execute(event) {
     if (event.option == "Msgm") {
@@ -50600,8 +59587,8 @@ class CmdUSERRESPONSE extends CommandHandler {
     } else if (event.option == "CHANGEEMAIL") {
       if (event.code == "OK") {
         this.UI.profileDialog.emailChangeSent();
-      } else if (event.code == "EMAILINUSE") {
-        this.UI.dialogHandler.showAlert(this.textManager.getString("login.accountCreate.EMAILINUSE"));
+      } else if (event.code == "EMAILINUSE" || event.code == "EMAILTEMPORARY") {
+        this.UI.dialogHandler.showAlert(this.textManager.getString("login.accountCreate." + event.code));
       } else {
         this.UI.dialogHandler.showAlert(this.textManager.getString("alerts.txtEmailChangeFailed"));
       }
@@ -50683,6 +59670,7 @@ class CmdUSERRESPONSE extends CommandHandler {
     }
   }
 }
+
 class CmdROOMRESPONSE extends CommandHandler {
   execute(message) {
     if (message.option == "Rbn") {
@@ -50723,11 +59711,13 @@ class CmdROOMRESPONSE extends CommandHandler {
     }
   }
 }
+
 class CmdROOMREQRESPONSE extends CommandHandler {
   execute(event) {
     this.UI.roomManagerDialog.gotResponse(event);
   }
 }
+
 class CmdGALLERYRESPONSE extends CommandHandler {
   execute(event) {
     if (event.option == "Gig") {
@@ -50801,6 +59791,7 @@ class CmdGALLERYRESPONSE extends CommandHandler {
     }
   }
 }
+
 class CmdADMINRESPONSE extends CommandHandler {
   execute(message) {
     if (message.option == "Ssm") {
@@ -50832,11 +59823,13 @@ class CmdADMINRESPONSE extends CommandHandler {
     }
   }
 }
+
 class CmdADMINREQRESPONSE extends CommandHandler {
   execute(event) {
     this.UI.adminConsoleDialog.gotResponse(event);
   }
 }
+
 class CmdGLOBALMSG extends CommandHandler {
   execute(event) {
     if (this.room && this.room.connected) {
@@ -50846,6 +59839,7 @@ class CmdGLOBALMSG extends CommandHandler {
     }
   }
 }
+
 class CmdGLOBALALERT extends CommandHandler {
   execute(event) {
     if (this.room && this.room.connected) {
@@ -50855,6 +59849,7 @@ class CmdGLOBALALERT extends CommandHandler {
     }
   }
 }
+
 class CmdNOTIFICATION extends CommandHandler {
   execute(event) {
     if (event.type != "REPORT") {
@@ -50869,6 +59864,7 @@ class CmdNOTIFICATION extends CommandHandler {
     }
   }
 }
+
 class CmdBANNED extends CommandHandler {
   execute(event) {
     var reason = event.reason || "";
@@ -50882,6 +59878,7 @@ class CmdBANNED extends CommandHandler {
     this.socket.banReason = reason;
   }
 }
+
 class CmdLOBBY extends CommandHandler {
   execute(event) {
     if (event.option == "ROOMS") {
@@ -50894,6 +59891,8 @@ class CmdLOBBY extends CommandHandler {
       this.handleCantEnter(event);
     } else if (event.option == "YOURTHUMB") {
       this.UI.loginDialog.roomThumb(event.room, event.thumbnail);
+    } else if (event.option == "TEAM") {
+      this.UI.configDialog.communityTeam(event.team);
     } else if (event.option == "ACCOUNTCREATE") {
       this.UI.loginDialog.registerResponse(event.code, event.email);
     } else if (event.option == "SENDPASSWORDRESETCODE") {
@@ -50961,6 +59960,10 @@ class CmdLOBBY extends CommandHandler {
       this.UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager2.getString("alerts.roomEnter.txtRoomIsFull"));
     } else if (event.code == "TOOMANYCONNECTIONS") {
       this.UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager2.getString("alerts.roomEnter.txtTooManyConnections"));
+    } else if (event.code == "INVALIDROOMNAME") {
+      this.UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager2.getString("alerts.roomEnter.txtRoomNameEmpty"));
+    } else if (event.code == "ROOMNAMETOOLONG") {
+      this.UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager2.getString("alerts.roomEnter.txtRoomNameTooLong", [event.max], false));
     } else if (event.code == "INVALIDUSERNAME") {
       this.UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + textManager2.getString("alerts.roomEnter.txtUsernameNotValid"));
     } else if (event.code == "NOPROXY") {
@@ -50971,6 +59974,7 @@ class CmdLOBBY extends CommandHandler {
     this.UI.loginDialog.loading(false);
   }
 }
+
 class CmdMESSENGERNEW extends CommandHandler {
   execute(event) {
     try {
@@ -50988,6 +59992,7 @@ class CmdMESSENGERNEW extends CommandHandler {
     }
   }
 }
+
 class CmdFRIENDNEW extends CommandHandler {
   execute(event) {
     this.UI.friendsDialog.newRequests(event.pending);
@@ -50999,16 +60004,19 @@ class CmdFRIENDNEW extends CommandHandler {
     }
   }
 }
+
 class CmdFRIENDPRESENCE extends CommandHandler {
   execute(event) {
     this.UI.friendsDialog.updatePresence(event.uid, event.status);
   }
 }
+
 class CmdMUTETIME extends CommandHandler {
   execute(event) {
     this.UI.muteTime(parseInt(event.seconds));
   }
 }
+
 class CmdTHUMBNAIL extends CommandHandler {
   execute(event) {
     var message = {
@@ -51022,6 +60030,7 @@ class CmdTHUMBNAIL extends CommandHandler {
     this.socket.send(message, true);
   }
 }
+
 class CmdDEBUG extends CommandHandler {
   execute(event) {
     var value = parseInt(new Date().getTime() / 1000);
@@ -51056,6 +60065,7 @@ class CmdDEBUG extends CommandHandler {
     this.socket.send(message, true);
   }
 }
+
 class CmdROOMGET extends CommandHandler {
   execute(event) {
     if (this.room.description != event.description) {
@@ -51075,6 +60085,7 @@ class CmdROOMGET extends CommandHandler {
     }
   }
 }
+
 class CmdROOMSTATUS extends CommandHandler {
   execute(event) {
     if (event.registered) {
@@ -51084,26 +60095,36 @@ class CmdROOMSTATUS extends CommandHandler {
     }
   }
 }
+
+var newVarL46967 = ["load", "undo", "selection"];
+
 class CmdIMG extends CommandHandler {
-  execute(event) {
-    if (event.action == "PARTIAL") {
-      processTransfer(event);
+  execute(v1_1) {
+    if (v1_1.action == "PARTIAL" && v1_1.targettype == "BROADCAST") {
+      if (newVarL46967.indexOf(v1_1.ttype) != -1) {
+        processTransfer(v1_1);
+      }
     }
   }
 }
+
 class CmdRANKCHANGE extends CommandHandler {
-  execute(event) {
-    if (this.room.myself.rank != event.rank) {
-      this.room.myself.changeRank(event.rank);
+  execute(v1_1) {
+    if (this.room.myself.rank != v1_1.rank) {
+      this.room.myself.changeRank(v1_1.rank);
     }
-    if (event.privileges) {
-      this.room.setPrivileges(event.privileges);
+    if (v1_1.privileges) {
+      this.room.setPrivileges(v1_1.privileges);
     }
-    if (event.tools) {
-      this.room.setTools(event.tools);
+    if (v1_1.tools) {
+      this.room.setTools(v1_1.tools);
+    }
+    if (v1_1.from) {
+      this.registerChatEvent("events.txtYourRankChanged", [this.UI.userRank(v1_1.rank, false), v1_1.from]);
     }
   }
 }
+
 class CmdBC extends CommandHandler {
   execute(event) {
     const userInRoom = this.getUserInRoom(event.from);
@@ -51112,11 +60133,34 @@ class CmdBC extends CommandHandler {
     }
   }
 }
+
 class CmdBYE extends CommandHandler {
   execute(event) {
     this.socket.disconnect(true);
   }
 }
+
+class NewClassL47002_execute extends CommandHandler {
+  execute(v1_1) {
+    console.warn("The server refused " + v1_1.source + (v1_1.option ? "." + v1_1.option : "") + (v1_1.reason ? " (" + v1_1.reason + ")" : ""));
+    this.UI.dialogHandler.clearLoading();
+    var v1_2 = null;
+    if (v1_1.reason) {
+      var v1_3 = "alerts.failed." + v1_1.reason;
+      var v1_4 = this.textManager.getString(v1_3, null, false);
+      if (v1_4) {
+        if (v1_4 !== v1_3) {
+          v1_2 = v1_4;
+        }
+      }
+    }
+    if (v1_2 === null) {
+      v1_2 = this.textManager.getString("alerts.txtCommandFailed");
+    }
+    this.UI.dialogHandler.showAlert(new Icon("fa-exclamation-triangle").html() + " " + v1_2);
+  }
+}
+
 class CmdFAILED extends CommandHandler {
   execute(message) {
     // mod: the server refuses stray broadcasts (e.g. brush settings re-sent around leaving a room);
@@ -51124,6 +60168,7 @@ class CmdFAILED extends CommandHandler {
     this.UI.dialogHandler.clearLoading();
   }
 }
+
 class CommandRegistry {
   constructor(socket2) {
     this.socket = socket2;
@@ -51151,6 +60196,7 @@ class CommandRegistry {
           console.warn("Unknown subcommand:", command, item);
           continue;
         }
+        this.drainSender(item);
         try {
           command2.execute(item);
         } catch (error) {
@@ -51167,12 +60213,24 @@ class CommandRegistry {
       if (!command2) {
         return false;
       }
+      this.drainSender(message);
       try {
         command2.execute(message);
         return true;
       } catch (error) {
         return false;
       }
+    }
+  }
+  drainSender(message) {
+    if (message.command === "BC" || !message.from || typeof room === "undefined" || !room || !room.users) {
+      return;
+    }
+    var user = room.users[message.from];
+    if (user && user.frameBuffer && user.frameBuffer.buffer.length > 0) {
+      try {
+        user.frameBuffer.drain();
+      } catch (error) {}
     }
   }
   registerAllCommands() {
@@ -51237,12 +60295,19 @@ class CommandRegistry {
     this.register("FAILED", CmdFAILED);
   }
 }
+
 var dc_boardpos_x = UI?.viewLeft - UI?.drawingArea.offset().left;
+
 var dc_boardpos_y = UI?.viewTop - UI?.drawingArea.offset().top;
+
 var dc_zoom = room?.board?.scale;
+
 var dc_color = room?.myself?.surface?.drawColor;
+
 var dc_tool = room?.myself?.surface?.getCurrentBrush();
+
 var dc_tool_settings = room?.myself?.surface?.getBrushOptions();
+
 const UserStateManager = {
   userPositions: new Map(),
   penStates: new Map(),
@@ -51287,6 +60352,7 @@ const UserStateManager = {
     this.speedHistory.set(user, records.filter(rec => currentTime - rec.time <= 500));
   }
 };
+
 class Socket {
   constructor(url) {
     this.tm = null;
@@ -52138,6 +61204,7 @@ class Socket {
     }
   }
 }
+
 class ConnectionManager {
   constructor(connection) {
     this.connection = connection;
@@ -52220,6 +61287,7 @@ class ConnectionManager {
     this.connectTries = 0;
   }
 }
+
 class User {
   constructor(username, rank, ip = "", country = "XX", proxy = false, isMyself = false) {
     this.username = username;
@@ -52385,6 +61453,7 @@ class User {
     this.uid = null;
   }
 }
+
 class ShortcutCommand {
   constructor(ui) {
     this.ui = ui;
@@ -52402,6 +61471,7 @@ class ShortcutCommand {
     return this.room.myself.surface;
   }
 }
+
 class SelectToolCommand extends ShortcutCommand {
   constructor(ui, toolName) {
     super(ui);
@@ -52413,6 +61483,7 @@ class SelectToolCommand extends ShortcutCommand {
     }
   }
 }
+
 class ToggleDialogCommand extends ShortcutCommand {
   constructor(ui, dialogName) {
     super(ui);
@@ -52422,6 +61493,7 @@ class ToggleDialogCommand extends ShortcutCommand {
     this.ui.dialogHandler.toggleDialog(this.dialogName);
   }
 }
+
 class ToggleColorDialogCommand extends ShortcutCommand {
   execute() {
     if (this.ui.dialogHandler.getActiveDialogName() == "color") {
@@ -52438,6 +61510,7 @@ class ToggleColorDialogCommand extends ShortcutCommand {
     }
   }
 }
+
 class AdjustColorCommand extends ShortcutCommand {
   constructor(ui, option, value) {
     super(ui);
@@ -52476,6 +61549,7 @@ class AdjustColorCommand extends ShortcutCommand {
     this.surface.setColor(value);
   }
 }
+
 class StepSliderOptionCommand extends ShortcutCommand {
   constructor(ui, option, direction) {
     super(ui);
@@ -52495,6 +61569,7 @@ class StepSliderOptionCommand extends ShortcutCommand {
     this.surface.setBrushOption(this.option, Math.max(Math.min(option + step, brushOptionObject.max), brushOptionObject.min));
   }
 }
+
 class SetCheckboxOptionCommand extends ShortcutCommand {
   constructor(ui, option, newValue) {
     super(ui);
@@ -52516,6 +61591,7 @@ class SetCheckboxOptionCommand extends ShortcutCommand {
     this.surface.setBrushOption(this.option, newValue);
   }
 }
+
 class SetSliderCheckOptionCommand extends ShortcutCommand {
   constructor(ui, option, newValue) {
     super(ui);
@@ -52537,6 +61613,7 @@ class SetSliderCheckOptionCommand extends ShortcutCommand {
     this.surface.setBrushOption(this.option, [newValue, option[1]]);
   }
 }
+
 class CycleListOptionCommand extends ShortcutCommand {
   constructor(ui, option, direction) {
     super(ui);
@@ -52568,6 +61645,7 @@ class CycleListOptionCommand extends ShortcutCommand {
     this.surface.setBrushOption(this.option, list[key]);
   }
 }
+
 class UserActionCommand extends ShortcutCommand {
   constructor(ui, action) {
     super(ui);
@@ -52580,6 +61658,7 @@ class UserActionCommand extends ShortcutCommand {
     }
   }
 }
+
 class ToggleIgnoreUserCommand extends ShortcutCommand {
   execute() {
     let selected = this.ui.sidebar.userList.getSelected();
@@ -52588,10 +61667,11 @@ class ToggleIgnoreUserCommand extends ShortcutCommand {
     }
   }
 }
+
 class CustomActionCommand extends ShortcutCommand {
-  constructor(ui, actionId) {
-    super(ui);
-    this.actionId = actionId;
+  constructor(v1_1, v1_2) {
+    super(v1_1);
+    this.actionId = v1_2;
   }
   execute() {
     switch (this.actionId) {
@@ -52615,6 +61695,11 @@ class CustomActionCommand extends ShortcutCommand {
         break;
       case "switchprev":
         this.ui.sidebar.toolbar.selectPreviouslyUsed();
+        break;
+      case "onionskin":
+        if (NewClassL14090_count.isAnimation()) {
+          this.ui.sidebar.animationOptions.onion.toggle();
+        }
         break;
       case "fullscreen":
         this.ui.toggleFullscreen();
@@ -52678,39 +61763,40 @@ class CustomActionCommand extends ShortcutCommand {
         break;
       case "rightclick":
         if (this.surface.brushHandler.hasOption("rightclick")) {
-          var rightClick = this.surface.brushHandler.getOption("rightclick");
-          this.ui.rightClick(rightClick);
+          var v1_1 = this.surface.brushHandler.getOption("rightclick");
+          this.ui.rightClick(v1_1);
         }
         break;
     }
   }
-  _zoomCenter(value) {
-    var width = this.ui.drawingArea.width();
-    var height = this.ui.drawingArea.height();
-    var offset = this.ui.drawingArea.offset();
-    this.ui.zoomToScreenPoint(width / 2 + offset.left, height / 2 + offset.top, value);
+  _zoomCenter(v1_1) {
+    var v1_2 = this.ui.drawingArea.width();
+    var v1_3 = this.ui.drawingArea.height();
+    var v1_4 = this.ui.drawingArea.offset();
+    this.ui.zoomToScreenPoint(v1_2 / 2 + v1_4.left, v1_3 / 2 + v1_4.top, v1_1);
   }
   _closeDialog() {
     if (this.ui.dialogHandler.hasActiveDialog()) {
-      let activeDialog = this.ui.dialogHandler.getActiveDialog();
-      if (activeDialog.closable) {
-        if (activeDialog.hasModal()) {
-          activeDialog.disableModal();
+      let v2_1 = this.ui.dialogHandler.getActiveDialog();
+      if (v2_1.closable) {
+        if (v2_1.hasModal()) {
+          v2_1.disableModal();
         } else {
-          activeDialog.hide();
+          v2_1.hide();
         }
       }
     }
   }
   _showRadialMenu() {
     if (this.ui.overBoard) {
-      var size = this.surface.brushHandler.getOption("size");
-      this.ui.radialMenu.setSlider("size", size * 100 / this.surface.maxSize);
+      var v1_1 = this.surface.brushHandler.getOption("size");
+      this.ui.radialMenu.setSlider("size", v1_1 * 100 / this.surface.maxSize);
       this.ui.radialMenu.move(this.ui.mousePointer.position.x, this.ui.mousePointer.position.y);
       this.ui.radialMenu.show();
     }
   }
 }
+
 class CustomActionReleaseCommand extends ShortcutCommand {
   constructor(ui, actionId) {
     super(ui);
@@ -52727,6 +61813,7 @@ class CustomActionReleaseCommand extends ShortcutCommand {
     }
   }
 }
+
 class PickColorBubbleCommand extends ShortcutCommand {
   constructor(ui, number) {
     super(ui);
@@ -52736,6 +61823,7 @@ class PickColorBubbleCommand extends ShortcutCommand {
     this.ui.bottombar.colorBubbles.loadBubble(this.number - 1);
   }
 }
+
 class LoadPresetCommand extends ShortcutCommand {
   constructor(ui, number) {
     super(ui);
@@ -52745,6 +61833,51 @@ class LoadPresetCommand extends ShortcutCommand {
     this.ui.sidebar.presets.loadBubble(this.number - 1);
   }
 }
+
+class NewClassL47920_execute extends ShortcutCommand {
+  constructor(v1_1, v1_2, v1_3) {
+    super(v1_1);
+    this.option = v1_2;
+    this.value = v1_3;
+  }
+  execute() {
+    if (!this.surface.hasBrushOption(this.option)) {
+      return;
+    }
+    if (this.surface.isBrushOptionReadOnly(this.option)) {
+      return;
+    }
+    if (!(this.value in this.surface.brushHandler.brush.options[this.option].list)) {
+      return;
+    }
+    this.surface.setBrushOption(this.option, this.value);
+  }
+}
+
+class NewClassL47937_execute extends ShortcutCommand {
+  constructor(v1_1, v1_2) {
+    super(v1_1);
+    this.newValue = v1_2;
+  }
+  execute() {
+    if (!this.surface.hasBrushOption("pressuretarget")) {
+      return;
+    }
+    if (this.surface.isBrushOptionReadOnly("pressuretarget")) {
+      return;
+    }
+    var v1_1 = this.surface.brushHandler.brush;
+    var v1_2 = this.surface.getBrushOption("pressuretarget") != "none";
+    var v1_3 = this.newValue === "toggle" ? !v1_2 : this.newValue;
+    if (v1_3 == v1_2) {
+      return;
+    }
+    var v1_4 = v1_1.options.pressuretarget.list;
+    var v1_5 = v1_1.lastPressureTarget && v1_1.lastPressureTarget in v1_4 ? v1_1.lastPressureTarget : "brush" in v1_4 ? "brush" : "size";
+    this.surface.setBrushOption("pressuretarget", v1_3 ? v1_5 : "none");
+  }
+}
+
 class SetBlendModeCommand extends ShortcutCommand {
   constructor(ui, mode) {
     super(ui);
@@ -52758,6 +61891,7 @@ class SetBlendModeCommand extends ShortcutCommand {
     }
   }
 }
+
 class ToolHoldReleaseCommand extends ShortcutCommand {
   constructor(ui, toolName, heldTime) {
     super(ui);
@@ -52770,49 +61904,53 @@ class ToolHoldReleaseCommand extends ShortcutCommand {
     }
   }
 }
+
 class ShortcutCommandRegistry {
-  constructor(ui) {
-    this.ui = ui;
+  constructor(v1_1) {
+    this.ui = v1_1;
     this.commands = new Map();
   }
-  register(value, value2, value3) {
-    const value4 = value + ":" + value2;
-    this.commands.set(value4, value3);
+  register(v1_1, v1_2, v1_3) {
+    const v1_4 = v1_1 + ":" + v1_2;
+    this.commands.set(v1_4, v1_3);
   }
-  getCommand(stype, id, value = {}) {
-    const value2 = stype + ":" + id;
-    switch (stype) {
+  getCommand(v1_1, v1_2, v1_3 = {}) {
+    const v1_4 = v1_1 + ":" + v1_2;
+    switch (v1_1) {
       case "tool":
-        return new SelectToolCommand(this.ui, id);
+        return new SelectToolCommand(this.ui, v1_2);
       case "dialog":
-        if (id === "color") {
+        if (v1_2 === "color") {
           return new ToggleColorDialogCommand(this.ui);
         }
-        return new ToggleDialogCommand(this.ui, id);
+        return new ToggleDialogCommand(this.ui, v1_2);
       case "coloroption":
-        const value2 = id.substr(1);
-        const value3 = id[0] == "+" ? 5 : -5;
-        return new AdjustColorCommand(this.ui, value2, value3);
+        const v2_1 = v1_2.substr(1);
+        const v2_2 = v1_2[0] == "+" ? 5 : -5;
+        return new AdjustColorCommand(this.ui, v2_1, v2_2);
       case "slideroption":
-        const value4 = id.substr(1);
-        const value5 = id[0];
-        return new StepSliderOptionCommand(this.ui, value4, value5);
+        const v2_3 = v1_2.substr(1);
+        const v2_4 = v1_2[0];
+        return new StepSliderOptionCommand(this.ui, v2_3, v2_4);
       case "checkboxoption":
-        const value6 = id.substr(1);
-        const type = id[0];
-        let value7 = type == "+" ? true : type == "-" ? false : "toggle";
-        return new SetCheckboxOptionCommand(this.ui, value6, value7);
+        const v2_5 = v1_2.substr(1);
+        const v2_6 = v1_2[0];
+        let v2_7 = v2_6 == "+" ? true : v2_6 == "-" ? false : "toggle";
+        return new SetCheckboxOptionCommand(this.ui, v2_5, v2_7);
       case "slidercheckoption":
-        const value8 = id.substr(1);
-        const value9 = id[0];
-        let value10 = value9 == "+" ? true : value9 == "-" ? false : "toggle";
-        return new SetSliderCheckOptionCommand(this.ui, value8, value10);
+        const v2_8 = v1_2.substr(1);
+        const v2_9 = v1_2[0];
+        let v2_10 = v2_9 == "+" ? true : v2_9 == "-" ? false : "toggle";
+        if (v2_8 == "pressure") {
+          return new NewClassL47937_execute(this.ui, v2_10);
+        }
+        return new SetSliderCheckOptionCommand(this.ui, v2_8, v2_10);
       case "listoption":
-        const value11 = id.substr(1);
-        const value12 = id[0];
-        return new CycleListOptionCommand(this.ui, value11, value12);
+        const v2_11 = v1_2.substr(1);
+        const v2_12 = v1_2[0];
+        return new CycleListOptionCommand(this.ui, v2_11, v2_12);
       case "userlist":
-        switch (id) {
+        switch (v1_2) {
           case "kickuser":
             return new UserActionCommand(this.ui, "Kick");
           case "banuser":
@@ -52830,30 +61968,33 @@ class ShortcutCommandRegistry {
         }
         break;
       case "custom":
-        if (value.eventType === "keyup" || value.eventType === "holdable") {
-          return new CustomActionReleaseCommand(this.ui, id);
+        if (v1_3.type === "shortcutReleased" || v1_3.eventType === "keyup") {
+          return new CustomActionReleaseCommand(this.ui, v1_2);
         }
-        return new CustomActionCommand(this.ui, id);
+        return new CustomActionCommand(this.ui, v1_2);
       case "color":
-        const value13 = parseInt(id.replace("pickcolor", ""));
-        return new PickColorBubbleCommand(this.ui, value13);
+        const v2_13 = parseInt(v1_2.replace("pickcolor", ""));
+        return new PickColorBubbleCommand(this.ui, v2_13);
       case "preset":
-        const value14 = parseInt(id.replace("loadpreset", ""));
-        return new LoadPresetCommand(this.ui, value14);
+        const v2_14 = parseInt(v1_2.replace("loadpreset", ""));
+        return new LoadPresetCommand(this.ui, v2_14);
       case "blendmode":
-        return new SetBlendModeCommand(this.ui, id);
+        return new SetBlendModeCommand(this.ui, v1_2);
+      case "pressuretarget":
+        return new NewClassL47920_execute(this.ui, "pressuretarget", v1_2.replace("pressuretarget-", ""));
     }
-    return this.commands.get(value2);
+    return this.commands.get(v1_4);
   }
-  hasCommand(value, value2) {
-    const value3 = value + ":" + value2;
-    return this.commands.has(value3) || this._isDynamicCommand(value, value2);
+  hasCommand(v1_1, v1_2) {
+    const v1_3 = v1_1 + ":" + v1_2;
+    return this.commands.has(v1_3) || this._isDynamicCommand(v1_1, v1_2);
   }
-  _isDynamicCommand(item, unused) {
-    const names = ["tool", "dialog", "coloroption", "slideroption", "checkboxoption", "slidercheckoption", "listoption", "userlist", "custom", "color", "preset", "blendmode"];
-    return names.includes(item);
+  _isDynamicCommand(v1_1, v1_2) {
+    const v1_3 = ["tool", "dialog", "coloroption", "slideroption", "checkboxoption", "slidercheckoption", "listoption", "userlist", "custom", "color", "preset", "blendmode"];
+    return v1_3.includes(v1_1);
   }
 }
+
 class ShortcutHandler {
   constructor(ui, shortcutManager) {
     this.ui = ui;
@@ -52911,6 +62052,7 @@ class ShortcutHandler {
     }
   }
 }
+
 const ScrollCounter = (() => {
   let tickCount = 0;
   let lastLogTime = Date.now();
@@ -52938,18 +62080,27 @@ const ScrollCounter = (() => {
     getScrollsPerSecond: () => Math.min(scrollsPerSecond, 6) // Cap at 6
   };
 })();
+
 const mouseWheelMode = localStorage.getItem("mouseWheelMode") || "vanillaFM";
+
 const positionAwareMirroring = localStorage.getItem("positionAwareMirroring") === "true";
+
 const rmbActionFix = localStorage.getItem("rmbActionFix") === "true";
+
 const persistentBoardSync = localStorage.getItem("persistentBoardSync");
+
 const reconnectAwareSync = localStorage.getItem("reconnectAwareSync");
 
 // Shared state tracking
 
 let counter = 0;
+
 let lastDisconnectedTime = null;
+
 let mustSync = false;
+
 let firstSyncDone = false;
+
 let syncMade = false;
 
 // Function to return whether syncing is required
@@ -52957,9 +62108,11 @@ let syncMade = false;
 function shouldSync() {
   return mustSync;
 }
+
 function hasSyncBeenMade() {
   return syncMade;
 }
+
 function isSyncedNow() {
   return hasSyncBeenMade() && !shouldSync();
 }
@@ -52991,10 +62144,15 @@ function monitorConnection() {
     }
   }, 50);
 }
+
 monitorConnection();
+
 let isConnected = false;
+
 let isStableConnection = false;
+
 let lastConnectionChangeTime = null;
+
 function monitorRoomConnection() {
   setInterval(() => {
     const now = Date.now();
@@ -53016,7 +62174,9 @@ function monitorRoomConnection() {
     }
   }, 100);
 }
+
 monitorRoomConnection();
+
 class UserInterface {
   constructor() {
     this.initialized = false;
@@ -53030,8 +62190,8 @@ class UserInterface {
     this.uniqueID = null;
     this.clientName = "FlockMod";
     this.client = "FMH5C";
-    this.version = "13.5.11+5";
-    this.assetVersion = "d92ee75d";
+    this.version = "13.5.12+1";
+    this.assetVersion = "6b3ee606";
     this.account = new Account("Anonymous");
     this.baseURL = "https://" + domain;
     this.baseDir = "/draw/";
@@ -53059,6 +62219,8 @@ class UserInterface {
     this.hovering = false;
     this.draggingMode = false;
     this.preDraggingMode = false;
+    this.secondaryButton = false;
+    this.pressOnBoard = false;
     this.hammer = null;
     this.gestureStartScale = 1;
     this.gestureStartRotation = 0;
@@ -53111,7 +62273,9 @@ class UserInterface {
     this.saveDialog;
     this.uploadDialog;
     this.brushDesignerDialog;
-    this.brushGalleryDialog;
+    this.brushEditorDialog;
+    this.stabilizer = new NewClassL11257_start();
+    this.tipGalleryDialog;
     this.debugDialog;
     this.profileDialog;
     this.editProfileDialog;
@@ -53759,7 +62923,7 @@ class UserInterface {
   }
   setRoomLocation(name = null) {
     const action = window.flockRoomWorkspaceEmbedded ? "replaceState" : "pushState";
-    window.history[action]("", name || "flockmoD", name ? "/r/" + name : this.baseDir);
+    window.history[action]("", name || "flockmoD", name ? newFnL40301(name) : this.baseDir);
   }
   leaveRoom(flag = false) {
     var value = true;
@@ -53770,6 +62934,7 @@ class UserInterface {
     }
     if (value || flag) {
       this.setRoomLocation();
+      cm.actionTarget = "SHOWROOMS";
       this.dialogHandler.hideAll();
       this.dialogHandler.showDialog("login");
       this.loginDialog.refresh();
@@ -53931,7 +63096,8 @@ class UserInterface {
     this.saveDialog = this.dialogHandler.createDialog("save");
     this.uploadDialog = this.dialogHandler.createDialog("upload");
     this.brushDesignerDialog = this.dialogHandler.createDialog("brushdesigner");
-    this.brushGalleryDialog = this.dialogHandler.createDialog("brushgallery");
+    this.brushEditorDialog = this.dialogHandler.createDialog("brusheditor");
+    this.tipGalleryDialog = this.dialogHandler.createDialog("tipgallery");
     this.debugDialog = this.dialogHandler.createDialog("debug");
     this.profileDialog = this.dialogHandler.createDialog("profile");
     this.editProfileDialog = this.dialogHandler.createDialog("editprofile");
@@ -54072,7 +63238,7 @@ class UserInterface {
         room.myself.surface.cursor.hideUsername();
       }
       self.setRoomLocation(event.room);
-      self.topbar.setText("DEFAULT", UI.baseURL + "/r/" + event.room);
+      self.topbar.setText("DEFAULT", escapeHTML(UI.baseURL + "/r/" + event.room));
       self.chatDialog.bindRoomEvents();
       if (event.description.trim() != "" && !event.isquickreconnect) {
         self.chatDialog.createMessage("public", "room", "MOTD", bbcodeToHtml(event.description));
@@ -54083,6 +63249,7 @@ class UserInterface {
       self.sidebar.layerPreview.highlight(room.myself.surface.currentLayer);
       self.sidebar.toolbar.highlight(room.myself.surface.getCurrentBrush());
       self.topbar.showButton("chatButton");
+      self.keepToolAllowed();
       let currentBrush = room.myself.surface.getCurrentBrush();
       let drawColor = room.myself.surface.drawColor;
       $(room.myself.surface).triggerHandler(new brushChangedEvent(currentBrush).getEvent());
@@ -54183,8 +63350,9 @@ class UserInterface {
       });
       var userInRoomText;
       var rank = self.userRank(user.rank, false);
-      var username = user.username;
-      var value = (user.country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + user.country + '.png" alt="' + user.country + '" data-tooltip="' + user.country + '" />' : "") + (user.proxy ? ' <span data-tooltip="' + textManager.getString("events.txtProxy", null, false) + '">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + user.ip + ")" : "");
+      var username = escapeHTML(String(user.username));
+      var country = user.country ? escapeHTML(String(user.country)) : "";
+      var value = (country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + country + '.png" alt="' + country + '" data-tooltip="' + country + '" />' : "") + (user.proxy ? ' <span data-tooltip="' + textManager.getString("events.txtProxy", null, false) + '">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + escapeHTML(String(user.ip)) + ")" : "");
       if (event.wasintheroom) {
         if (!event.isquickreconnect) {
           userInRoomText = textManager.getString("events.txtUserInRoom", [rank, username, value], false);
@@ -54208,9 +63376,10 @@ class UserInterface {
     $(room).on("userLeaving", function (event) {
       var user = room.users[event.username];
       var rank = self.userRank(user.rank, false);
-      var username = user.username;
-      var value = (user.country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + user.country + '.png" alt="' + user.country + '" data-tooltip="' + user.country + '" />' : "") + (user.proxy ? ' <span data-tooltip="Proxy">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + user.ip + ")" : "");
-      var value2 = event.reason && event.reason != "LEFT_ROOM" ? " (" + event.reason + ")" : "";
+      var username = escapeHTML(String(user.username));
+      var country = user.country ? escapeHTML(String(user.country)) : "";
+      var value = (country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + country + '.png" alt="' + country + '" data-tooltip="' + country + '" />' : "") + (user.proxy ? ' <span data-tooltip="Proxy">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + escapeHTML(String(user.ip)) + ")" : "");
+      var value2 = event.reason && event.reason != "LEFT_ROOM" ? " (" + escapeHTML(String(event.reason)) + ")" : "";
       var userLeavesText = textManager.getString("events.txtUserLeaves", [rank, username, value, value2], false);
       self.chatDialog.createMessage("public", "room", "EVENT", userLeavesText);
       if (self.chatDialog.existsChannel(user.username, "user")) {
@@ -54232,7 +63401,7 @@ class UserInterface {
     $(room).on("userRenamed", function (event) {
       var rank = self.userRank(event.beforeRank, false);
       var rank2 = self.userRank(event.afterRank, false);
-      var nowKnownText = textManager.getString("events.txtNowKnown", [rank, event.beforeUsername, rank2, event.afterUsername], false);
+      var nowKnownText = textManager.getString("events.txtNowKnown", [rank, escapeHTML(String(event.beforeUsername)), rank2, escapeHTML(String(event.afterUsername))], false);
       self.chatDialog.createMessage("public", "room", "EVENT", nowKnownText);
       if (self.chatDialog.existsChannel(event.beforeUsername, "user")) {
         self.chatDialog.createMessage(event.beforeUsername, "user", "EVENT", nowKnownText);
@@ -54321,9 +63490,9 @@ class UserInterface {
         width: event.newWidth,
         height: event.newHeight
       });
-      room.myself.surface.slate.changeSize(event.newWidth, event.newHeight);
+      room.myself.surface.changeSize(event.newWidth, event.newHeight);
       $.each(room.users, function (index, user) {
-        user.surface.slate.changeSize(event.newWidth, event.newHeight);
+        user.surface.changeSize(event.newWidth, event.newHeight);
       });
       self.undoDialog.reset();
       self.sidebar.layerPreview.updatePreviewSize();
@@ -54368,7 +63537,7 @@ class UserInterface {
         room.myself.surface.cursor.hideUsername();
       }
       self.setRoomLocation(event.room);
-      self.topbar.setText("DEFAULT", UI.baseURL + "/r/" + event.room);
+      self.topbar.setText("DEFAULT", escapeHTML(UI.baseURL + "/r/" + event.room));
       self.chatDialog.bindRoomEvents();
       if (event.description.trim() != "" && !event.isquickreconnect) {
         self.chatDialog.createMessage("public", "room", "MOTD", bbcodeToHtml(event.description));
@@ -54379,6 +63548,7 @@ class UserInterface {
       self.sidebar.layerPreview.highlight(room.myself.surface.currentLayer);
       self.sidebar.toolbar.highlight(room.myself.surface.getCurrentBrush());
       self.topbar.showButton("chatButton");
+      self.keepToolAllowed();
       let currentBrush = room.myself.surface.getCurrentBrush();
       let drawColor = room.myself.surface.drawColor;
       $(room.myself.surface).triggerHandler(new brushChangedEvent(currentBrush).getEvent());
@@ -54461,8 +63631,9 @@ class UserInterface {
       });
       var userInRoomText;
       var rank = self.userRank(user.rank, false);
-      var username = user.username;
-      var value = (user.country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + user.country + '.png" alt="' + user.country + '" data-tooltip="' + user.country + '" />' : "") + (user.proxy ? ' <span data-tooltip="' + textManager.getString("events.txtProxy", null, false) + '">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + user.ip + ")" : "");
+      var username = escapeHTML(String(user.username));
+      var country = user.country ? escapeHTML(String(user.country)) : "";
+      var value = (country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + country + '.png" alt="' + country + '" data-tooltip="' + country + '" />' : "") + (user.proxy ? ' <span data-tooltip="' + textManager.getString("events.txtProxy", null, false) + '">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + escapeHTML(String(user.ip)) + ")" : "");
       if (event.wasintheroom) {
         if (!event.isquickreconnect) {
           userInRoomText = textManager.getString("events.txtUserInRoom", [rank, username, value], false);
@@ -54486,9 +63657,10 @@ class UserInterface {
     $(room).on("userLeaving", function (event) {
       var user = room.users[event.username];
       var rank = self.userRank(user.rank, false);
-      var username = user.username;
-      var value = (user.country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + user.country + '.png" alt="' + user.country + '" data-tooltip="' + user.country + '" />' : "") + (user.proxy ? ' <span data-tooltip="Proxy">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + user.ip + ")" : "");
-      var value2 = event.reason && event.reason != "LEFT_ROOM" ? " (" + event.reason + ")" : "";
+      var username = escapeHTML(String(user.username));
+      var country = user.country ? escapeHTML(String(user.country)) : "";
+      var value = (country ? ' <img class="flagIcon" src="' + UI.baseDir + "images/flags/" + country + '.png" alt="' + country + '" data-tooltip="' + country + '" />' : "") + (user.proxy ? ' <span data-tooltip="Proxy">' + new Icon("fa-network-wired").html() + "</span>" : "") + (user.hasIP() ? " (" + escapeHTML(String(user.ip)) + ")" : "");
+      var value2 = event.reason && event.reason != "LEFT_ROOM" ? " (" + escapeHTML(String(event.reason)) + ")" : "";
       var userLeavesText = textManager.getString("events.txtUserLeaves", [rank, username, value, value2], false);
       self.chatDialog.createMessage("public", "room", "EVENT", userLeavesText);
       if (self.chatDialog.existsChannel(user.username, "user")) {
@@ -54510,7 +63682,7 @@ class UserInterface {
     $(room).on("userRenamed", function (event) {
       var rank = self.userRank(event.beforeRank, false);
       var rank2 = self.userRank(event.afterRank, false);
-      var nowKnownText = textManager.getString("events.txtNowKnown", [rank, event.beforeUsername, rank2, event.afterUsername], false);
+      var nowKnownText = textManager.getString("events.txtNowKnown", [rank, escapeHTML(String(event.beforeUsername)), rank2, escapeHTML(String(event.afterUsername))], false);
       self.chatDialog.createMessage("public", "room", "EVENT", nowKnownText);
       if (self.chatDialog.existsChannel(event.beforeUsername, "user")) {
         self.chatDialog.createMessage(event.beforeUsername, "user", "EVENT", nowKnownText);
@@ -54599,9 +63771,9 @@ class UserInterface {
         width: event.newWidth,
         height: event.newHeight
       });
-      room.myself.surface.slate.changeSize(event.newWidth, event.newHeight);
+      room.myself.surface.changeSize(event.newWidth, event.newHeight);
       $.each(room.users, function (index, user) {
-        user.surface.slate.changeSize(event.newWidth, event.newHeight);
+        user.surface.changeSize(event.newWidth, event.newHeight);
       });
       self.undoDialog.reset();
       self.sidebar.layerPreview.updatePreviewSize();
@@ -54682,27 +63854,9 @@ class UserInterface {
       }
       self.mousePointer.move(pos.x, pos.y);
       self.overBoard = self.mouseOverBoard();
-      self.updateCursor(); // _0x32c21d["originalEvent"]["pressure"] && (_0x32c21d["pointerType"] == "mouse" ? _0x1de768["updatePressure"](1) : (_0x1de768["updatePressure"]((Math.round(_0x32c21d["originalEvent"]["pressure"] * 1000) / 1000))));
-      var enable1000PressureLevels = localStorage.getItem("enable1000PressureLevels") === "true";
-      if (enable1000PressureLevels) {
-        if (event.originalEvent.pressure) {
-          if (event.pointerType == "mouse" && room?.myself?.surface?.penPressed) {
-            self.updatePressure(1);
-          } else if (room?.myself?.surface?.penPressed) {
-            self.updatePressure(Math.round(event.originalEvent.pressure * 1000) / 1000);
-          } else {
-            null;
-          }
-        }
-      } else if (event.originalEvent.pressure) {
-        if (event.pointerType == "mouse" && room?.myself?.surface?.penPressed) {
-          self.updatePressure(1);
-        } else if (room?.myself?.surface?.penPressed) {
-          self.updatePressure(Math.round(event.originalEvent.pressure * 50) / 50);
-        } else {
-          null;
-        }
-      }
+      self.updateCursor();
+      // 13.5.12 sends pressure with every point, so the old 1000/50 level option rounding is gone
+      var pressure = self.pointPressure(event);
       var currentBrush;
       if (room && room.myself) {
         currentBrush = room.myself.surface.getCurrentBrush();
@@ -54726,21 +63880,48 @@ class UserInterface {
         }
       } else if (!self.uploadMode) {
         if (room && room.myself) {
-          if (self.drawingAllowed() && room.myself.surface.getBrushShowPen()) {
+          if (self.drawingAllowed() && room.myself.surface.getBrushShowPen() && !self.fingerIgnored(event)) {
             if (self.overBoard || room.myself.surface.penPressed) {
               var boardPos = self.screenToBoard(pos.x, pos.y);
-              room.myself.surface.penMove(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+              room.myself.surface.setPose(self.pointPose(event, pos));
+              if (room.myself.surface.penPressed && self.stabilizer.active) {
+                var points = self.coalescedPoints(event, pressure).slice(1, -1);
+                points.push({
+                  x: truncateToHundredths(boardPos.x),
+                  y: truncateToHundredths(boardPos.y),
+                  p: pressure
+                });
+                $.each(points, function (index, point) {
+                  var stable = self.stabilizer.move(point.x, point.y);
+                  if (stable) {
+                    room.myself.surface.penMove(stable.x, stable.y, point.p);
+                  }
+                });
+                self.stabilizer.showString(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+              } else {
+                $.each(self.coalescedPoints(event, pressure), function (index, point) {
+                  room.myself.surface.penMove(point.x, point.y, point.p);
+                });
+                room.myself.surface.penMove(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y), pressure);
+              }
             }
           }
-          if (self.overBoard && room.myself.surface.getBrushShowPen()) {
-            self.showPen();
-          } else {
-            self.hidePen();
+          if (!self.fingerIgnored(event)) {
+            if (self.overBoard && room.myself.surface.getBrushShowPen()) {
+              self.showPen();
+            } else {
+              self.hidePen();
+            }
           }
         }
       } else {
         self.uploader.mouseMove(pos.x, pos.y);
       }
+    });
+    $.each(this.pointerEvent("down").trim().split(" "), function (index, type) {
+      document.addEventListener(type, function (event) {
+        self.pressOnBoard = event.flockBoardPress === true || self.boardContainer[0].contains(event.target);
+      }, true);
     });
     $(document).on(this.pointerEvent("up", "ui"), function (event) {
       if (window.flockRoomWorkspace?.bridgedInputEvents?.has(event.originalEvent)) return;
@@ -54763,8 +63944,8 @@ class UserInterface {
         if (self.dialogHandler.draggingDialog() || self.dialogHandler.resizingDialog()) {
           self.dialogHandler.mouseUp(point.x, point.y);
         } else if (room && room.myself) {
-          if (room.myself.surface.getCurrentBrush() == "picker") {
-            if (self.mouseOverBoard()) {
+          if (room.myself.surface.getCurrentBrush() == "picker" && !self.fingerIgnored(event)) {
+            if (self.pressOnBoard && self.mouseOverBoard()) {
               var value = 5;
               var size = room.myself.surface.brushHandler.getOption("size");
               var value2 = room.myself.surface.brushHandler.getOption("areaaverage") && size > value;
@@ -54815,11 +63996,12 @@ class UserInterface {
             }
           } else if (room.myself.surface.penPressed) {
             var boardPos = self.screenToBoard(point.x, point.y);
-            room.myself.surface.penUp(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+            var finish = self.stabilizer.finish(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+            room.myself.surface.penUp(finish.x, finish.y);
           }
-          if (room.myself.surface.getCurrentBrush() == "custom") {
+          if (room.myself.surface.getCurrentBrush() == "custom" && !self.fingerIgnored(event)) {
             if (self.mouseOverBoard()) {
-              if (!self.hasSetCustomBrush) {
+              if (!room.myself.surface.getBrushOption("image")) {
                 self.dialogHandler.showAlert(textManager.getString("alerts.txtSetCustomBrush"));
               }
             }
@@ -54829,6 +64011,30 @@ class UserInterface {
           }
         }
       }
+      self.dragPoint = null;
+      self.dragRotation = 0;
+      self.dragInitialRotation = 0;
+      self.drag(false);
+      self.pip.hide();
+    });
+    $(document).on(this.pointerEvent("cancel", "ui"), function (event) {
+      if (window.flockRoomWorkspace?.bridgedInputEvents?.has(event.originalEvent)) return;
+      if (!self.isCurrentPointer(event.pointerId)) {
+        return;
+      }
+      self.setCurrentPointer(null);
+      var position = self.mousePointer.position;
+      if (self.dialogHandler.draggingDialog() || self.dialogHandler.resizingDialog()) {
+        if (position) {
+          self.dialogHandler.mouseUp(position.x, position.y);
+        }
+      } else if (room && room.myself && room.myself.surface.penPressed) {
+        var surface = room.myself.surface;
+        var boardPos = position ? self.screenToBoard(position.x, position.y) : surface.stepFrom;
+        var finish = self.stabilizer.finish(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+        surface.penUp(finish.x, finish.y);
+      }
+      self.hovering = false;
       self.dragPoint = null;
       self.dragRotation = 0;
       self.dragInitialRotation = 0;
@@ -54853,6 +64059,56 @@ class UserInterface {
       }
       self.resizeTimeout = setTimeout(self.windowResizeEnded, 500);
     });
+    var keyboardOpen = function () {
+      var viewport = window.visualViewport;
+      return !!viewport && viewport.height * viewport.scale < window.innerHeight - 100;
+    };
+    var focusedInput = function () {
+      var element = document.activeElement;
+      if (element && (element.tagName == "INPUT" || element.tagName == "TEXTAREA" || element.isContentEditable)) {
+        return element;
+      } else {
+        return null;
+      }
+    };
+    var resetScroll = function () {
+      if (keyboardOpen()) {
+        return;
+      }
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      var viewport = window.visualViewport;
+      if (viewport) {
+        if (viewport.offsetTop > 0 || viewport.pageTop > 0) {
+          window.scrollTo(0, 1);
+          window.scrollTo(0, 0);
+        }
+      }
+    };
+    $(document).on("focusout", "input, textarea, [contenteditable]", function (event) {
+      setTimeout(resetScroll, 100);
+      setTimeout(resetScroll, 400);
+    });
+    if (window.visualViewport) {
+      var keyboardWasOpen = false;
+      window.visualViewport.addEventListener("resize", function () {
+        if (keyboardOpen()) {
+          keyboardWasOpen = true;
+          return;
+        }
+        if (!keyboardWasOpen) {
+          return;
+        }
+        keyboardWasOpen = false;
+        var input = focusedInput();
+        if (input) {
+          input.blur();
+        }
+        resetScroll();
+        setTimeout(resetScroll, 300);
+      });
+    }
     $(window).on("focus", function (event) {
       this.focusTimer = setTimeout(function () {
         $(self).triggerHandler(new windowFocusedEvent().getEvent());
@@ -54876,6 +64132,10 @@ class UserInterface {
     });
     $(this.boardContainer).on(this.pointerEvent("out"), function (event) {
       self.hovering = false;
+    });
+    $(this.boardContainer).on("pointerenter pointerleave", function (event) {
+      self.pointerInBoard = event.type == "pointerenter";
+      self.pointerInBoardType = event.originalEvent ? event.originalEvent.pointerType : event.pointerType;
     });
     self.loadingScreen.container.on(this.pointerEvent("click"), '[name="leaveRoom"]', function (event) {
       event.preventDefault();
@@ -55012,6 +64272,12 @@ class UserInterface {
         list.push("touchend");
         list.push("click");
       }
+    } else if (type == "cancel") {
+      if (this.pointerSupport) {
+        list.push("pointercancel");
+      } else {
+        list.push("touchcancel");
+      }
     } else if (type == "dblclick") {
       list.push("dblclick");
     } else if (type == "dragstart") {
@@ -55046,14 +64312,135 @@ class UserInterface {
       this.updatePressure(1);
     }
   }
+  pointPressure(event) {
+    var pressure = event.originalEvent ? event.originalEvent.pressure : undefined;
+    if (event.pointerType != "pen") {
+      if (pressure) {
+        this.updatePressure(1);
+      }
+      return undefined;
+    }
+    if (!isFinite(pressure)) {
+      return undefined;
+    }
+    var raw = Math.max(0, Math.min(1, pressure));
+    pressure = NewClassL1920_presets.apply(raw);
+    if (raw > 0) {
+      this.updatePressure(parseInt(pressure * 10) / 10);
+    }
+    if (room && room.myself) {
+      var reading = jQuery.Event("pressureReading");
+      reading.pressure = raw;
+      $(room.myself.surface).triggerHandler(reading);
+    }
+    if (room && room.myself && room.myself.surface.brushHandler.brush.pressureEnabled()) {
+      return pressure;
+    }
+    return undefined;
+  }
+  pointPose(event, pos) {
+    var originalEvent = event.originalEvent;
+    if (event.pointerType != "pen" || !originalEvent || !pos) {
+      return null;
+    }
+    var altitude;
+    var azimuth;
+    if (typeof originalEvent.altitudeAngle == "number" && typeof originalEvent.azimuthAngle == "number") {
+      altitude = originalEvent.altitudeAngle;
+      azimuth = originalEvent.azimuthAngle;
+    } else if (isFinite(originalEvent.tiltX) && isFinite(originalEvent.tiltY)) {
+      var tanX = Math.tan(originalEvent.tiltX * Math.PI / 180);
+      var tanY = Math.tan(originalEvent.tiltY * Math.PI / 180);
+      var tan = Math.sqrt(tanX * tanX + tanY * tanY);
+      altitude = tan == 0 ? Math.PI / 2 : Math.atan(1 / tan);
+      azimuth = Math.atan2(tanY, tanX);
+    } else {
+      return null;
+    }
+    var self = this;
+    var boardAngle = function (angle) {
+      var from = self.screenToBoard(pos.x, pos.y);
+      var to = self.screenToBoard(pos.x + Math.cos(angle) * 100, pos.y + Math.sin(angle) * 100);
+      return Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+    };
+    var lean = Math.max(0, Math.min(1, 1 - altitude / (Math.PI / 2)));
+    return {
+      l: lean,
+      a: lean > 0 ? boardAngle(azimuth) : null,
+      w: isFinite(originalEvent.twist) && originalEvent.twist != 0 ? boardAngle(originalEvent.twist * Math.PI / 180) : null
+    };
+  }
+  coalescedPoints(event, pressure) {
+    var surface = room.myself.surface;
+    var originalEvent = event.originalEvent;
+    if (event.pointerType == "mouse" || !surface.penPressed || !surface.stepFrom || !originalEvent || !originalEvent.getCoalescedEvents) {
+      return [];
+    }
+    var coalesced = originalEvent.getCoalescedEvents();
+    if (coalesced.length < 2) {
+      return [];
+    }
+    var points = [{
+      x: surface.stepFrom.x,
+      y: surface.stepFrom.y,
+      p: surface.pointPressure
+    }];
+    for (var i = 0; i < coalesced.length - 1; i++) {
+      var boardPos = this.screenToBoard(coalesced[i].pageX, coalesced[i].pageY);
+      points.push({
+        x: truncateToHundredths(boardPos.x),
+        y: truncateToHundredths(boardPos.y),
+        p: pressure === undefined ? undefined : NewClassL1920_presets.apply(Math.max(0, Math.min(1, coalesced[i].pressure || 0)))
+      });
+    }
+    var lastPos = this.screenToBoard(event.pageX, event.pageY);
+    points.push({
+      x: truncateToHundredths(lastPos.x),
+      y: truncateToHundredths(lastPos.y),
+      p: pressure
+    });
+    var kept = [];
+    this.simplifyPoints(points, 0, points.length - 1, 0.5 / room.board.scale, kept);
+    return kept.map(index => points[index]);
+  }
+  simplifyPoints(points, first, last, tolerance, kept) {
+    var a = points[first];
+    var b = points[last];
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var lengthSq = dx * dx + dy * dy;
+    var worstIndex = -1;
+    var worst = 1;
+    for (var i = first + 1; i < last; i++) {
+      var point = points[i];
+      var t = lengthSq > 0 ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq)) : 0;
+      var distance = Math.sqrt(Math.pow(a.x + t * dx - point.x, 2) + Math.pow(a.y + t * dy - point.y, 2));
+      var error = distance / tolerance;
+      if (a.p !== undefined && b.p !== undefined) {
+        if (point.p !== undefined) {
+          error = Math.max(error, Math.abs(a.p + t * (b.p - a.p) - point.p) / 0.05);
+        }
+      }
+      if (error > worst) {
+        worstIndex = i;
+        worst = error;
+      }
+    }
+    if (worstIndex > -1) {
+      this.simplifyPoints(points, first, worstIndex, tolerance, kept);
+      kept.push(worstIndex);
+      this.simplifyPoints(points, worstIndex, last, tolerance, kept);
+    }
+  }
   updatePressure(value) {
     if (room && room.myself) {
       if (room.myself.surface.hasBrushOption("pressure")) {
+        var affectsSize = room.myself.surface.brushHandler.brush.pressureAffects("size");
         var pressure = room.myself.surface.getBrushOption("pressure");
-        if (!pressure[0]) {
+        if (!affectsSize) {
           value = 1;
         }
-        var list = [pressure[0], value];
+        var list = [affectsSize, value];
         if (!matches(list, pressure)) {
           room.myself.surface.setBrushOption("pressure", list);
         }
@@ -55146,7 +64533,20 @@ class UserInterface {
       self.boardContainer.css("outline", "3px solid #505050");
       self.uploader.uploadFile(event.originalEvent.dataTransfer.files);
     });
+    this.drawingArea.on(this.pointerEvent("down", "rightclick") + " " + this.pointerEvent("move", "rightclick"), function (event) {
+      var originalEvent = event.originalEvent || event;
+      if (originalEvent.button === 2 || originalEvent.buttons & 2) {
+        self.secondaryButton = true;
+      } else if (event.type == "pointerdown" || event.type == "mousedown" || event.type == "touchstart") {
+        self.secondaryButton = false;
+      }
+    });
     this.drawingArea.contextmenu(function (event) {
+      var secondaryButton = self.secondaryButton;
+      self.secondaryButton = false;
+      if (!secondaryButton && !self.userPreferences.getProperty("longpressrightclick", false)) {
+        return;
+      }
       if (room && room.myself) {
         if (room.myself.inputDevice === "mouse") {
           // Check if the input device is "mouse"
@@ -55159,6 +64559,9 @@ class UserInterface {
     });
     this.drawingArea.on(this.pointerEvent("down", "ui"), function (event) {
       if (!self.onFocus) {
+        return;
+      }
+      if (self.fingerIgnored(event) && !self.preDraggingMode && !self.fingerMayDrag()) {
         return;
       }
       if (!self.isCurrentPointer(event.pointerId)) {
@@ -55201,7 +64604,13 @@ class UserInterface {
       }
     });
     this.boardContainer.find(".slate.myself").on(this.pointerEvent("down", "ui"), function (event) {
+      // A board in the multi-room workspace lives in the shared page, where this document's capture
+      // listener never sees the press; the board's own handler always does.
+      self.pressOnBoard = true;
       if (!self.onFocus) {
+        return;
+      }
+      if (self.fingerIgnored(event)) {
         return;
       }
       if (!self.isCurrentPointer(event.pointerId)) {
@@ -55213,6 +64622,7 @@ class UserInterface {
         self.mousePointer.move(pos.x, pos.y);
         self.hovering = true;
         self.updateInputDevice(event);
+        var pressure = self.pointPressure(event);
         var currentBrush;
         if (room && room.myself) {
           currentBrush = room.myself.surface.getCurrentBrush();
@@ -55220,7 +64630,10 @@ class UserInterface {
         if (self.drawingAllowed()) {
           if (!self.uploadMode || self.uploadMode && !room.myself.surface.getBrushDrawingTool()) {
             var boardPos = self.screenToBoard(pos.x, pos.y);
-            room.myself.surface.penDown(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+            room.myself.surface.setPose(self.pointPose(event, pos));
+            room.myself.surface.penDown(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y), pressure);
+            var stabilizer = parseFloat(room.myself.surface.getBrushOption("stabilizer")) || 0;
+            self.stabilizer.start(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y), room.myself.surface.penPressed ? Math.max(0, Math.min(30, stabilizer)) * 3 / room.board.scale : 0);
           }
         }
         if (room && room.myself) {
@@ -55312,8 +64725,11 @@ class UserInterface {
       }
     });
     $(this.uploader).on("uploaderOpened uploaderClosed", function (event) {
+      var opened = event.type == "uploaderOpened";
       if (room.myself.surface.getCurrentBrush() == "selection") {
-        room.myself.surface.setBrushOptionReadOnly("multilayer", event.type == "uploaderOpened");
+        room.myself.surface.setBrushOptionReadOnly("multilayer", opened);
+      } else if (!opened) {
+        room.myself.surface.brushHandler.brushes.selection.setOptionReadOnly("multilayer", false);
       }
     });
   }
@@ -55332,7 +64748,20 @@ class UserInterface {
       self.boardContainer.css("outline", "3px solid #505050");
       self.uploader.uploadFile(event.originalEvent.dataTransfer.files);
     });
+    this.drawingArea.on(this.pointerEvent("down", "rightclick") + " " + this.pointerEvent("move", "rightclick"), function (event) {
+      var originalEvent = event.originalEvent || event;
+      if (originalEvent.button === 2 || originalEvent.buttons & 2) {
+        self.secondaryButton = true;
+      } else if (event.type == "pointerdown" || event.type == "mousedown" || event.type == "touchstart") {
+        self.secondaryButton = false;
+      }
+    });
     this.drawingArea.contextmenu(function (event) {
+      var secondaryButton = self.secondaryButton;
+      self.secondaryButton = false;
+      if (!secondaryButton && !self.userPreferences.getProperty("longpressrightclick", false)) {
+        return;
+      }
       if (room && room.myself) {
         if (room.myself.surface.brushHandler.hasOption("rightclick")) {
           var rightClick = room.myself.surface.brushHandler.getOption("rightclick");
@@ -55342,6 +64771,9 @@ class UserInterface {
     });
     this.drawingArea.on(this.pointerEvent("down", "ui"), function (event) {
       if (!self.onFocus) {
+        return;
+      }
+      if (self.fingerIgnored(event) && !self.preDraggingMode && !self.fingerMayDrag()) {
         return;
       }
       if (!self.isCurrentPointer(event.pointerId)) {
@@ -55384,7 +64816,13 @@ class UserInterface {
       }
     });
     this.boardContainer.find(".slate.myself").on(this.pointerEvent("down", "ui"), function (event) {
+      // A board in the multi-room workspace lives in the shared page, where this document's capture
+      // listener never sees the press; the board's own handler always does.
+      self.pressOnBoard = true;
       if (!self.onFocus) {
+        return;
+      }
+      if (self.fingerIgnored(event)) {
         return;
       }
       if (!self.isCurrentPointer(event.pointerId)) {
@@ -55396,6 +64834,7 @@ class UserInterface {
         self.mousePointer.move(pos.x, pos.y);
         self.hovering = true;
         self.updateInputDevice(event);
+        var pressure = self.pointPressure(event);
         var currentBrush;
         if (room && room.myself) {
           currentBrush = room.myself.surface.getCurrentBrush();
@@ -55403,7 +64842,10 @@ class UserInterface {
         if (self.drawingAllowed()) {
           if (!self.uploadMode || self.uploadMode && !room.myself.surface.getBrushDrawingTool()) {
             var boardPos = self.screenToBoard(pos.x, pos.y);
-            room.myself.surface.penDown(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y));
+            room.myself.surface.setPose(self.pointPose(event, pos));
+            room.myself.surface.penDown(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y), pressure);
+            var stabilizer = parseFloat(room.myself.surface.getBrushOption("stabilizer")) || 0;
+            self.stabilizer.start(truncateToHundredths(boardPos.x), truncateToHundredths(boardPos.y), room.myself.surface.penPressed ? Math.max(0, Math.min(30, stabilizer)) * 3 / room.board.scale : 0);
           }
         }
         if (room && room.myself) {
@@ -55495,10 +64937,20 @@ class UserInterface {
       }
     });
     $(this.uploader).on("uploaderOpened uploaderClosed", function (event) {
+      var opened = event.type == "uploaderOpened";
       if (room.myself.surface.getCurrentBrush() == "selection") {
-        room.myself.surface.setBrushOptionReadOnly("multilayer", event.type == "uploaderOpened");
+        room.myself.surface.setBrushOptionReadOnly("multilayer", opened);
+      } else if (!opened) {
+        room.myself.surface.brushHandler.brushes.selection.setOptionReadOnly("multilayer", false);
       }
     });
+  }
+  fingerMayDrag() {
+    var currentBrush = room && room.myself ? room.myself.surface.getCurrentBrush() : null;
+    return currentBrush == "drag" || currentBrush == "rotate";
+  }
+  fingerIgnored(event) {
+    return event.pointerType == "touch" && !this.userPreferences.getProperty("fingerdraws", true);
   }
   isCurrentPointer(pointerId) {
     return this.drawingWithPointer == null || this.drawingWithPointer == pointerId;
@@ -55511,6 +64963,7 @@ class UserInterface {
   rightClick(rightClick = "donothing") {
     if (rightClick == "cancelstroke") {
       room.myself.surface.penCancel();
+      this.stabilizer.stop();
     } else if (rightClick == "showmenu") {
       try {
         this.contextMenu.open($(".boardMenu"), this.mousePointer.position.x, this.mousePointer.position.y);
@@ -55535,10 +64988,6 @@ class UserInterface {
     } else if (rightClick == "togglemultilayer") {
       if (!room.myself.surface.isBrushOptionReadOnly("multilayer")) {
         room.myself.surface.setBrushOption("multilayer", !room.myself.surface.getBrushOption("multilayer"));
-      }
-    } else if (rightClick == "togglepressureopacity") {
-      if (!room.myself.surface.isBrushOptionReadOnly("togglepressureopacity")) {
-        room.myself.surface.setBrushOption("togglepressureopacity", !room.myself.surface.getBrushOption("togglepressureopacity"));
       }
     } else if (rightClick == "locktransparency") {
       if (!room.myself.surface.isBrushOptionReadOnly("locktransparency")) {
@@ -55579,6 +65028,7 @@ class UserInterface {
     } else if (rightClick == "cleartext") {
       if (room.myself.surface.getCurrentBrush() == "text") {
         room.myself.surface.penCancel();
+        this.stabilizer.stop();
       }
     } else if (rightClick == "switchprevtool") {
       this.sidebar.toolbar.selectPreviouslyUsed();
@@ -55643,6 +65093,20 @@ class UserInterface {
         self.sidebar.toolbar.hideTool(index);
       }
     });
+    this.keepToolAllowed();
+  }
+  keepToolAllowed() {
+    if (!room || !room.myself) {
+      return;
+    }
+    var surface = room.myself.surface;
+    if (!room.toolAllowed(surface.getCurrentBrush())) {
+      if (surface.penPressed) {
+        surface.penUp(surface.stepFrom.x, surface.stepFrom.y);
+      }
+      surface.setBrush(this.defaultBrush);
+      this.sidebar.toolbar.highlight(this.defaultBrush);
+    }
   }
   isToolAvailable(name) {
     if (this.sidebar && this.sidebar.toolbar) {
@@ -55871,12 +65335,8 @@ class UserInterface {
       return new SpacingOption(value);
     } else if (option == "customize") {
       return new CustomizeOption(value);
-    } else if (option == "gallery") {
-      return new GalleryOption(value);
     } else if (option == "multilayer") {
       return new MultilayerOption(value);
-    } else if (option == "togglepressureopacity") {
-      return new PressureOpacityOption(value);
     } else if (option == "locktransparency") {
       return new LockTransparencyOption(value);
     } else if (option == "togglewholepixels") {
@@ -55915,6 +65375,110 @@ class UserInterface {
       return new TintOption(value);
     } else if (option == "randomrotation") {
       return new RandomRotationOption(value);
+    } else if (option == "angle") {
+      return new AngleOption(value);
+    } else if (option == "direction") {
+      return new DirectionOption(value);
+    } else if (option == "roundness") {
+      return new RoundnessOption(value);
+    } else if (option == "tiltroundness") {
+      return new TiltroundnessOption(value);
+    } else if (option == "sizejitter") {
+      return new SizejitterOption(value);
+    } else if (option == "opacityjitter") {
+      return new OpacityjitterOption(value);
+    } else if (option == "anglejitter") {
+      return new AnglejitterOption(value);
+    } else if (option == "scatter") {
+      return new ScatterOption(value);
+    } else if (option == "scatteralong") {
+      return new ScatteralongOption(value);
+    } else if (option == "count") {
+      return new CountOption(value);
+    } else if (option == "flow") {
+      return new FlowOption(value);
+    } else if (option == "hardness") {
+      return new HardnessOption(value);
+    } else if (option == "taperstart") {
+      return new TaperstartOption(value);
+    } else if (option == "taperend") {
+      return new TaperendOption(value);
+    } else if (option == "pressuretarget") {
+      return new NewClassL2306(["brush", "none", "size", "opacity", "both"], value);
+    } else if (option == "brushpressure") {
+      return new BrushpressureOption(value);
+    } else if (option == "texture") {
+      return new TextureOption(value);
+    } else if (option == "texturescale") {
+      return new TexturescaleOption(value);
+    } else if (option == "texturedepth") {
+      return new TexturedepthOption(value);
+    } else if (option == "textureinvert") {
+      return new TextureinvertOption(value);
+    } else if (option == "blurstrength") {
+      return new BlurstrengthOption(value);
+    } else if (option == "stabilizer") {
+      return new StabilizerOption(value);
+    } else if (option == "dualtip") {
+      return new DualtipOption(value);
+    } else if (option == "dualdepth") {
+      return new DualdepthOption(value);
+    } else if (option == "dualspacing") {
+      return new DualspacingOption(value);
+    } else if (option == "dualdirection") {
+      return new DualdirectionOption(value);
+    } else if (option == "dualanglejitter") {
+      return new DualanglejitterOption(value);
+    } else if (option == "dualsizejitter") {
+      return new DualsizejitterOption(value);
+    } else if (option == "dualinvert") {
+      return new DualinvertOption(value);
+    } else if (option == "dualsize") {
+      return new DualsizeOption(value);
+    } else if (option == "dualscatter") {
+      return new DualscatterOption(value);
+    } else if (option == "dualcount") {
+      return new DualcountOption(value);
+    } else if (option == "pressureminsize") {
+      return new PressureminsizeOption(value);
+    } else if (option == "pressureminopacity") {
+      return new PressureminopacityOption(value);
+    } else if (option == "fade") {
+      return new FadeOption(value);
+    } else if (option == "fadetarget") {
+      return new FadetargetOption(value);
+    } else if (option == "wetedges") {
+      return new WetedgesOption(value);
+    } else if (option == "roundnessjitter") {
+      return new RoundnessjitterOption(value);
+    } else if (option == "countjitter") {
+      return new CountjitterOption(value);
+    } else if (option == "flip") {
+      return new FlipOption(value);
+    } else if (option == "huejitter") {
+      return new HuejitterOption(value);
+    } else if (option == "saturationjitter") {
+      return new SaturationjitterOption(value);
+    } else if (option == "brightnessjitter") {
+      return new BrightnessjitterOption(value);
+    } else if (option == "colormix") {
+      return new ColormixOption(value);
+    } else if (option == "colormixcontrol") {
+      return new ColormixcontrolOption(value);
+    } else if (option == "huecontrol") {
+      return new HuecontrolOption(value);
+    } else if (option == "saturationcontrol") {
+      return new SaturationcontrolOption(value);
+    } else if (option == "brightnesscontrol") {
+      return new BrightnesscontrolOption(value);
+    } else if (option == "colorlength") {
+      return new ColorlengthOption(value);
+    } else if (option == "colorperstroke") {
+      return new ColorperstrokeOption(value);
+    } else if (option == "texturemode") {
+      return new TexturemodeOption(value);
+    } else if (option == "texturecontrast") {
+      return new TexturecontrastOption(value);
     } else {
       log("Missing option: " + option);
     }
@@ -56096,6 +65660,7 @@ class UserInterface {
       self.gestureStartBoardTop = top + value11;
       if (room.myself && room.myself.surface.penPressed) {
         room.myself.surface.penCancel();
+        self.stabilizer.stop();
       }
     });
     this.hammer.on("panmove pinchmove rotatemove", function (event) {
@@ -56633,7 +66198,13 @@ class UserInterface {
     }
   }
   mouseOverBoard() {
-    return this.hovering || this.boardContainer.is(":hover");
+    if (this.hovering) {
+      return true;
+    }
+    if (this.pointerInBoardType == "mouse" || this.pointerInBoardType == "pen") {
+      return this.pointerInBoard;
+    }
+    return this.boardContainer.is(":hover");
   }
   flipLabels() {
     room.board.cursorContainer.find(".pointerLabel").css("transform", "translateZ(0) scaleX(" + (this.flipX ? -1 : 1) + ")");
@@ -56781,12 +66352,34 @@ class UserInterface {
   drag(draggingMode) {
     this.draggingMode = draggingMode;
   }
-  setCustomBrush(image) {
+  copyCustomBrush(username) {
+    var user = room.users[username];
+    var brush = user ? user.surface.brushHandler.brushes.custom : null;
+    var myBrush = room.myself.surface.brushHandler.brushes.custom;
+    var options = brush instanceof NewClassL5961_brushStart ? this.brushEditorDialog.readBrushOptions(brush.getOptions(), myBrush) : null;
+    if (!options) {
+      this.dialogHandler.showAlert(textManager.getString("brushcatalog.txtLoadFailed"));
+      return;
+    }
+    if (room.myself.surface.getCurrentBrush() != "custom") {
+      this.sidebar.toolbar.select("custom");
+      if (room.myself.surface.getCurrentBrush() != "custom") {
+        return;
+      }
+    }
+    room.myself.surface.setBrushOptions(options);
+    this.hasSetCustomBrush = true;
+    if (this.brushCatalog) {
+      this.brushCatalog.updateLabel();
+    }
+    this.dialogHandler.showAlert(textManager.getString("brusheditor.txtCopied", escapeHTML(user.username), false));
+  }
+  setCustomBrush(image, option = "image") {
     this.hasSetCustomBrush = true;
     var options = {
       custom: {}
     };
-    options.custom.image = image;
+    options.custom[option == "dualtip" ? "dualtip" : "image"] = image;
     room.myself.surface.setBrushesOptions(options);
   }
   recommendedSyncModified(firstSyncOrder) {
@@ -56919,9 +66512,11 @@ class UserInterface {
     });
   }
 }
+
 class Device {
   constructor(window2 = null) {
     this.browser = "other";
+    this.engine = "other";
     this.navigator = {};
     this.screen = {};
     this.window = window2 && window2.devicePixelRatio !== undefined ? window2 : window;
@@ -56936,12 +66531,14 @@ class Device {
     if (window2 != null) {
       this.import(window2);
       this.detectBrowser();
+      this.detectEngine();
     }
     this.undoHistoryEnabled = localStorage.getItem("undoHistoryEnabled") !== "false";
   }
   getProperties() {
     return {
       browser: this.browser,
+      engine: this.engine,
       navigator: this.navigator,
       screen: this.screen,
       webgl: this.webgl,
@@ -56994,6 +66591,23 @@ class Device {
       this.browser = "ie";
     } else {
       this.browser = "other";
+    }
+  }
+  detectEngine() {
+    var userAgent = (this.navigator.userAgent || "").toLowerCase();
+    var platform = (this.navigator.platform || "").toLowerCase();
+    var maxTouchPoints = this.navigator.maxTouchPoints || 0;
+    var isIOS = /iphone|ipad|ipod/.test(userAgent) || platform.indexOf("mac") !== -1 && maxTouchPoints > 1;
+    if (isIOS) {
+      this.engine = "webkit";
+    } else if (this.browser == "firefox") {
+      this.engine = "gecko";
+    } else if (this.browser == "safari") {
+      this.engine = "webkit";
+    } else if (userAgent.indexOf("chrome") !== -1 || userAgent.indexOf("chromium") !== -1 || this.browser == "edge" || this.browser == "opera" || this.browser == "brave" || this.browser == "vivaldi" || this.browser == "yandex" || this.browser == "samsung") {
+      this.engine = "blink";
+    } else {
+      this.engine = "other";
     }
   }
   safe(callback, value) {
@@ -57462,6 +67076,7 @@ class Device {
     return ids;
   }
 }
+
 class SoundSystem {
   constructor() {
     this.sounds = {};
@@ -57491,6 +67106,7 @@ class SoundSystem {
     }
   }
 }
+
 class ImagePreview {
   constructor() {
     this.imageServices = [];
@@ -57565,7 +67181,11 @@ class ImagePreview {
           obj = {};
           obj.service = imageService.name;
           obj.regexp = imageService.regexp;
-          obj.value = decodeURIComponent(match[imageService.match]);
+          var rawValue = match[imageService.match] || "";
+          try {
+            rawValue = decodeURIComponent(rawValue);
+          } catch (error) {}
+          obj.value = rawValue;
           obj.url = match[0];
         }
       }
@@ -57574,6 +67194,23 @@ class ImagePreview {
       return obj;
     }
     return null;
+  }
+  placeholderHTML(className, preview) {
+    return '<div class="' + className + ' unloaded" name="' + escapeHTML(preview.service + ":" + preview.value) + '"></div> ';
+  }
+  findPlaceholders(container, className, thumb) {
+    var name = thumb.service + ":" + thumb.id;
+    return container.find("div." + className + ".unloaded").filter(function () {
+      return this.getAttribute("name") === name;
+    });
+  }
+  thumbLink(thumb) {
+    var href = typeof thumb.url === "string" && /^https?:\/\//i.test(thumb.url) ? thumb.url : "#";
+    return $('<a target="_blank" rel="noopener noreferrer"></a>').attr({
+      "data-thumb-service": thumb.service,
+      "data-thumb-id": thumb.id,
+      href: href
+    });
   }
   getThumb(value) {
     return new Promise(function (resolve, reject) {
@@ -57588,7 +67225,7 @@ class ImagePreview {
           type: "POST",
           cache: true,
           async: true,
-          url: "/api/img.php?id=" + value.value,
+          url: "/api/img.php?id=" + encodeURIComponent(value.value),
           contentType: "application/json",
           dataType: "json"
         }).done(function (response) {
@@ -57603,15 +67240,16 @@ class ImagePreview {
         if (value.service == "fmgalleryuser" || value.service == "fmgalleryusername" || value.service == "fmgallerytag") {
           options.image = UI.baseDir + "images/fmgalleryuser.png";
         } else if (value.service == "youtube") {
-          options.image = "https://img.youtube.com/vi/" + value.value + "/mqdefault.jpg";
+          options.image = "https://img.youtube.com/vi/" + encodeURIComponent(value.value) + "/mqdefault.jpg";
         } else if (value.service == "imgur") {
-          options.image = "https://i.imgur.com/" + value.value + "m.png";
+          options.image = "https://i.imgur.com/" + encodeURIComponent(value.value) + "m.png";
         }
         resolve(options);
       }
     });
   }
 }
+
 class Icon {
   constructor(name, category = "fas", properties = "", color = "inherit") {
     this.name = name;
@@ -57627,6 +67265,7 @@ class Icon {
     }
   }
 }
+
 class Account {
   constructor(username, rank = "UU") {
     this.token = null;
@@ -57638,7 +67277,7 @@ class Account {
   }
   change(username, rank = "UU") {
     var username2 = this.username;
-    if (username == "") {
+    if (newFnL40349(username) == "") {
       username = "Anonymous";
     }
     this.username = username;
@@ -57719,6 +67358,7 @@ class Account {
   }
 }
 Account.STORAGE_KEY = "fmod.session";
+
 class LoadingScreen {
   constructor(container) {
     this.container = container;
@@ -57771,6 +67411,7 @@ class LoadingScreen {
     this.container.find(".progressText span.icon").html(html);
   }
 }
+
 class TextManager {
   constructor() {
     this.availableLanguages = {
@@ -57851,6 +67492,9 @@ class TextManager {
     elements.each(function () {
       var element = $(this);
       var key = element.attr("data-i18n");
+      if (!key) {
+        return;
+      }
       var rawArgs = element.attr("data-i18n-args");
       var args = rawArgs === undefined || rawArgs === "" ? [] : String(rawArgs).split(",");
       var attr = null;
@@ -57872,6 +67516,7 @@ class TextManager {
     });
   }
 }
+
 class AdminConsoleCommandsSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -57966,6 +67611,7 @@ class AdminConsoleCommandsSubDialog extends SubDialog {
     this.subContent.find('h1[name="average"]').text(y.toFixed(2));
   }
 }
+
 class AdminConsoleTopUsageSubDialog extends SubDialog {
   constructor(dialog, subContent) {
     super(dialog, subContent);
@@ -57977,6 +67623,7 @@ class AdminConsoleTopUsageSubDialog extends SubDialog {
     this.table.setFilterable(true);
     this.table.setTitle("Top Usage");
     this.table.setHeader(["Unique ID", "IP", "Username", "Room", "Cmds/s"]);
+    this.table.setTextColumns(["Unique ID", "IP", "Username", "Room"]);
     var self = this;
     $(this.dialog).on("dialogResizingEnded dialogMaximized dialogRestored", function (event) {
       if (self.table) {
@@ -58000,13 +67647,21 @@ class AdminConsoleTopUsageSubDialog extends SubDialog {
     this.table.updated();
   }
 }
+
 var room;
+
 var socket;
+
 var cm;
+
 var UI;
+
 var storage;
+
 var device;
+
 var domain = "flockmod.com";
+
 var textManager;
 // An adopted board keeps its own canvas listeners, while document-level input
 // must continue to reach the room document that owns its drawing state.
@@ -58015,7 +67670,7 @@ window.installFlockBoardInputBridge = function (parentDocument, board) {
   const pointers = new Set();
   const area = UI.drawingArea[0];
   workspace.bridgedInputEvents ||= new WeakSet();
-  const forward = (target, event, type = event.type) => {
+  const forward = (target, event, type = event.type, boardPress = false) => {
     const forwarded = new window.PointerEvent(type, {
       bubbles: true, cancelable: true, composed: true,
       pointerId: event.pointerId, pointerType: event.pointerType,
@@ -58026,6 +67681,8 @@ window.installFlockBoardInputBridge = function (parentDocument, board) {
       tiltY: event.tiltY, twist: event.twist, width: event.width, height: event.height,
       ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, metaKey: event.metaKey
     });
+    // Marks a press that began on this board, which now lives outside the room document.
+    if (boardPress) forwarded.flockBoardPress = true;
     target.dispatchEvent(forwarded);
   };
   const prepare = () => {
@@ -58041,7 +67698,7 @@ window.installFlockBoardInputBridge = function (parentDocument, board) {
     // The real event already reached the slate. Deliver only its missing
     // drawing-area phase, and prevent the primary room receiving that phase.
     event.stopPropagation();
-    forward(area, event);
+    forward(area, event, event.type, true);
   };
   // A dialog (such as chat) of this room lives in the shared document, so while it is
   // being moved or resized its pointer events must follow it anywhere on screen.
@@ -58199,6 +67856,7 @@ function setupFlockRoomToolSync(client, room) {
     else client.slot.toolVersion = null;
   });
 }
+
 function run() {
   storage = new LocalStorage("fmod");
   device = new Device(window);
@@ -58208,6 +67866,8 @@ function run() {
   cm = new ConnectionManager(socket);
   UI.setup($("#content"));
   textManager.changeLocale(UI.userPreferences.getProperty("language", "en"));
+  FrameBuffer.settle = FrameBuffer.chooseSettle(device.engine, UI.userPreferences.getProperty("settle", "auto"));
+  PenSurface.slateInMemory = PenSurface.chooseSlateMemory(device.engine, UI.userPreferences.getProperty("slate", "auto"));
   room = new Room(UI.boardContainer, "Lobby Browser", "L", 1, "1P");
   window.flockRoomClient = window.attachFlockRoomWorkspace?.(UI, room, socket, cm, $);
   setupFlockRoomToolSync(window.flockRoomClient, room);
@@ -58217,15 +67877,14 @@ function run() {
     try {
       if (room && room.connected) {
         room.myself.frameBuffer.execFrame();
-        $.each(room.users, function (index) {
-          room.users[index].frameBuffer.execFrame();
-        });
+        FrameBuffer.runUsers(room.users);
       }
     } finally {
       socket.execFrame();
     }
   }, parseInt(1000 / value2));
 }
+
 function loadTexts() {
   textManager = new TextManager();
   $(textManager).on("fileLoaded", function (event) {
@@ -58253,6 +67912,7 @@ function loadTexts() {
     ja: "/draw/locale/ja.json?" + UI.assetVersion
   });
 }
+
 function splashLanguage() {
   var language = null;
   try {
@@ -58264,12 +67924,14 @@ function splashLanguage() {
   }
   return language in FM_SPLASH ? language : "en";
 }
+
 function splashText(key, seconds) {
   var language = splashLanguage();
   return FMMessageFormat.format(language, FM_SPLASH[language][key], {
     seconds: seconds
   });
 }
+
 $(document).ready(function () {
   UI = new UserInterface();
   var value = window.flockRoomWorkspaceEmbedded || localStorage.getItem("quickLaunch") === "true" ? 0 : 4;
@@ -58310,11 +67972,13 @@ $(document).ready(function () {
     });
   });
 });
+
 function changeCaption(html) {
   if ($("#startButton").length > 0) {
     $("#startButton").html(html);
   }
 }
+
 function hideButton() {
   if ($("#startButton").length > 0) {
     $("#startButton").fadeOut("slow");
@@ -58324,59 +67988,18 @@ function hideButton() {
 function zeroToOnePercentage(zero) {
   return Math.round(zero * 100);
 }
+
 let lastX = null;
+
 let lastY = null;
+
 let lastTime = null;
+
 const speedThreshold = 1; // Adjust this value to control how fast the cursor needs to move to reach 0 opacity
 
 const minOpacity = 0.02; // Minimum opacity value
 
 let previousPressure = 0;
-const resetPressureRelease = localStorage.getItem("resetPressureRelease") === "true";
-function checkPenAndSetPressure() {
-  setInterval(() => {
-    // Ensure that the objects exist before accessing their properties
-    if (room?.myself?.surface) {
-      const currentTool = room.myself.surface.getCurrentBrush();
-
-      // Check the input device type and penPressed state
-      if (room.myself.inputDevice === "mouse") {
-        if (room.myself.surface.penPressed) {
-          // If input device is mouse and penPressed is true, set pressure to 1
-          const brushOptions = room.myself.surface.getBrushOptions?.();
-          if (brushOptions?.pressure) {
-            room.myself.surface.setBrushOptions({
-              pressure: [brushOptions.pressure[0], 1]
-            });
-          }
-        } else {
-          // If input device is mouse and penPressed is false, set pressure to 0
-          const brushOptions = room.myself.surface.getBrushOptions?.();
-          if (brushOptions?.pressure) {
-            room.myself.surface.setBrushOptions({
-              pressure: [brushOptions.pressure[0], 0]
-            });
-          }
-        }
-      } else if (room.myself.surface.hasBrushOption("pressure") && !room.myself.surface.penPressed) {
-        // analogically to pressure reset to 0, made this so it resets opacity to 0 if dynamic opacity is on and
-        // you are not using mouse(for mouse we don't want to reset to 0 as we are may use mouse mode)
-        if (room?.myself?.surface?.getBrushOptions()?.togglepressureopacity && !room.myself.muted) {
-          room.myself.surface.setBrushOptions({
-            alpha: 0
-          });
-        }
-        // If input device is not mouse and penPressed is false, set pressure to 0
-        room.myself.surface.setBrushOptions({
-          pressure: [room.myself.surface.getBrushOptions().pressure[0], 0]
-        });
-      }
-    }
-  }, 30); // Run this check every 30ms
-}
-if (resetPressureRelease === true) {
-  checkPenAndSetPressure();
-}
 
 // fix vanilla fm bug for RMB unexpected behavior for stylus
 
@@ -58404,9 +68027,11 @@ function monitorInputDevice() {
   document.addEventListener("pointerdown", updateInputDevice);
   document.addEventListener("touchstart", updateInputDevice);
 }
+
 if (rmbActionFix === true) {
   monitorInputDevice();
 }
+
 function getColorUnderCursor(UI) {
   let lastColor = null;
   let lastRequest = null;
@@ -58508,6 +68133,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }, 100);
   }
 });
+
 function initializeZoomControls() {
   if (!window.UI?.shortcutManager || !room?.myself?.surface) {
     setTimeout(initializeZoomControls, 100);
@@ -58670,6 +68296,7 @@ initializeZoomControls();
 // instant reconnect feature
 
 var instantReconnect = localStorage.getItem("instantReconnect");
+
 function ensureConnection() {
   let reconnecting = false; // Prevent multiple reconnect attempts
   let lastReconnectTime = 0; // Track the timestamp of the last reconnect attempt
@@ -58709,6 +68336,7 @@ function ensureConnection() {
 if (instantReconnect === "true") {
   ensureConnection();
 }
+
 function keepTabAlive() {
   const playInaudibleTone = () => {
     const audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -58752,8 +68380,11 @@ function keepTabAlive() {
 if (localStorage.getItem("keepTabAlive") === "true") {
   keepTabAlive();
 }
+
 let previousRoomName = "Lobby Browser";
+
 let roomChangeTime = null;
+
 function monitorRoomChange() {
   setInterval(() => {
     const currentRoomName = room?.name;
@@ -58772,7 +68403,9 @@ function monitorRoomChange() {
     }
   }, 100);
 }
+
 monitorRoomChange();
+
 function setupCombinedTransferSystem() {
   if (!room.board.transferHistory) {
     room.board.transferHistory = [];
@@ -59151,6 +68784,7 @@ function setupCombinedTransferSystem() {
   - Replay locally: room.board.replayTransfer(index)
   - Broadcast to others: room.board.broadcastTransfer(index)`;
 }
+
 function setupSelectionToolbarRecording() {
   // Override toggleFlip method (flip button)
   if (UI.uploader.toggleFlip) {
@@ -59443,12 +69077,14 @@ function setupSelectionToolbarRecording() {
     }
   });
 }
+
 $(document).ready(function () {
   // Global event listener to verify transferComplete events
   $(document).on("transferComplete", function () {
     // This will show the call stack to help debug where the event came from
   });
 });
+
 window.clearUndoHistory = function () {
   if (socket) {
     socket.isTransferInProgress = false;
@@ -59546,6 +69182,7 @@ window.clearUndoHistory = function () {
   }
   return true;
 };
+
 function addPlaceholderStroke() {
   // Get reference to strokes array and board
   const surface = room?.myself?.surface;
@@ -59596,7 +69233,9 @@ function isQuickOpacityHotkeysEnabled() {
 // Track keypress history for two-digit opacity (outside function so they persist)
 
 let lastKeyTime = 0;
+
 let lastKeyValue = null;
+
 const KEY_TIMEOUT = 500; // ms to wait for second digit
 
 // Event handler function for keydown events
@@ -59666,6 +69305,7 @@ function handleQuickOpacityHotkeys(event) {
     event.preventDefault();
   }
 }
+
 function initQuickOpacityHotkeys() {
   // Only attach event listener if enabled
   if (isQuickOpacityHotkeysEnabled()) {
@@ -59695,6 +69335,7 @@ window.toggleQuickOpacityHotkeys = function (enabled = localStorage.getItem("qui
 // Initialize the system only if enabled
 
 initQuickOpacityHotkeys();
+
 function formatNumberMod(number) {
   // Check if the whole pixels option is enabled
   const useWholePixels = room?.myself?.surface?.getBrushOption("togglewholepixels");
@@ -59707,6 +69348,7 @@ function formatNumberMod(number) {
   // Otherwise return the number as-is
   return number;
 }
+
 function arePointsClose(point1, point2, threshold = 2) {
   // Adjust threshold based on zoom level
   const zoomLevel = room?.board?.scale || 1;
@@ -59715,6 +69357,7 @@ function arePointsClose(point1, point2, threshold = 2) {
   const dy = point1.y - point2.y;
   return Math.sqrt(dx * dx + dy * dy) < adjustedThreshold;
 }
+
 function setupPolygonalSelectionShortcut() {
   // Set up shortcut handler for finalizing polygonal selection
   $(UI.shortcutManager).on("shortcutPressed", function (event) {
@@ -60187,6 +69830,7 @@ function setupPolygonalSelectionShortcut() {
     console.log("Persistent selection system started. Press Ctrl+~ to clear selection.");
   }
 })();
+
 let customSoundBase64 = `data:audio/mpeg;base64,SUQzAwAAAABHS1RZRVIAAAAGAAAAMjAyNQBUREFUAAAABgAAADA0MDIAVElNRQAAAAYAAAAwOTEz
 AFBSSVYAABuRAABYTVAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6
 TlRjemtjOWQiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0i
