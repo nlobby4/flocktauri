@@ -1175,6 +1175,26 @@
           if (menu?.isOpen() && !menu.menu[0].contains(event.target)) menu.hide();
         }
       }, true);
+      // Esc closes the open chat of whichever room owns it, when nothing else is in the way.
+      // The chat box's own Esc is handled by FlockMod's ChatDialog.
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || !this.multi) return;
+        if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+        // Runs in capture, before an open menu or panel uses Esc to close itself: leave Esc to those.
+        if (!this.mirror.menu.hidden || !this.dropdown.hidden) return;
+        if ([this.primary, ...this.rooms].some(slot => slot?.client?.ui.contextMenu.isOpen() || slot?.client?.ui.brushCatalog?.isVisible?.())) return;
+        const open = [this.chatOwner, this.active, ...this.rooms].filter(slot => slot?.client?.chat.active);
+        const owner = open[0], client = owner?.client;
+        if (!client) return;
+        // A chat holding the keyboard is the active dialog, and its room's closedialog shortcut closes it.
+        // That shortcut only runs for the active room, so a chat held in another room is closed here.
+        const handler = client.ui.dialogHandler;
+        const heldElsewhere = handler.activeDialog === client.chat && owner !== this.active;
+        if ((handler.activeDialog && !heldElsewhere) || handler.confirmationContainer.children().length) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        client.chat.hide();
+      }, true);
       document.addEventListener("keydown", event => {
         const slot = this.rooms.find(room => room.frame && room.client.ui.contextMenu.isOpen());
         if (!slot) return;
@@ -1207,10 +1227,24 @@
         this.panCursor.hidden = !held;
         if (held) {
           this.hideRoomCursors();
-        } else this.panning = null;
+        } else {
+          this.panning = null;
+          // A pan slides boards under a still pointer, so no pointerenter fires for the one now under it.
+          // Hit-test again: the last move's target was found before the boards moved.
+          // Not while a button from the pan is still down, or with the pointer outside the window.
+          if (overPoint && !overPoint.buttons) this.activateBoardAt(document.elementFromPoint(overPoint.x, overPoint.y), overPoint.type);
+        }
       };
-      let overTarget = null;
-      window.addEventListener("pointermove", event => { overTarget = event.target; }, { capture: true, passive: true });
+      let overTarget = null, overPoint = null;
+      window.addEventListener("pointermove", event => {
+        overTarget = event.target;
+        overPoint = { x: event.clientX, y: event.clientY, type: event.pointerType, buttons: event.buttons };
+        if (!event.buttons && !this.spaceHeld) this.activateBoardAt(event.target);
+      }, { capture: true, passive: true });
+      for (const type of ["pointerdown", "pointerup"]) {
+        window.addEventListener(type, event => { if (overPoint) overPoint.buttons = event.buttons; }, { capture: true, passive: true });
+      }
+      document.addEventListener("pointerout", event => { if (!event.relatedTarget) overPoint = null; }, { capture: true, passive: true });
       window.addEventListener("keydown", event => {
         if (event.code !== "Space" || !this.multi || editable(event.target) || event.ctrlKey || event.altKey || event.metaKey) return;
         if (this.active?.client.hasOverlay()) return;
@@ -1262,6 +1296,23 @@
           if (this.spaceHeld && (this.panning || inArea(event.target))) swallow(event);
         }, true);
       }
+    }
+
+    // Make the board under the pointer the active one, when it isn't already.
+    // After Space is let go, also tell that room the pointer is over its board: FlockMod learns it
+    // from pointerenter, which Space swallowed, and until then it shows no drawing cursor.
+    activateBoardAt(target, pointerType = null) {
+      if (!this.multi || !target) return;
+      const slot = this.rooms.find(room => room.client?.ui.boardContainer?.[0]?.contains(target));
+      if (!slot || slot.client.hasOverlay?.()) return;
+      const ui = slot.client.ui;
+      if (pointerType) {
+        ui.pointerInBoard = true;
+        ui.pointerInBoardType = pointerType;
+      }
+      if (slot === this.active) return;
+      ui.onFocus = true;
+      this.select(slot, true);
     }
 
     // Move every board by the same amount, keeping their places on the shared plane.
@@ -2646,6 +2697,9 @@
       if (!node || !this.surfaces) return;
       node.classList.add("flock-room-shared-catalog");
       const body = this.workspace.root.ownerDocument.body;
+      // A catalogue caught as it is made has not been hidden yet. On the page it would count as
+      // open, and the click that made it would toggle it shut. FlockMod shows it once it loads.
+      if (!node.isConnected) node.style.display = "none";
       if (node.parentNode !== body) body.append(node);
     }
 

@@ -27413,12 +27413,28 @@ class ChatDialog extends Dialog {
         self.clearComposerContext();
         return;
       }
+      // Esc with nothing to cancel closes chat.
+      if (event.key == "Escape" && !UI.contextMenu?.isOpen?.()) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (self.userTag.isVisible()) {
+          self.userTag.hide();
+          return;
+        }
+        this.blur();
+        self.hide();
+        return;
+      }
       if (event.which == 13) {
         event.preventDefault();
         self.sendMessage();
       }
     });
     this.content.find('input[name="text"]').on("keyup", function (event) {
+      // Esc was handled on keydown; reopening the @ list here would undo it.
+      if (event.key == "Escape") {
+        return;
+      }
       var clipboardData = self.currentWord(this);
       var items = clipboardData.word;
       if (items[0] == "@") {
@@ -65995,6 +66011,19 @@ class UserInterface {
   }
   onKeyDown(event) {
     var ui = UI;
+    // Esc closes an open chat that has let go of the keyboard (you pressed the board), when nothing else
+    // is open and focus isn't in another field. A chat that holds the keyboard is the active dialog and the
+    // closedialog shortcut closes it. With several rooms open the workspace does this for the room owning the chat.
+    if (event.which == 27 && !window.flockRoomWorkspace?.multi && !(event.originalEvent || event).defaultPrevented) {
+      const chat = ui.dialogHandler?.dialogs?.chat;
+      if (chat?.active && !ui.dialogHandler.activeDialog && !ui.dialogHandler.confirmationContainer?.children().length &&
+          !ui.contextMenu?.isOpen?.() && !ui.brushCatalog?.isVisible?.() &&
+          !$(event.target).closest('input, textarea, select, [contenteditable="true"]').length) {
+        event.preventDefault();
+        chat.hide();
+        return;
+      }
+    }
 
     // Add the fix for dialog dragging issue with Escape key
     if (event.which == 27) {

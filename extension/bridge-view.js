@@ -279,6 +279,9 @@
       let result;
       try { result = original.apply(this, arguments); }
       finally { if (canWrap) { table.setHeader = setHeader; table.addRow = addRow; } }
+      // Kept so the list can be drawn again with the Active column once the bridge connects.
+      this.flockLastRooms = arguments;
+      this.flockDrewActive = addColumn || !canWrap;   // a table we can't add to is never redrawn
 
       try { refreshRooms(); } catch (e) { /* leave the menu as FlockMod drew it */ }
       return result;
@@ -303,8 +306,19 @@
     unwatchRooms();
   }
 
+  // A list drawn while the bridge was down (say, just after leaving a room) has no Active column,
+  // so painting can't add the counts. Draw it again from FlockMod's last room data.
+  function redrawWithoutColumn() {
+    const dialog = window.UI?.loginDialog;
+    if (!dialog || !connected() || dialog.flockDrewActive !== false || !dialog.flockLastRooms) return;
+    if (dialog.active === false) return;   // hidden while in a room: redraw when the welcome screen shows
+    if (!dialog.roomList?.flockActive) return;
+    dialog.roomList.apply(dialog, dialog.flockLastRooms);
+  }
+
   function tick() {
     try { wrapRoomList(); } catch (e) { /* no UI yet */ }
+    try { redrawWithoutColumn(); } catch (e) { /* the list is mid-rebuild */ }
     if (window.flockBridge && !connected()) dropActiveMarks();
   }
 

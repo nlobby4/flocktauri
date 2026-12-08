@@ -1,7 +1,7 @@
 # Flockmod Desktop App
 
 A lightweight desktop wrapper for Flockmod using [Tauri](https://tauri.app), featuring custom modifications and enhancements for an improved drawing experience.
-![A screenshot of the new mod menu](images/mod_menu.png)
+![The welcome screen, with the gallery and most wanted ideas](images/welcome.png)
 ## Overview
 
 This Tauri-based application provides a native desktop experience for Flockmod with a dramatically reduced installation size:
@@ -15,6 +15,8 @@ Tauri leverages Windows' built-in WebView2 browser, enabling excellent performan
 ### Custom Mod Menu
 Access the mod settings menu via the crown icon in the top navigation bar.
 
+![The Mod Settings window](images/mod_settings.png)
+
 **Main Features:**
 - **Modded User Network**: Connect to a private server to see and sync preferentially with other modded users
 - **Priority Sync List**: Configure a list of usernames to prioritize syncing with first
@@ -23,6 +25,11 @@ Access the mod settings menu via the crown icon in the top navigation bar.
 - **Custom CSS Support**: Apply persistent custom CSS styling to personalize your Flockmod app however you like
 
 - **Persistent Settings**: All mod configurations are saved between sessions
+
+### Multiple rooms
+Draw in more than one room at once. Pick another room from Add room and its board sits next to yours on one workspace you can pan and zoom, with a chat tab for each room.
+
+![Three rooms open side by side on one workspace](images/multi_room.png)
 
 ### *A large number of tweaks in Zexium's mod menu, at the bottom right of the board, specified below*
 ---

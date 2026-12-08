@@ -161,7 +161,8 @@ const server = http.createServer(async (req, res) => {
         .replace(/<script[^>]+src="\/draw\/js\/fm\/flockmod[^>]+><\/script>/,
           scripts.map(src => `<script src="${src}"></script>`).join("")));
     } else if (url.pathname.startsWith("/draw/") || url.pathname.startsWith("/favicon")) {
-      const { status, type, data } = await asset(url.pathname);
+      // Keep ?v=: without it flockmod.com's cache can serve an older copy of the file.
+      const { status, type, data } = await asset(url.pathname + url.search);
       res.writeHead(status, { "Content-Type": type });
       res.end(data);
     } else {
@@ -336,6 +337,36 @@ async function check() {
     await click(boardPoint);
     await evaluate(`${r}.client.ui.dialogHandler.toggleDialog('chat'); ${r}.client.ui.chatDialog.formHolder.stop(true, true)`);
     assert.deepEqual(await state(), { open: false, holds: false, count: 0, typing: false, tool: 'eraser' }, label + ': the chat button still closes it');
+    const escape = async () => {
+      await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await evaluate(`${r}.client.ui.chatDialog.formHolder.stop(true, true)`);
+    };
+    await evaluate(`${r}.client.ui.chatDialog.show(); ${r}.client.ui.chatDialog.formHolder.stop(true, true)`);
+    await click(await inputPoint());
+    assert.equal((await state()).typing, true, label + ': typing in chat before Esc');
+    await escape();
+    assert.deepEqual(await state(), { open: false, holds: false, count: 0, typing: false, tool: 'eraser' }, label + ': Esc in the chat box closes chat');
+    await evaluate(`${r}.client.ui.chatDialog.show(); ${r}.client.ui.chatDialog.formHolder.stop(true, true)`);
+    await click(boardPoint);
+    assert.equal((await state()).open, true, label + ': chat open with the board pressed');
+    await escape();
+    assert.deepEqual(await state(), { open: false, holds: false, count: 0, typing: false, tool: 'eraser' }, label + ': Esc closes chat when the board has focus');
+    // With the @ list showing, the first Esc only hides the list, and it stays hidden after keyup.
+    await evaluate(`${r}.client.ui.chatDialog.show(); ${r}.client.ui.chatDialog.formHolder.stop(true, true)`);
+    await click(await inputPoint());
+    // The list hides itself soon after the box loses focus, so show it and press Esc in one step.
+    const tagEsc = await evaluate(`(() => { const chat = ${r}.client.ui.chatDialog, input = chat.content.find('input[name="text"]');
+      input.val('@')[0].setSelectionRange(1, 1); chat.showUserTag('');
+      const shown = chat.userTag.isVisible();
+      const key = type => input[0].dispatchEvent(new input[0].ownerDocument.defaultView.KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      key('keydown'); key('keyup');
+      return { shown, open: chat.active, tag: chat.userTag.isVisible() }; })()`);
+    if (!tagEsc.shown) console.log(label + ': no @ list to test Esc on, skipped');
+    if (tagEsc.shown) assert.deepEqual(tagEsc, { shown: true, open: true, tag: false }, label + ': Esc first hides the @ list, which stays hidden after keyup');
+    await escape();
+    assert.equal((await state()).open, false, label + ': the next Esc closes chat');
+    await evaluate(`${r}.client.ui.chatDialog.content.find('input[name="text"]').val('')`);
     await evaluate(`${r}.client.ui.sidebar.toolbar.select('pen')`);
     await delay(400);
     await evaluate(`${socket}.packets.length = ${sentBefore}`);
@@ -560,6 +591,31 @@ async function check() {
   await checkHeldPicker(1, 'several rooms');
   await checkChatLeavesBoardUsable(1, 'several rooms');
   await checkChatLeavesBoardUsable(0, 'several rooms, first room');
+  // Esc meant for the open Mirror panel closes only the panel; the next one closes chat.
+  {
+    const chatState = () => evaluate(`(() => { const w = flockRoomWorkspace; return { chat: w.active.client.chat.active, mirror: !w.mirror.menu.hidden }; })()`);
+    await evaluate(`(() => { const w = flockRoomWorkspace, chat = w.active.client.chat; chat.show(); chat.formHolder.stop(true, true);
+      w.active.client.ui.dialogHandler.activeDialog = null; w.mirror.show(true); w.mirror.button.focus(); })()`);
+    assert.deepEqual(await chatState(), { chat: true, mirror: true }, 'chat and the Mirror panel open');
+    const esc = async () => {
+      await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await evaluate("flockRoomWorkspace.active.client.chat.formHolder.stop(true, true)");
+    };
+    await esc();
+    assert.deepEqual(await chatState(), { chat: true, mirror: false }, 'Esc closes the Mirror panel, not chat');
+    await esc();
+    assert.deepEqual(await chatState(), { chat: false, mirror: false }, 'the next Esc closes chat');
+    // A chat holding the keyboard in one room still closes on Esc after hovering made another room active.
+    const held = await evaluate(`(() => { const w = flockRoomWorkspace, owner = w.rooms[0], chat = owner.client.chat;
+      w.select(owner); chat.show(); chat.formHolder.stop(true, true); owner.client.ui.dialogHandler.activateDialog(chat);
+      w.select(w.rooms[1], true); document.activeElement?.blur();
+      return { open: chat.active, holds: owner.client.ui.dialogHandler.activeDialog === chat, otherActive: w.active === w.rooms[1] }; })()`);
+    assert.deepEqual(held, { open: true, holds: true, otherActive: true }, 'chat held in the first room while the second is active');
+    await esc();
+    await evaluate("flockRoomWorkspace.rooms[0].client.chat.formHolder.stop(true, true)");
+    assert.equal(await evaluate("flockRoomWorkspace.rooms[0].client.chat.active"), false, 'Esc closes a chat held in a room that is not active');
+  }
   // Resizing chat keeps following the pointer over another room board, even
   // after the pointer made that room the active one.
   {
@@ -1025,6 +1081,10 @@ async function check() {
   for (const index of [1, 0]) {
     await evaluate(`flockRoomWorkspace.select(flockRoomWorkspace.rooms[${index}]);
       flockRoomWorkspace.rooms[${index}].client.ui.sidebar.toolbar.select('custom')`);
+    // The catalog opens only once the custom brush has loaded, as it would for a real click.
+    await until(() => evaluate(`(() => { const s = flockRoomWorkspace.rooms[${index}];
+      return (s.frame ? s.frame.contentWindow : window).eval('room.myself.surface.brushHandler.brush instanceof NewClassL5961_brushStart'); })()`),
+      "custom brush loads in room " + index, 8000);
     const rowPoint = await evaluate(`(() => {
       const row = flockRoomWorkspace.rooms[${index}].client.ui.sidebar.container[0].querySelector('.brushPreviewRow');
       const rect = row.getBoundingClientRect();
@@ -1180,6 +1240,34 @@ async function check() {
   assert.equal(await evaluate("flockRoomWorkspace.rooms.indexOf(flockRoomWorkspace.active)"), activeBeforeSpace, 'space pan does not change the active room');
   assert.equal(await evaluate("!document.body.classList.contains('flock-room-space-pan') && document.querySelector('.flock-room-pan-cursor').hidden"), true, 'releasing space hides the move cursor');
   assert.equal(await evaluate("flockRoomWorkspace.active.client.room.myself.surface.penShow()"), true, 'the drawing cursor can return after space is released');
+  // Moving onto another board while Space is held swallows its pointerenter. Releasing Space
+  // must still hand that board the input at once, without leaving and re-entering it.
+  const otherBoard = await evaluate(`(() => {
+    const w = flockRoomWorkspace;
+    for (const [index, slot] of w.rooms.entries()) {
+      if (slot === w.active) continue;
+      const board = slot.client.ui.boardContainer[0], r = board.getBoundingClientRect();
+      for (let y = r.top + 10; y < r.bottom - 10; y += 10) for (let x = r.left + 10; x < r.right - 10; x += 10) {
+        if (board.contains(document.elementFromPoint(x, y))) return { index, x, y };
+      }
+    }
+    return null;
+  })()`);
+  assert.ok(otherBoard, 'a visible point on another board is needed for the space release test');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...spacePoint });
+  await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: otherBoard.x, y: otherBoard.y });
+  assert.notEqual(await evaluate("flockRoomWorkspace.rooms.indexOf(flockRoomWorkspace.active)"), otherBoard.index, 'held space keeps the board under the pointer inactive');
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  assert.equal(await evaluate("flockRoomWorkspace.rooms.indexOf(flockRoomWorkspace.active)"), otherBoard.index, 'releasing space activates the board under the pointer');
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: otherBoard.x + 3, y: otherBoard.y + 2 });
+  assert.equal(await evaluate("flockRoomWorkspace.active.client.ui.overBoard"), true, 'the first move after space release is over the new board');
+  // Without Space, a plain move onto a board that slid under a still pointer activates it too.
+  await evaluate(`flockRoomWorkspace.select(flockRoomWorkspace.rooms[${otherBoard.index === 0 ? 1 : 0}])`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: otherBoard.x + 5, y: otherBoard.y + 4 });
+  assert.equal(await evaluate("flockRoomWorkspace.rooms.indexOf(flockRoomWorkspace.active)"), otherBoard.index, 'a move over an inactive board activates it');
+  await evaluate(`flockRoomWorkspace.select(flockRoomWorkspace.rooms[${activeBeforeSpace}])`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...spacePoint });
   // Holding Space and scrolling zooms the shared plane even with a drawing tool, and leaves brush size alone.
   await evaluate("flockRoomWorkspace.active.client.ui.sidebar.toolbar.select('pen')");
   const spaceZoomSize = await evaluate("flockRoomWorkspace.active.client.room.myself.surface.getBrushOptionObject('size').value");
@@ -1566,6 +1654,91 @@ async function check() {
   `);
   await until(() => evaluate(`testSocket.packets.some(p => p.command === 'BC' && p.action === 'Pd' && Math.abs(p.x - ${sourceX}) < 0.05)`), "source stroke in another room", 3000);
   assert.equal(await evaluate(`${mirrorPoints}.length`), relayed.length, 'mirror skips other rooms and remote strokes');
+
+  // 13.5.12 custom brush: the guest draws with your own tip, its options and the pen's tilt, so
+  // its dab is the mirror image of yours. One dab each, compared by the shape of the pixels it
+  // changed; the board is put back afterwards.
+  const customDab = await evaluate(`(async () => {
+    const w = ${win(1)};
+    const room = w.room, surface = room.myself.surface;
+    const layer = surface.currentLayer;
+    const tipCanvas = document.createElement('canvas');
+    tipCanvas.width = tipCanvas.height = 40;
+    const tipContext = tipCanvas.getContext('2d');
+    tipContext.fillStyle = '#000';
+    tipContext.fillRect(4, 4, 32, 32);
+    const tip = tipCanvas.toDataURL('image/png');
+    w.UI.sidebar.toolbar.select('custom');
+    surface.setColor('#202060');
+    const left = ${selection.left}, right = ${selection.right}, top = ${selection.top}, bottom = ${selection.bottom};
+    const size = Math.max(10, Math.round(Math.min((right - left) / 3.5, (bottom - top) * 0.35)));
+    const ctx = room.board.getContext(layer);
+    const saved = { x: Math.max(0, Math.floor(left - size)), y: Math.max(0, Math.floor(top - size)) };
+    saved.image = ctx.getImageData(saved.x, saved.y, Math.ceil(right - left + 2 * size), Math.ceil(bottom - top + 2 * size));
+    w.testDabSaved = saved;
+    for (const [option, value] of [['image', tip], ['size', size], ['alpha', 100], ['pressure', [false, 1]], ['randomrotation', false],
+      ['direction', 'tilt'], ['angle', 15], ['tiltroundness', 100], ['sizejitter', 0], ['anglejitter', 0], ['scatter', 0], ['flow', 100], ['hardness', 100]]) {
+      surface.setBrushOption(option, value);
+    }
+    const brush = surface.brushHandler.brush;
+    for (let i = 0; i < 50 && (!brush.brushImage || brush.awaitingImage); i++) await new Promise(r => setTimeout(r, 20));
+    const x = Math.round(left + (right - left) / 4), y = Math.round((top + bottom) / 2);
+    surface.setPose({ l: 0.5, a: 30, w: null });
+    surface.penDown(x, y);
+    surface.penUp(x, y);
+    surface.setPose(null);
+    return { layer, x, y, size, tip, mirrorX: left + right - x };
+  })()`);
+  assert.ok(!customDab.error, JSON.stringify(customDab));
+  await until(() => evaluate(`testMirrorSocket.packets.some(p => p.command === 'BC' && p.action === 'Pu' && Math.abs(p.x - ${customDab.mirrorX}) < 0.05)`), "custom brush dab on the mirror socket", 4000);
+  const guestSent = await evaluate(`(() => {
+    const sent = testMirrorSocket.packets.filter(p => p.command === 'BC');
+    const options = {};
+    for (const p of sent) if (p.action === 'Bop') options[p.option] = p.value;
+    return { brush: sent.filter(p => p.action === 'Bch').at(-1)?.brush, options, down: sent.filter(p => p.action === 'Pd').at(-1) };
+  })()`);
+  assert.equal(guestSent.brush, 'custom', 'the guest switches to the custom brush');
+  assert.equal(guestSent.options.image, customDab.tip, "the guest gets the user's own tip image");
+  assert.deepEqual([guestSent.options.tiltroundness, guestSent.options.direction, guestSent.options.size], [100, 'tilt', customDab.size], 'the guest gets the custom brush options');
+  assert.deepEqual([guestSent.down.tl, guestSent.down.ta], [0.5, 150], "the guest's pen down carries the mirrored tilt: " + JSON.stringify(guestSent.down));
+  assert.equal(guestSent.options.angle, 345, 'the tip angle turns the other way');
+  const dabShape = async (cx) => evaluate(`(() => {
+    const w = ${win(1)};
+    const saved = w.testDabSaved;
+    const r = Math.ceil(${customDab.size} * 0.75);
+    const cx = ${cx}, cy = ${customDab.y};
+    const x0 = Math.floor(cx - r), y0 = Math.floor(cy - r), n = 2 * r + 1;
+    const data = w.room.board.getContext(${customDab.layer}).getImageData(x0, y0, n, n).data;
+    const before = saved.image;
+    let m = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = ((y0 + j - saved.y) * before.width + (x0 + i - saved.x)) * 4;
+      if ([0, 1, 2, 3].every(c => data[(j * n + i) * 4 + c] === before.data[k + c])) continue;
+      const a = 1;
+      const x = x0 + i + 0.5 - cx, y = y0 + j + 0.5 - cy;
+      m += a; sx += a * x; sy += a * y; sxx += a * x * x; syy += a * y * y; sxy += a * x * y;
+    }
+    if (!m) return { m };
+    const mx = sx / m, my = sy / m;
+    return { m, xx: sxx / m - mx * mx, yy: syy / m - my * my, xy: sxy / m - mx * my };
+  })()`);
+  const own = await dabShape(customDab.x);
+  const guestDab = await until(async () => {
+    const shape = await dabShape(customDab.mirrorX);
+    return shape.m > 0 && shape;
+  }, "the guest's custom brush dab on the board", 4000);
+  const dabReport = JSON.stringify({ own, guest: guestDab });
+  // A 45 degree square squashed by the tilt: a long, slanted shape.
+  assert.ok(Math.abs(own.xy) > 0.1 * (own.xx + own.yy), "the user's dab is slanted: " + dabReport);
+  assert.ok(Math.abs(guestDab.m - own.m) < 0.15 * own.m, "the guest's dab has the same area: " + dabReport);
+  assert.ok(Math.abs(guestDab.xy + own.xy) < 0.2 * Math.abs(own.xy), "the guest's dab slants the mirrored way: " + dabReport);
+  assert.ok(Math.abs(guestDab.xx - own.xx) < 0.2 * own.xx && Math.abs(guestDab.yy - own.yy) < 0.2 * own.yy, "the guest's dab has the same proportions: " + dabReport);
+  await evaluate(`(() => {
+    const w = ${win(1)};
+    w.room.board.getContext(${customDab.layer}).putImageData(w.testDabSaved.image, w.testDabSaved.x, w.testDabSaved.y);
+    delete w.testDabSaved;
+    w.UI.sidebar.toolbar.select('pen');
+  })()`);
 
   const boardWidth = selection.right - selection.left;
   const boardHeight = selection.bottom - selection.top;

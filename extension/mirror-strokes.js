@@ -52,6 +52,22 @@
     return { x, y, w: Math.round(Math.max(...xs)) - x, h: Math.round(Math.max(...ys)) - y };
   }
 
+  const turn = angle => (angle % 360 + 360) % 360;
+
+  // A direction in board degrees (y down) as seen in the mirror.
+  function reflectAngle(angle, mode) {
+    return turn(mode === "both" ? angle + 180 : mode === "x" ? 180 - angle : mode === "y" ? -angle : angle);
+  }
+
+  // A turn added to a direction, as seen in the mirror.
+  function reflectTurn(angle, mode) {
+    return turn(mode === "x" || mode === "y" ? -angle : angle);
+  }
+
+  // Custom brush tip directions that come from the stroke or the pen pose,
+  // which the guest already gets mirrored. The tip angle is added to them.
+  const POSED_DIRECTIONS = new Set(["stroke", "initial", "tilt", "twist"]);
+
   function transformPoint(point, area, mode = "x", offset = { x: 0, y: 0 }) {
     const x = mode === "x" || mode === "both" ? 2 * area.x + area.w - point.x : point.x;
     const y = mode === "y" || mode === "both" ? 2 * area.y + area.h - point.y : point.y;
@@ -217,6 +233,13 @@
       this.textEnabled = false;
       this.textKeys = [];
       this.color = null;
+      // 13.5.12 pen pose (tilt lean, tilt angle, twist), sent on Pd and on
+      // Pm when it changes. The custom brush's tilt options read it.
+      this.pose = null;
+      this.sentPose = null;
+      // The custom brush's tip angle and direction, as you set them.
+      this.tipAngle = null;
+      this.tipDirection = "random";
       this.selection = freshSelection();
       // A move or clone waits for its pixels: see takeEdit.
       this.pendingEdit = null;
@@ -229,7 +252,37 @@
     pen(action, point) {
       const packet = { command: "BC", action, ...this.point(point) };
       if (Number.isFinite(point.p)) packet.p = point.p;
+      if (action === "Pd") this.sentPose = null;
+      if (action !== "Pu") this.addPose(packet);
       return packet;
+    }
+
+    // The custom brush's tip angle on the guest, so its dabs turn the way the
+    // mirror turns yours. On its own the angle is a direction; added to the
+    // stroke's direction or the pen's tilt (both already mirrored) it is a turn.
+    anglePacket() {
+      if (this.tipAngle === null) return null;
+      const value = POSED_DIRECTIONS.has(this.tipDirection)
+        ? reflectTurn(this.tipAngle, this.mode) : reflectAngle(this.tipAngle, this.mode);
+      return option("angle", value);
+    }
+
+    // Like FlockMod's NetworkCode.addPose: a Pd without a pose clears the
+    // guest's, a Pm only carries it when it changed. Angles are mirrored.
+    addPose(packet) {
+      const pose = this.pose;
+      const key = pose ? `${pose.l}|${pose.a}|${pose.w}` : null;
+      if (!pose || key === this.sentPose) return;
+      packet.tl = pose.l;
+      if (pose.a !== null) packet.ta = reflectAngle(pose.a, this.mode);
+      if (pose.w !== null) packet.tw = reflectAngle(pose.w, this.mode);
+      this.sentPose = key;
+    }
+
+    trackPose(packet) {
+      const angle = value => Number.isFinite(value) ? value : null;
+      if (Number.isFinite(packet.tl)) this.pose = { l: packet.tl, a: angle(packet.ta), w: angle(packet.tw) };
+      else if (packet.action === "Pd") this.pose = null;
     }
 
     reset() {
@@ -277,6 +330,14 @@
           this.layer = packet.layer;
         } else if (action === "Bop" && SHAPES.has(this.brush) && SHAPE_OPTIONS.has(packet.option)) {
           this.shapeOptions[this.brush][packet.option] = packet.value;
+        } else if (action === "Bop" && packet.option === "angle" && Number.isFinite(Number(packet.value))) {
+          this.tipAngle = Number(packet.value);
+          return [...closing, this.anglePacket()];
+        } else if (action === "Bop" && packet.option === "direction") {
+          const before = this.anglePacket();
+          this.tipDirection = packet.value;
+          const after = this.anglePacket();
+          return [...closing, packet, ...(before && after.value !== before.value ? [after] : [])];
         }
         return [...closing, packet];
       }
@@ -285,6 +346,7 @@
         return this.cancel();
       }
       if (action === "Sic") return this.silhouette(packet);
+      if (action === "Pd" || action === "Pm") this.trackPose(packet);
       if (action === "Brp" && (packet.brush ?? this.brush) === "selection") {
         return this.selectionAction(packet.parameters?.action, resolved);
       }

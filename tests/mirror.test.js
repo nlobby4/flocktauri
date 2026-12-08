@@ -63,6 +63,42 @@ const pen = (action, x, y) => bc(action, { x, y });
 }
 
 {
+  // 13.5.12 custom brush: every tool option reaches the guest as sent (tip image, jitter, scatter,
+  // per-stroke seed), the tip angle and the pen's pose (tl/ta/tw) are mirrored, and a Pd the relay
+  // makes up (entering the area) still carries the pose so tilt options keep working.
+  const tip = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const relay = new StrokeRelay(area);
+  const options = [
+    ["image", tip], ["spacing", 12], ["scatter", 40], ["sizejitter", 30], ["anglejitter", 20],
+    ["tiltroundness", 80], ["direction", "tilt"], ["blendmode", "multiply"], ["seed", 12345],
+    ["rotationvalue", 77], ["dualtip", tip], ["texture", tip], ["pressure", [true, 1]]
+  ];
+  assert.deepEqual(relay.relay(bc("Bch", { brush: "custom" })), [bc("Bch", { brush: "custom" })]);
+  for (const [option, value] of options) {
+    assert.deepEqual(relay.relay(bc("Bop", { option, value })), [bc("Bop", { option, value })], `custom brush option ${option}`);
+  }
+  assert.deepEqual(relay.relay(bc("Bop", { option: "angle", value: 30 })), [bc("Bop", { option: "angle", value: 330 })],
+    "a tip angle added to the (mirrored) tilt turns the other way");
+  assert.deepEqual(relay.relay(bc("Bop", { option: "direction", value: "none" })),
+    [bc("Bop", { option: "direction", value: "none" }), bc("Bop", { option: "angle", value: 150 })],
+    "on its own the tip angle is mirrored as a direction, and resent when the direction option changes");
+  assert.deepEqual(relay.relay(bc("Bop", { option: "direction", value: "random" })), [bc("Bop", { option: "direction", value: "random" })]);
+  assert.deepEqual(new StrokeRelay(area, "both").relay(bc("Bop", { option: "angle", value: 30 })), [bc("Bop", { option: "angle", value: 210 })]);
+  const posed = (action, x, y, extra) => bc(action, { x, y, p: 0.5, ...extra });
+  assert.deepEqual(relay.relay(posed("Pd", 25, 30, { tl: 0.6, ta: 30, tw: 90 })), [posed("Pd", 55, 30, { tl: 0.6, ta: 150, tw: 90 })],
+    "pen down carries the mirrored tilt and twist");
+  assert.deepEqual(relay.relay(posed("Pm", 45, 30)), [posed("Pm", 35, 30)], "an unchanged pose isn't sent again");
+  assert.deepEqual(relay.relay(posed("Pm", 50, 30, { tl: 1, ta: 0 })), [posed("Pm", 30, 30, { tl: 1, ta: 180 })], "a changed pose is");
+  relay.relay(posed("Pu", 50, 30));
+  assert.deepEqual(relay.relay(posed("Pd", 0, 30, { tl: 0.4, ta: 90 })), [], "starts outside");
+  assert.deepEqual(relay.relay(posed("Pm", 20, 30)), [posed("Pd", 70, 30, { tl: 0.4, ta: 90 }), posed("Pm", 60, 30)],
+    "entering the area puts the pen down with the pose it has");
+  relay.relay(posed("Pu", 20, 30));
+  assert.deepEqual(relay.relay(posed("Pd", 25, 30)), [posed("Pd", 55, 30)], "a pen down without a pose clears it");
+  assert.deepEqual(new StrokeRelay(area, "y").relay(posed("Pd", 25, 30, { tl: 1, ta: 30 })), [posed("Pd", 25, 50, { tl: 1, ta: 330 })]);
+}
+
+{
   const relay = new StrokeRelay(area);
   relay.relay(pen("Pd", 20, 30));
   assert.deepEqual(relay.relay(bc("Pcl")), [bc("Pcl")]);

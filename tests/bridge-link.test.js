@@ -249,5 +249,34 @@ function makeFrame({ top, settings = { serverConnection: true }, store = new Map
   assert.deepEqual(sync({}, undefined, ["A", "B"]).order, ["A", "B"]);
   assert.equal(sync({}, roomUsers, []).tries, 0);
 
+  // Leaving a room (back to the lobby, or into a private room) keeps the mod server connection.
+  // A fresh socket drops the old room on the server and sends nothing about where the user is now.
+  {
+    const f = makeFrame();
+    f.socket.send({ type: "JOIN", id: "u1", name: "D", room: "z" });
+    assert.deepEqual(f.ws.sent.map(m => m.room), ["z"]);
+    f.ws.push({ type: "bridge", connected: true, at: 1 });
+    FakeWebSocket.last = null;
+    f.socket.leaveRoom();
+    const fresh = FakeWebSocket.last;
+    assert.ok(fresh && fresh !== f.ws, "a new socket replaces the one that joined z");
+    assert.equal(f.ws.readyState, 3, "the old socket is closed, so the server drops z");
+    fresh.open();
+    assert.deepEqual(fresh.sent, [], "nothing is sent on the new socket, not even the old room");
+    assert.equal(f.socket.lastJoin, null);
+    fresh.push({ type: "bridge", connected: true, at: 2 });
+    assert.equal(f.bridge.connected, true, "the bridge stays usable for the join menu counts");
+    FakeWebSocket.last = null;
+    f.socket.leaveRoom();
+    assert.equal(FakeWebSocket.last, null, "already connected with no room: no needless reconnect");
+  }
+
+  // The room join handler leaves the room on the mod server for the lobby and private rooms, never disconnects.
+  {
+    const branch = injected.match(/serverConnection && !modRoomIsPublic\(this\.room\)\) \{([\s\S]*?)\} else if/);
+    assert.ok(branch, "join handler branch for rooms that are not shared");
+    assert.ok(/modsocket\.leaveRoom\(\)/.test(branch[1]) && !/disconnect\(\)/.test(branch[1]), branch[1]);
+  }
+
   console.log("bridge-link tests passed");
 })().catch(error => { console.error(error); process.exit(1); });

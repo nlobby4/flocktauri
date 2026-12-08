@@ -243,7 +243,7 @@ function applyPaletteVars(palette, themeOn) {
 
 
 // Kept in step with package.json by bump-version.js
-const MOD_VERSION = "1.10.0";
+const MOD_VERSION = "1.10.1";
 
 const STORAGE_KEY = 'mod_settings';
 
@@ -627,6 +627,18 @@ class ModSocket{
             }, delay);
         }
     }
+    // Stay connected but in no room. A new socket is the only way to leave a room on the server,
+    // and it sends nothing about where the user is now.
+    leaveRoom() {
+        // Already open or opening with no room: nothing to leave, and the backoff is left alone.
+        if (!this.lastJoin && this.socket && this.socket.readyState <= 1) return;
+        this.lastJoin = null;
+        this.reconnectAttempts = 0;
+        this.users.clear();
+        mod.modUsers = this.users;
+        mod.updateUsers();
+        this.connect();
+    }
     disconnect() {
         if (this.socket) {
             console.log("Disconnecting from mod server");
@@ -778,8 +790,11 @@ class ModHandler{
 
         // Only connect to mod socket if setting is enabled
         if (window.modSettings?.serverConnection && !modRoomIsPublic(this.room)) {
-            // A private room is never shared; drop any earlier public room too.
-            if (modsocket) modsocket.disconnect();
+            // The lobby (after leaving a room) and private rooms are never shared, and any earlier
+            // public room is dropped. The connection stays, with no room, as at start-up, so the
+            // join menus keep their active counts.
+            if (!modsocket) modsocket = new ModSocket();
+            modsocket.leaveRoom();
         } else if (window.modSettings?.serverConnection) {
             if (!modsocket) {
                 modsocket = new ModSocket();
@@ -2037,6 +2052,10 @@ function createModsDialogInjectClass() {
                   <section class="fm-about-card">
                     <h3><i class="fa fa-history"></i> Recent Updates</h3>
                     <ul>
+                      <li>Mirror copies pen tilt and twist and mirrors the brush angle, so custom brushes look the same on the copy.</li>
+                      <li>Esc closes chat.</li>
+                      <li>The active counts stay on the welcome screen after you leave a room.</li>
+                      <li>With several rooms open, the board under your pointer works as soon as you stop panning.</li>
                       <li>Works with FlockMod 13.5.12 and its new pen pressure, Stabilizer and custom brushes.</li>
                       <li>Discord status in the desktop app, with a Join room button for public rooms.</li>
                       <li>With the mod server on, the user list and join menu show how many people are active.</li>
