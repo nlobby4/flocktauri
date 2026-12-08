@@ -40,10 +40,13 @@ const SEMANTIC_COLOURS = {
 };
 const DEFAULT_PALETTE = { primary: "#1a2631", secondary: "#34495e", tertiary: "#50667d", accent: "#ff8c42", text: "#ecf0f1" };
 const PALETTE_PRESETS = [
-    { id: "dark-orange", name: "DDark (default)", palette: { ...DEFAULT_PALETTE } },
+    { id: "dark-orange", name: "DDark", palette: { ...DEFAULT_PALETTE } },
     { id: "pink-purple", name: "Pink Dark", palette: { primary: "#281c37", secondary: "#3a2750", tertiary: "#5b4180", accent: "#ff5fa8", text: "#f3e9fa" } },
-    { id: "green-dark", name: "Green Dark", palette: { primary: "#172820", secondary: "#223d30", tertiary: "#3a6350", accent: "#4ed19a", text: "#e6f2ec" } }
+    { id: "green-dark", name: "Green Dark (default)", palette: { primary: "#172820", secondary: "#223d30", tertiary: "#3a6350", accent: "#4ed19a", text: "#e6f2ec" } }
 ];
+// What a new install starts with, and what Reset goes back to. DEFAULT_PALETTE stays the original D
+// theme: saved palettes are migrated against it and missing colours fall back to it.
+const FIRST_RUN_PALETTE = PALETTE_PRESETS.find(pr => pr.id === "green-dark").palette;
 // Shade values the original D theme used; the default palette returns exactly these.
 const EXACT_SHADES = {
     p: "#ff8c42", pRgb: "255, 140, 66", pHi: "#ffb885", pHiRgb: "255, 184, 133", pLo: "#994d1f",
@@ -253,7 +256,7 @@ const DEFAULT_SETTINGS = {
     customDefaultStyles: true,
     customCssEnabled: true,
     customCss: "",
-    palette: { ...DEFAULT_PALETTE },
+    palette: { ...FIRST_RUN_PALETTE },
     dTrollDetection: true,   // D's TrollMonitor (with its sound); wins over Zexium's "Detect Trolling" if both are on
     trollSpeedLimit: 3000,   // px/s for D's detector
     trollQuietNotMod: true,  // no troll ping while the user's own rank is below Trusted User (name kept so saved settings carry over)
@@ -270,12 +273,13 @@ function loadSettings() {
         }
         // Merge stored settings with defaults (handles future added fields)
         const merged = { ...DEFAULT_SETTINGS, ...parsed };
-        merged.palette = normalizePalette(parsed.palette);
+        // Only a new install gets the first-run palette. Settings saved before palettes existed keep the D theme.
+        merged.palette = stored ? normalizePalette(parsed.palette) : { ...FIRST_RUN_PALETTE };
         return merged;
     } catch (e) {
         console.error("Error loading FlockMod settings:", e);
     }
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, palette: { ...FIRST_RUN_PALETTE } };
 }
 
 function saveSettings(settings) {
@@ -1881,7 +1885,7 @@ function createModsDialogInjectClass() {
                     previewPalette();
                 });
                 this.content.find(".palette-reset").on("click", () => {
-                    setPaletteInputs(DEFAULT_PALETTE);
+                    setPaletteInputs(FIRST_RUN_PALETTE);
                     previewPalette();
                 });
 

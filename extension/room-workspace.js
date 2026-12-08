@@ -661,7 +661,7 @@
         this.setupGuest(slot, frame.contentWindow, ui, room, socket, connection, $);
         this.workspace.ensureWarm();
         this.workspace.render();
-        ui.loginDialog.forceJoin(source.name, source.password || "");
+        this.joinGuest(slot, ui, source.name, source.password || "");
         return true;
       }
       const frame = element("iframe", "flock-mirror-frame");
@@ -796,18 +796,63 @@
       if (ui.soundSystem) ui.soundSystem.play = () => {};
       // The chat-only surface has no drawing state to advertise to other users.
       ui.syncBrushes = () => {};
-      ui.account.setGuest(".", false);
+      // The mirror joins as a second session of your own account, so it has
+      // your rank and every tool you have in this room. A guest is often not
+      // allowed the custom brush in a public room, and the server then leaves
+      // it on the pen. Signed out, or once the server has shown it won't take
+      // the account twice in a room, the mirror joins as a guest.
+      const own = slot.source.client.ui.account;
+      const asGuest = () => {
+        slot.signedIn = false;
+        ui.account.setGuest(".", false);
+      };
+      if (own?.token && !this.guestOnly) {
+        slot.signedIn = true;
+        ui.account.token = own.token;
+        ui.account.uid = own.uid;
+        ui.account.remembered = false;
+        ui.account.confirmed = true;
+        ui.account.change(own.username, own.rank);
+      } else asGuest();
       connection.actionTarget = "JOINROOM";
       const login = ui.loginDialog;
       const doLogin = login.doLogin.bind(login);
       login.content.find("#loginRoom").val(slot.source.name);
-      login.doLogin = () => doLogin(slot.source.password || "");
+      login.doLogin = () => {
+        // The session didn't resume: don't enter as a guest under your name.
+        if (slot.signedIn && !ui.account.token) asGuest();
+        return doLogin(slot.source.password || "");
+      };
+      // Falls back to a guest for good, and joins again as one.
+      const retryAsGuest = () => {
+        this.guestOnly = true;
+        const source = slot.source;
+        this.stop("", false);
+        this.start(source);
+        this.render();
+      };
       const lobby = socket.commandRegistry.commands.LOBBY;
       const cantEnter = lobby.handleCantEnter.bind(lobby);
       lobby.handleCantEnter = event => {
         if (event.code === "REDIRECT") return cantEnter(event);
+        // A refusal Mirror doesn't know is taken as "not twice in one room".
+        // A known one (banned, full, password) is never retried as a guest.
+        if (slot.signedIn && this.slot === slot && !(event.code in mirrorJoinErrors)) return retryAsGuest();
         this.fail(slot, mirrorJoinErrors[event.code] || "The server refused the join.");
       };
+      // If the second session pushes your own out of the room, stop at once
+      // and don't try the account again: each would keep dropping the other.
+      const sourceClient = slot.source.client;
+      slot.unwatchSource = () => sourceClient.$(sourceClient.socket).off(".flockMirrorDupe");
+      const pushedOut = () => {
+        slot.unwatchSource();
+        // Only a drop just after the second session entered counts; any
+        // other drop is the network, or something else entirely.
+        if (this.slot !== slot || !slot.signedIn || !slot.signedInAt || Date.now() - slot.signedInAt > 5000) return;
+        this.guestOnly = true;
+        this.stop(`Couldn’t mirror in #${slot.source.name} with your account, so Mirror will join as a guest from now on.`);
+      };
+      if (slot.signedIn) sourceClient.$(sourceClient.socket).off(".flockMirrorDupe").on("socketDisconnected.flockMirrorDupe", pushedOut);
       const failed = socket.commandRegistry.commands.FAIL;
       failed.execute = event => this.dropped(slot, mirrorJoinErrors[event.reason] || "The server refused the connection.", event.reason);
       $(socket).on("socketDisconnected.flockMirror", event => {
@@ -817,7 +862,10 @@
       $(room).on("roomConnected.flockMirror", () => queueMicrotask(() => {
         if (this.slot !== slot) return;
         if (room.name !== slot.source.name) return this.fail(slot, "The mirror joined a different room.");
-        if (room.can("draw") === false || room.myself.muted) return this.fail(slot, "Guests can’t draw in this room.");
+        // Two sessions under one name would share one pen on every board.
+        if (slot.signedIn && room.myself.username === slot.source.client.room.myself?.username) return retryAsGuest();
+        if (slot.signedIn) slot.signedInAt = Date.now();
+        if (room.can("draw") === false || room.myself.muted) return this.fail(slot, slot.signedIn ? "The mirror can’t draw in this room." : "Guests can’t draw in this room.");
         clearTimeout(slot.timer);
         ui.warnExit = false;
         slot.connected = true;
@@ -826,6 +874,23 @@
         this.render();
         this.notifyGuest(slot.source);
       }));
+    }
+
+    // The background lobby client taken over as the mirror: it is connected
+    // but signed out, so a signed-in mirror resumes your session first.
+    joinGuest(slot, ui, name, password) {
+      const login = ui.loginDialog;
+      if (!slot.signedIn) return login.forceJoin(name, password);
+      let done = false;
+      const join = () => {
+        if (done) return;
+        done = true;
+        if (ui.afterResume === join) ui.afterResume = null;
+        if (this.slot === slot) login.forceJoin(name, password);
+      };
+      ui.afterResume = join;
+      setTimeout(join, 3000);
+      login.resume();
     }
 
     brushOptions(surface, brush) {
@@ -1014,6 +1079,7 @@
       const slot = this.slot;
       if (!slot) return;
       this.slot = null;
+      slot.unwatchSource?.();
       this.hint = "";
       this.failure = failure;
       this.disarm(true);

@@ -49,7 +49,20 @@ check("the panel colour is exactly primary", ["pink-purple", "green-dark"].every
     const pr = m.PALETTE_PRESETS.find(x => x.id === id).palette;
     return same(m.derivePalette(pr).sd3, pr.primary);
 }));
-check("preset order and names", m.PALETTE_PRESETS.map(x => x.name).join("|") === "DDark (default)|Pink Dark|Green Dark");
+check("preset order and names", m.PALETTE_PRESETS.map(x => x.name).join("|") === "DDark|Pink Dark|Green Dark (default)");
+// A new install starts on Green Dark with the theme override on; saved settings are left alone
+{
+    const green = JSON.stringify(m.PALETTE_PRESETS.find(x => x.id === "green-dark").palette);
+    const load = stored => vm.runInNewContext(src.slice(a, src.indexOf("function saveSettings")) + ";loadSettings()",
+        { localStorage: { getItem: () => stored }, console: { error() {} } });
+    const fresh = load(null);
+    check("new install: theme override is on", fresh.customDefaultStyles === true);
+    check("new install: palette is Green Dark", JSON.stringify(fresh.palette) === green, JSON.stringify(fresh.palette));
+    check("unreadable settings: Green Dark with the override on", JSON.stringify(load("{oops").palette) === green && load("{oops").customDefaultStyles === true);
+    const saved = load(JSON.stringify({ customDefaultStyles: false, palette: m.PALETTE_PRESETS[1].palette }));
+    check("saved palette and override choice are kept", saved.customDefaultStyles === false && JSON.stringify(saved.palette) === JSON.stringify(m.PALETTE_PRESETS[1].palette));
+    check("settings saved before palettes existed keep the D theme", JSON.stringify(load(JSON.stringify({ modAsked: true })).palette) === JSON.stringify(m.DEFAULT_PALETTE));
+}
 check("text colour reaches filled buttons when it reads on the accent", m.derivePalette({ ...m.DEFAULT_PALETTE, accent: "#1d4ed8", text: "#fde68a" }).onP === "#fde68a");
 check("a new style palette is left alone",
     JSON.stringify(m.normalizePalette(m.PALETTE_PRESETS[2].palette)) === JSON.stringify(m.PALETTE_PRESETS[2].palette));

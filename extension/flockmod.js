@@ -11286,7 +11286,7 @@ class NewClassL5961_brushStart extends BrushStub {
         blur: 0,
         linedash: []
       });
-      let v2_1 = this.getOption("blur");
+      let v2_1 = this.getOption("blur") || 0;
       if (!this.surface.isMyself) {
         if (!UI.userPreferences.getGroupOption("graphics", "renderblurotherusers", false)) {
           v2_1 = 0;
@@ -49772,6 +49772,9 @@ class AdvancedCanvas {
           $(this.canvas).css("mix-blend-mode", mixBlendMode);
         }
       } else if (key == "blur") {
+        // A brush with no blur option passes null. "blur(nullpx)" is invalid CSS and gets dropped,
+        // which left the previous brush's blur on the slate, so no blur always clears the filter.
+        mixBlendMode = Number(mixBlendMode) || 0;
         if (this.getCSSProperty(key) != mixBlendMode) {
           if (mixBlendMode == 0) {
             $(this.canvas).css("filter", "");

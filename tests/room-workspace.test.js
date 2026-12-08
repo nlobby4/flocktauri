@@ -85,12 +85,19 @@ function mockSockets() {
         setTimeout(() => this.emit({ command: "LOBBY", option: "YOURTHUMB", room: p.room,
           thumbnail: p.room === "gamma" ? [] : thumbnail }), p.room === "beta" ? 600 : 350);
       }
-      if (p.command === "LOBBY" && p.option === "ENTER" && p.username === ".") {
+      // A signed-in mirror enters under your own name; its frame tells it apart.
+      if (p.command === "LOBBY" && p.option === "ENTER" &&
+          (p.username === "." || window.frameElement?.getAttribute("data-flock-room-frame") === "mirror")) {
         this.mirror = true;
         window.parent.testMirrorSocket = this;
+        (window.parent.testMirrorEnters ||= []).push({ username: p.username, token: p.token ?? null });
       }
       const mirror = this.mirror;
       if (p.command === "LOBBY" && p.option === "ENTER") {
+        if (mirror && p.token && window.parent.testRejectDupe) {
+          this.emit({ command: "LOBBY", option: "ENTER", code: "ALREADYINROOM" });
+          return;
+        }
         if (mirror && window.parent.testRejectMirror) {
           this.emit({ command: "LOBBY", option: "ENTER", code: "ROOMFULL" });
           return;
@@ -100,7 +107,7 @@ function mockSockets() {
           return;
         }
         this.roomName = p.room;
-        this.username = p.username === "." ? ".2" : p.username;
+        this.username = p.username === "." ? ".2" : mirror && !window.parent.testDupeSameName ? p.username + "_2" : p.username;
         this.emit({
           command: "ENTERED", room: p.room, sessionId: p.room, capacity: 20, description: "",
           hidden: false, size: p.room === "gamma" ? "2L" : "SM", type: "N", numlayers: 1, background: "#eeeeee", lockedlayers: [],
@@ -2082,6 +2089,47 @@ async function check() {
   await showMirrorMenu();
   await evaluate(`${mirrorMenu}.querySelector('[name=mirror-toggle]').click()`);
   await until(() => evaluate("!flockRoomWorkspace.mirror.slot && !document.querySelector('iframe[data-flock-room-frame=\"mirror\"]')"), "mirror off before the press test", 3000);
+  // Signed in, the mirror joins as a second session of your own account, so
+  // it has your tools. If the server won't take the account twice in a room
+  // (same name back, or a refusal), it joins as a guest instead.
+  {
+    const mirrorOff = async label => {
+      await evaluate(`${mirrorMenu}.querySelector('[name=mirror-toggle]').click()`);
+      await until(() => evaluate("!flockRoomWorkspace.mirror.slot && !document.querySelector('iframe[data-flock-room-frame=\"mirror\"]')"), label, 3000);
+    };
+    const mirrorOn = () => evaluate(`${mirrorMenu}.querySelector('[name=mirror-toggle]').click()`);
+    const joined = name => until(() => evaluate(`flockRoomWorkspace.mirror.slot?.connected && flockRoomWorkspace.mirror.slot.name === ${JSON.stringify(name)}`), "mirror joined as " + name, 10000);
+    await showMirrorMenu();
+    await evaluate(`(() => { const a = ${win(1)}.UI.account; a.token = 'tok-1'; a.uid = 7; window.testMirrorEnters = []; })()`);
+    const savedSession = await evaluate("localStorage.getItem('fmod.session')");
+    await mirrorOn();
+    await joined("Tester_2");
+    assert.deepEqual(await evaluate("testMirrorEnters"), [{ username: "Tester", token: "tok-1" }], 'the mirror enters with your account');
+    assert.equal(await evaluate("testMirrorSocket.packets.some(p => p.command === 'LOBBY' && p.option === 'RESUME' && p.token === 'tok-1')"), true, 'the mirror resumes your session before it enters');
+    assert.equal(await evaluate("flockRoomWorkspace.mirror.slot.signedIn === true && !flockRoomWorkspace.mirror.guestOnly"), true);
+    assert.equal(await evaluate("localStorage.getItem('fmod.session')"), savedSession, 'the mirror never saves a session');
+    await mirrorOff("signed-in mirror off");
+
+    await evaluate("window.testDupeSameName = true; window.testMirrorEnters = []");
+    await mirrorOn();
+    await joined(".2");
+    assert.deepEqual(await evaluate("testMirrorEnters.map(e => [e.username, e.token])"), [["Tester", "tok-1"], [".", null]], 'given your own name back, the mirror leaves and joins as a guest');
+    assert.equal(await evaluate("flockRoomWorkspace.mirror.guestOnly"), true, 'and stays a guest from then on');
+    await mirrorOff("same-name mirror off");
+
+    await evaluate("window.testDupeSameName = false; window.testRejectDupe = true; flockRoomWorkspace.mirror.guestOnly = false; window.testMirrorEnters = []");
+    await mirrorOn();
+    await joined(".2");
+    assert.deepEqual(await evaluate("testMirrorEnters.map(e => e.username)"), ["Tester", "."], 'refused with the account, the mirror joins as a guest');
+    await mirrorOff("refused mirror off");
+
+    // A refusal Mirror knows (room full) is never retried as a guest.
+    await evaluate("window.testRejectDupe = false; window.testRejectMirror = true; flockRoomWorkspace.mirror.guestOnly = false; window.testMirrorEnters = []");
+    await mirrorOn();
+    await until(() => evaluate(`!flockRoomWorkspace.mirror.slot && document.querySelector('.flock-mirror-status').textContent.includes('This room is full.')`), "signed-in mirror reports a full room", 10000);
+    assert.deepEqual(await evaluate("testMirrorEnters.map(e => e.username)"), ["Tester"], 'a full room is not retried as a guest');
+    await evaluate(`(() => { const a = ${win(1)}.UI.account; a.token = null; a.uid = 0; window.testRejectMirror = false; flockRoomWorkspace.mirror.guestOnly = false; })()`);
+  }
   await evaluate(`${mirrorOpener}.click(); ${win(1)}.UI.sidebar.toolbar.select('selection');
     ${win(1)}.room.myself.surface.setBrushOption('selectiontype', true); ${win(1)}.UI.sidebar.toolbar.select('pen')`);
   assert.equal(await evaluate(`${mirrorMenu}.hidden`), true);
