@@ -55332,7 +55332,8 @@ class PenSurface {
                   // Finally do the pen down
                   const cmdDown = frameBuffer.netcode.penDown({
                     x: stroke.start.x,
-                    y: stroke.start.y
+                    y: stroke.start.y,
+                    pressure: stroke.start.pressure
                   });
                   frameBuffer.outBuffer(cmdDown, sourceId);
                   frameBuffer.execFrame();
@@ -55360,7 +55361,8 @@ class PenSurface {
                         }
                         const cmdMove = frameBuffer.netcode.penMove({
                           x: move.x,
-                          y: move.y
+                          y: move.y,
+                          pressure: move.pressure
                         });
                         frameBuffer.outBuffer(cmdMove, sourceId);
                         frameBuffer.execFrame();
@@ -55466,7 +55468,8 @@ class PenSurface {
             frameBuffer.execFrame();
             const cmdDown = frameBuffer.netcode.penDown({
               x: stroke.start.x,
-              y: stroke.start.y
+              y: stroke.start.y,
+              pressure: stroke.start.pressure
             });
             frameBuffer.outBuffer(cmdDown, sourceId);
             frameBuffer.execFrame();
@@ -55526,7 +55529,8 @@ class PenSurface {
                   // Send the pen move (only for non-shape tools)
                   const cmdMove = frameBuffer.netcode.penMove({
                     x: move.x,
-                    y: move.y
+                    y: move.y,
+                    pressure: move.pressure
                   });
                   frameBuffer.outBuffer(cmdMove, sourceId);
                   frameBuffer.execFrame();
@@ -57076,6 +57080,7 @@ class PenSurface {
           start: {
             x: x,
             y: y,
+            pressure: this.pointPressure,
             time: new Date().getTime(),
             brushOptions: this.getBrushOptions(),
             color: this.drawColor,
@@ -57229,6 +57234,7 @@ class PenSurface {
         this.currentStrokeData.moves.push({
           x: x,
           y: y,
+          pressure: this.pointPressure,
           time: new Date().getTime(),
           brushOptions: this.getBrushOptions(),
           color: this.drawColor,
