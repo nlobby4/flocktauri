@@ -6,5 +6,5 @@
   "remote": {
     "urls": ["https://flockmod.com/*"]
   },
-  "permissions": ["allow-discord-status"]
+  "permissions": ["allow-discord-status", "allow-open-external"]
 }

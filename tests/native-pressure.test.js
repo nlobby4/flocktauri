@@ -43,7 +43,7 @@ function asset(path) {
 // One room with one other user, "painter", whose strokes arrive as BC packets.
 function mockSockets() {
   localStorage.setItem("quickLaunch", "true");
-  if (!localStorage.getItem("mod_settings")) localStorage.setItem("mod_settings", JSON.stringify({ modAsked: true }));
+  if (!localStorage.getItem("mod_settings")) localStorage.setItem("mod_settings", JSON.stringify({ modAsked: true, serverConnection: false }));
   if (!localStorage.getItem("fmod.session")) {
     localStorage.setItem("fmod.session", '{"username":"Tester","token":null,"rank":"UU"}');
   }

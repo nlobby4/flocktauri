@@ -15008,6 +15008,10 @@ class NewClassL10499_follow {
       var v2_1 = v1_1.surface && v1_1.surface.brushHandler ? v1_1.surface.brushHandler.brush : null;
       if (v2_1 instanceof NewClassL5961_brushStart) {
         NewClassL10499_follow.draw(v1_1.canvas, v2_1.getOptions(), v1_1.surface.drawColor, v2_1.brushImage, v1_1.board ? v1_1.board.displayBackgroundColor : null);
+        // The preset name follows the brush once its options settle (a synced or rebuilt row can miss it).
+        if (UI.brushCatalog) {
+          UI.brushCatalog.updateLabel();
+        }
       }
     }, 120);
   }
@@ -15170,7 +15174,7 @@ class NewClassL10775_isVisible {
     this.category = null;
     this.anchor = null;
     this.current = null;
-    this.container = $('<div class="brushCatalog"><div class="brushCatalogBackground"></div>' + '<div class="brushCatalogPanel"><div class="brushCatalogCategories"></div>' + '<div class="brushCatalogBody"><div class="brushCatalogHead"><h4 class="sub-title" name="categoryTitle"></h4><span name="categoryCount"></span>' + '<a href="#" name="close" class="brushCatalogClose"><i class="fas fa-times"></i></a></div>' + '<div class="brushCatalogScroll"><div class="brushCatalogGrid"></div></div>' + '<div class="brushCatalogFoot"><a href="#" name="edit" class="btn btn-sm btn-success textButton"><i class="fas fa-sliders"></i> <span data-i18n="brusheditor.title">Edit brush</span></a></div>' + "</div></div></div>");
+    this.container = $('<div class="brushCatalog"><div class="brushCatalogBackground"></div>' + '<div class="brushCatalogPanel"><div class="brushCatalogCategories"></div>' + '<div class="brushCatalogBody"><div class="brushCatalogHead"><h4 class="sub-title" name="categoryTitle"></h4><span name="categoryCount"></span>' + '<a href="#" name="close" class="brushCatalogClose"><i class="fas fa-times"></i></a></div>' + '<div class="brushCatalogScroll"><div class="brushCatalogGrid"></div></div>' + '<div class="brushCatalogFoot"><a href="#" name="save" class="btn btn-sm btn-primary textButton"><i class="fas fa-floppy-disk"></i> <span>Save brush</span></a> <a href="#" name="edit" class="btn btn-sm btn-success textButton"><i class="fas fa-sliders"></i> <span data-i18n="brusheditor.title">Edit brush</span></a></div>' + "</div></div></div>");
     this.scroll = null;
     var v1_1 = this;
     this.container.on(UI.pointerEvent("click"), '.brushCatalogBackground, a[name="close"]', function (v2_1) {
@@ -15184,14 +15188,32 @@ class NewClassL10775_isVisible {
     this.container.on(UI.pointerEvent("click"), ".brushCatalogStar", function (v2_1) {
       v2_1.preventDefault();
       v2_1.stopPropagation();
-      v1_1.toggleFavorite($(this).closest(".brushCatalogTile").data("brush"));
+      var v2_2 = $(this).closest(".brushCatalogTile");
+      if (v2_2.data("brush") && v2_2.data("brush").saved) {
+        if ($(this).hasClass("brushCatalogDelete")) {
+          v1_1.deleteSaved(v2_2, $(this));
+        } else {
+          v1_1.startRename(v2_2);
+        }
+      } else {
+        v1_1.toggleFavorite(v2_2.data("brush"));
+      }
+    });
+    this.container.on(UI.pointerEvent("click"), 'a[name="save"]', function (v2_1) {
+      v2_1.preventDefault();
+      v1_1.saveCurrent();
     });
     this.container.on(UI.pointerEvent("click"), ".brushCatalogTile", function (v2_1) {
       v2_1.preventDefault();
-      if ($(v2_1.target).closest(".brushCatalogStar").length) {
+      if ($(v2_1.target).closest(".brushCatalogStar, .brushCatalogRenameInput").length) {
         return;
       }
-      v1_1.pick($(this).data("brush"));
+      var v2_2 = $(this).data("brush");
+      if (v2_2 && v2_2.saved) {
+        v1_1.pickSaved(v2_2);
+      } else {
+        v1_1.pick(v2_2);
+      }
     });
     this.container.on(UI.pointerEvent("click"), 'a[name="edit"]', function (v2_1) {
       v2_1.preventDefault();
@@ -15255,7 +15277,7 @@ class NewClassL10775_isVisible {
     this.load().then(function () {
       v1_4.loadCategories();
       var v2_1 = v1_4.currentEntry();
-      v1_4.showCategory(v2_1 ? v2_1.category : v1_4.category || v1_4.catalog.categories[0].id);
+      v1_4.showCategory(v2_1 ? (v2_1.saved ? NewClassL10775_isVisible.mineId : v2_1.category) : v1_4.category || v1_4.catalog.categories[0].id);
       textManager.updateElement(v1_4.container);
       v1_4.container.show();
       if (!v1_4.scroll) {
@@ -15297,7 +15319,7 @@ class NewClassL10775_isVisible {
   loadCategories() {
     var v1_1 = this.container.find(".brushCatalogCategories").empty();
     var v1_2 = this;
-    if (this.favorites().length || this.recent().length) {
+    if (this.saved().length || this.favorites().length || this.recent().length) {
       $('<a href="#"><i class="fas fa-star"></i></a>').data("category", NewClassL10775_isVisible.mineId).attr("data-tooltip", escapeHTML(textManager.getString("brushcatalog.lblMine", null, false))).appendTo(v1_1);
     }
     $.each(this.catalog.categories, function (v2_1, v2_2) {
@@ -15333,6 +15355,8 @@ class NewClassL10775_isVisible {
     var v1_7 = this.currentEntry();
     var v1_8 = this;
     this.category = v1_3.id;
+    // Save brush shows only once the brush no longer matches the preset it was picked from.
+    this.container.find('a[name="save"]').toggle(!v1_7);
     this.container.find(".brushCatalogCategories a").each(function () {
       $(this).toggleClass("selected", $(this).data("category") == v1_3.id);
     });
@@ -15350,10 +15374,20 @@ class NewClassL10775_isVisible {
       }
       $.each(v2_2.brushes, function (v3_1, v3_2) {
         var v3_3 = $('<a href="#" class="brushCatalogTile"><img loading="lazy" alt=""><div class="brushCatalogTileName"><span></span>' + '<span class="brushCatalogStar" role="button"><i></i></span></div></a>').data("brush", v3_2).appendTo(v1_9);
-        v3_3.find("img").attr("src", UI.baseDir + NewClassL10775_isVisible.base + v3_2.preview + "?v=" + UI.assetVersion);
         v3_3.find(".brushCatalogTileName span").first().text(v1_8.name(v3_2.name));
         v3_3.toggleClass("selected", !!v1_7 && v1_7.id == v3_2.id);
-        v1_8.showStar(v3_3, v1_6.indexOf(v3_2.id) != -1);
+        if (v3_2.saved) {
+          v3_3.addClass("brushCatalogSaved");
+          v3_3.find("img").attr("src", v3_2.preview || "");
+          v3_3.find(".brushCatalogStar").attr({
+            "data-tooltip": "Rename",
+            "aria-label": "Rename"
+          }).find("i").attr("class", "fas fa-pen");
+          $('<span class="brushCatalogStar brushCatalogDelete" role="button" data-tooltip="Delete" aria-label="Delete"><i class="fas fa-trash"></i></span>').appendTo(v3_3.find(".brushCatalogTileName"));
+        } else {
+          v3_3.find("img").attr("src", UI.baseDir + NewClassL10775_isVisible.base + v3_2.preview + "?v=" + UI.assetVersion);
+          v1_8.showStar(v3_3, v1_6.indexOf(v3_2.id) != -1);
+        }
       });
     });
   }
@@ -15366,6 +15400,13 @@ class NewClassL10775_isVisible {
       return v1_2.indexOf(v2_1.id) == -1;
     });
     var v1_4 = [];
+    var v1_5 = this.saved();
+    if (v1_5.length) {
+      v1_4.push({
+        title: "Yours",
+        brushes: v1_5
+      });
+    }
     if (v1_1.length) {
       v1_4.push({
         title: textManager.getString("brushcatalog.lblFavorites", null, false),
@@ -15562,9 +15603,195 @@ class NewClassL10775_isVisible {
       return null;
     }
     var v1_4 = this.current.id;
-    return this.catalog.brushes.find(function (v2_1) {
+    return this.catalog.brushes.concat(this.saved()).find(function (v2_1) {
       return v2_1.id == v1_4;
     }) || null;
+  }
+  saved() {
+    var v1_1 = [];
+    try {
+      v1_1 = JSON.parse(localStorage.getItem(NewClassL10775_isVisible.savedKey) || "[]");
+    } catch (v2_1) {}
+    if (!Array.isArray(v1_1)) {
+      return [];
+    }
+    return v1_1.filter(function (v2_1) {
+      return v2_1 && typeof v2_1.id == "string" && v2_1.options && typeof v2_1.options == "object";
+    }).map(function (v2_1) {
+      return {
+        id: v2_1.id,
+        name: typeof v2_1.name == "string" ? v2_1.name : "",
+        options: v2_1.options,
+        preview: typeof v2_1.preview == "string" ? v2_1.preview : "",
+        saved: true
+      };
+    });
+  }
+  writeSaved(v1_1) {
+    var v1_2 = v1_1.map(function (v2_1) {
+      return {
+        id: v2_1.id,
+        name: v2_1.name,
+        options: v2_1.options,
+        preview: v2_1.preview
+      };
+    });
+    try {
+      // Own key, not the settings blob: tip images are big and a full quota must not break other settings.
+      localStorage.setItem(NewClassL10775_isVisible.savedKey, JSON.stringify(v1_2));
+      return true;
+    } catch (v2_1) {
+      UI.dialogHandler.showAlert("Couldn't save the brush. Storage may be full.");
+      return false;
+    }
+  }
+  // Saves the brush in use, minus size and opacity, as one of "Yours", then opens its name for editing.
+  saveCurrent() {
+    var v1_1 = this.brush();
+    if (!v1_1 || !this.catalog) {
+      return;
+    }
+    var v1_2 = {};
+    $.each(v1_1.getOptions(), function (v2_1, v2_2) {
+      if (NewClassL30816_loadContent.isExported(v2_1)) {
+        v1_2[v2_1] = v2_2;
+      }
+    });
+    var v1_3 = "";
+    try {
+      var v1_4 = document.createElement("canvas");
+      v1_4.width = 200;
+      v1_4.height = 50;
+      NewClassL10499_follow.draw(v1_4, v1_2, room.myself.surface.drawColor, v1_1.brushImage);
+      v1_3 = v1_4.toDataURL("image/png");
+    } catch (v2_1) {}
+    var v1_5 = this.saved();
+    var v1_6 = {
+      id: "saved-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
+      name: "Brush " + (v1_5.length + 1),
+      options: v1_2,
+      preview: v1_3,
+      saved: true
+    };
+    v1_5.unshift(v1_6);
+    if (!this.writeSaved(v1_5)) {
+      return;
+    }
+    this.current = {
+      id: v1_6.id,
+      options: v1_2
+    };
+    this.updateLabel();
+    this.loadCategories();
+    this.showCategory(NewClassL10775_isVisible.mineId);
+    var v1_7 = this.container.find(".brushCatalogTile").filter(function () {
+      return ($(this).data("brush") || {}).id == v1_6.id;
+    }).first();
+    this.startRename(v1_7);
+  }
+  deleteSaved(v1_1, v1_2) {
+    var v1_3 = v1_1.data("brush");
+    if (!v1_3) {
+      return;
+    }
+    if (!v1_2.hasClass("armed")) {
+      v1_2.addClass("armed").attr({
+        "data-tooltip": "Click again to delete",
+        "aria-label": "Click again to delete"
+      });
+      clearTimeout(v1_2.data("disarm"));
+      v1_2.data("disarm", setTimeout(function () {
+        v1_2.removeClass("armed").attr({
+          "data-tooltip": "Delete",
+          "aria-label": "Delete"
+        });
+      }, 3000));
+      return;
+    }
+    clearTimeout(v1_2.data("disarm"));
+    var v1_4 = this.saved().filter(function (v2_1) {
+      return v2_1.id != v1_3.id;
+    });
+    if (!this.writeSaved(v1_4)) {
+      return;
+    }
+    if (this.current && this.current.id == v1_3.id) {
+      this.current = null;
+      this.updateLabel();
+    }
+    this.loadCategories();
+    this.showCategory(NewClassL10775_isVisible.mineId);
+  }
+  pickSaved(v1_1) {
+    var v1_2 = this.brush();
+    if (!v1_2 || !v1_1) {
+      return;
+    }
+    var v1_3 = UI.brushEditorDialog.readBrushOptions(v1_1.options, v1_2);
+    if (!v1_3) {
+      UI.dialogHandler.showAlert(textManager.getString("brushcatalog.txtLoadFailed"));
+      return;
+    }
+    room.myself.surface.setBrushOptions(v1_3);
+    this.current = {
+      id: v1_1.id,
+      options: v1_3
+    };
+    this.hide();
+    this.updateLabel();
+  }
+  // Swaps a saved tile's name for a text box. Enter or leaving the box keeps the name, Escape undoes it.
+  startRename(v1_1) {
+    if (!v1_1 || !v1_1.length || v1_1.find(".brushCatalogRenameInput").length) {
+      return;
+    }
+    var v1_2 = this;
+    var v1_3 = v1_1.data("brush");
+    var v1_4 = v1_1.find(".brushCatalogTileName span").first();
+    var v1_5 = $('<input type="text" class="brushCatalogRenameInput form-control form-control-sm" maxlength="40" aria-label="Brush name">').val(v1_3.name);
+    var v1_6 = false;
+    var v1_7 = function (v2_1) {
+      if (v1_6) {
+        return;
+      }
+      v1_6 = true;
+      var v2_2 = String(v1_5.val() || "").trim().slice(0, 40);
+      if (v2_1 && v2_2 && v2_2 != v1_3.name) {
+        var v2_3 = v1_2.saved();
+        v2_3.forEach(function (v3_1) {
+          if (v3_1.id == v1_3.id) {
+            v3_1.name = v2_2;
+          }
+        });
+        if (v1_2.writeSaved(v2_3)) {
+          v1_3.name = v2_2;
+        }
+      }
+      v1_5.remove();
+      v1_4.text(v1_3.name).show();
+      v1_2.updateLabel();
+    };
+    v1_5.on("keydown", function (v2_1) {
+      v2_1.stopPropagation();
+      if (v2_1.key == "Enter") {
+        v2_1.preventDefault();
+        v1_7(true);
+      } else if (v2_1.key == "Escape") {
+        v2_1.preventDefault();
+        v1_7(false);
+      }
+    }).on("keyup keypress", function (v2_1) {
+      v2_1.stopPropagation();
+    }).on("blur", function () {
+      v1_7(true);
+    }).on("pointerdown pointerup mousedown mouseup touchstart touchend", function (v2_1) {
+      v2_1.stopPropagation();
+    }).on("click", function (v2_1) {
+      v2_1.stopPropagation();
+      v2_1.preventDefault();
+    });
+    v1_4.hide().after(v1_5);
+    v1_5.trigger("focus").trigger("select");
   }
   updateLabel() {
     var v1_1 = this.currentEntry();
@@ -15575,6 +15802,7 @@ NewClassL10775_isVisible.base = "brushes/catalog/";
 NewClassL10775_isVisible.mineId = "mine";
 NewClassL10775_isVisible.favoritesKey = "brushcatalog.favorites";
 NewClassL10775_isVisible.recentKey = "brushcatalog.recent";
+NewClassL10775_isVisible.savedKey = "flocktauri.savedBrushes";
 NewClassL10775_isVisible.recentMax = 15;
 NewClassL10775_isVisible.sheetWidth = 576;
 NewClassL10775_isVisible.sheetHeight = 480;
@@ -26099,6 +26327,9 @@ class ConfigDialog extends Dialog {
         this.sidebarSelector.select(UI.toolbarSide);
         this.content.find('select[name="language"]').val(textManager.getLocale());
         this.content.find('select[name="theme"]').val(UI.userPreferences.getProperty("theme", "dark"));
+        if (window.flockThemeMenu) {
+          window.flockThemeMenu.fill(this.content.find('select[name="theme"]'));
+        }
         this.content.find('select[name="strokequality"]').val(UI.userPreferences.getProperty("strokequality", "high"));
         this.elementCB = [];
         this.content.find(".check").each(function (index, element) {
@@ -26255,12 +26486,19 @@ class ConfigDialog extends Dialog {
       textManager.changeLocale(language);
       textManager.updateElement($("body"));
     }
-    var theme = this.content.find('select[name="theme"]').val();
+    var themeSelect = this.content.find('select[name="theme"]');
+    if (window.flockThemeMenu) {
+      window.flockThemeMenu.beforeApply(themeSelect);
+    }
+    var theme = themeSelect.val();
     if (theme != UI.userPreferences.getProperty("theme", "dark") || flag) {
       UI.loadTheme(theme);
     }
     UI.userPreferences.setProperty("language", language);
     UI.userPreferences.setProperty("theme", theme);
+    if (window.flockThemeMenu) {
+      window.flockThemeMenu.afterApply(themeSelect);
+    }
     UI.userPreferences.setProperty("strokequality", this.content.find('select[name="strokequality"]').val());
     UI.userPreferences.setProperty("soundvolume", this.volumeSlider.value);
     UI.userPreferences.setProperty("backgroundcolor", this.backgroundColorSelector.current);

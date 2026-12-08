@@ -5,10 +5,20 @@ mod discord;
 
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
+// Opens a web link in the default browser instead of a new FlockMod window.
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return Err("only web links open externally".into());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(discord::start())
-        .invoke_handler(tauri::generate_handler![discord::discord_status])
+        .invoke_handler(tauri::generate_handler![discord::discord_status, open_external])
         .setup(|app| {
             
             #[cfg(debug_assertions)]
@@ -27,6 +37,7 @@ fn main() {
             let old_art_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/old-art.js"));
             let css_override_code = include_str!(concat!(env!("FLOCK_EXT_DIR"), "/flockmod.css"));
             let discord_status_code = include_str!("discord-status.js");
+            let external_links_code = include_str!("external-links.js");
 
             //Build the combined script with safety checks
             let full_init_script = format!(
@@ -50,6 +61,7 @@ fn main() {
                     const OLD_ART_JS = {old_art_js:?};
                     const OVERRIDE_CSS = {css:?};
                     const DISCORD_STATUS_JS = {discord_js:?};
+                    const EXTERNAL_LINKS_JS = {links_js:?};
 
                     function startInterception() {{
                         // Inject CSS immediately if possible
@@ -66,7 +78,7 @@ fn main() {
                                             node.parentNode.removeChild(node);
                                         }}
                                         
-                                        const scripts = [OVERRIDE_JS, mirrorFrame ? CHAT_ONLY_JS : MIRROR_STROKES_JS, MIRROR_IMAGES_JS, ROOM_WORKSPACE_JS, BRIDGE_VIEW_JS, OLD_ART_JS];
+                                        const scripts = [EXTERNAL_LINKS_JS, OVERRIDE_JS, mirrorFrame ? CHAT_ONLY_JS : MIRROR_STROKES_JS, MIRROR_IMAGES_JS, ROOM_WORKSPACE_JS, BRIDGE_VIEW_JS, OLD_ART_JS];
                                         if (!mirrorFrame) scripts.push(INJECTED_JS);
                                         if (window === window.top) scripts.push(DISCORD_STATUS_JS);
                                         for (const code of scripts) {{
@@ -110,7 +122,8 @@ fn main() {
                 bridge_js = bridge_view_code,
                 old_art_js = old_art_code,
                 css = css_override_code,
-                discord_js = discord_status_code
+                discord_js = discord_status_code,
+                links_js = external_links_code
             );
 
             // 3. Create the window

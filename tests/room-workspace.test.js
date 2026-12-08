@@ -43,7 +43,7 @@ function mockSockets() {
   }, true);
   localStorage.setItem("quickLaunch", "true");
   // The first-run mod server question would cover the page; these tests start as already answered.
-  if (!localStorage.getItem("mod_settings")) localStorage.setItem("mod_settings", JSON.stringify({ modAsked: true }));
+  if (!localStorage.getItem("mod_settings")) localStorage.setItem("mod_settings", JSON.stringify({ modAsked: true, serverConnection: false }));
   if (!localStorage.getItem("fmod.session")) {
     localStorage.setItem("fmod.session", '{"username":"Tester","token":null,"rank":"UU"}');
   }
@@ -1111,6 +1111,86 @@ async function check() {
       return { onTop: panel.contains(hit), size: rect.width > 100 && rect.height > 100, hit: hit?.outerHTML?.slice(0, 150) };
     })()`);
     assert.equal(seen.onTop && seen.size, true, "brush catalog visible in room " + index + ": " + JSON.stringify(seen));
+    if (index === 0) {
+      // Save brush: keeps the brush in use under "Yours" with a name box, the name is editable,
+      // and picking the saved tile later brings its options back.
+      const brushRef = `flockRoomWorkspace.rooms[0].client.room.myself.surface.brushHandler.brush`;
+      await evaluate(`localStorage.removeItem('flocktauri.savedBrushes'); flockRoomWorkspace.rooms[0].client.room.myself.surface.setBrushOptions({ spacing: 37 })`);
+      const clickAt = async selector => {
+        const p = await evaluate(`(() => { const el = ${catalog}.container[0].querySelector(${JSON.stringify(selector)});
+          const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          return { x, y, hittable: el.contains(document.elementFromPoint(x, y)) }; })()`);
+        assert.equal(p.hittable, true, selector + " is clickable: " + JSON.stringify(p));
+        await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1 });
+        await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 });
+      };
+      const foot = await evaluate(`[...${catalog}.container[0].querySelectorAll('.brushCatalogFoot a')].map(a => a.getAttribute('name'))`);
+      assert.deepEqual(foot, ['save', 'edit'], 'Save brush sits next to Edit brush');
+      const saveShown = () => evaluate(`${catalog}.container[0].querySelector('a[name="save"]').offsetParent !== null`);
+      // Unchanged preset: no Save brush. Change a setting and it shows.
+      await evaluate(`${catalog}.pick(${catalog}.catalog.brushes[0])`);
+      await until(() => evaluate(`!${catalog}.isVisible() && !!${catalog}.currentEntry()`), "catalog brush picked", 8000);
+      await evaluate(`${catalog}.show(${catalog}.anchor)`);
+      await until(() => evaluate(`${catalog}.isVisible()`), "catalog reopens", 4000);
+      assert.equal(await saveShown(), false, 'Save brush hidden while the brush is an unchanged preset');
+      await evaluate(`${catalog}.hide(); flockRoomWorkspace.rooms[0].client.room.myself.surface.setBrushOptions({ spacing: 37 }); ${catalog}.show(${catalog}.anchor)`);
+      await until(() => evaluate(`${catalog}.isVisible()`), "catalog reopens after a change", 4000);
+      assert.equal(await saveShown(), true, 'Save brush shows once the preset is changed');
+      assert.ok(await evaluate(`(() => { const f = ${catalog}.container[0].querySelectorAll('.brushCatalogFoot a');
+        return f[1].getBoundingClientRect().left - f[0].getBoundingClientRect().right >= 6; })()`), 'gap between Save brush and Edit brush');
+      await clickAt('a[name="save"]');
+      await until(() => evaluate(`document.activeElement?.classList.contains('brushCatalogRenameInput')`), "saved brush name box focused", 3000);
+      const yours = await evaluate(`(() => { const grid = ${catalog}.container[0].querySelector('.brushCatalogGrid');
+        const first = grid.querySelector('.brushCatalogSection'); const tile = grid.querySelector('.brushCatalogTile');
+        return { section: first?.textContent, saved: tile?.classList.contains('brushCatalogSaved'), preview: (tile?.querySelector('img')?.src || '').startsWith('data:image/png') }; })()`);
+      assert.deepEqual(yours, { section: 'Yours', saved: true, preview: true }, 'saved brush shows first under Yours');
+      await cdp("Input.insertText", { text: "Fluffy" });
+      await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      const stored = await evaluate(`JSON.parse(localStorage.getItem('flocktauri.savedBrushes'))`);
+      assert.equal(stored.length, 1);
+      assert.equal(stored[0].name, 'Fluffy', 'rename is stored');
+      assert.equal(stored[0].options.spacing, 37, 'saved options hold the brush in use');
+      assert.equal(await evaluate(`${catalog}.isVisible() && ${catalog}.container[0].querySelector('.brushCatalogSaved .brushCatalogTileName span').textContent`), 'Fluffy');
+      // The pencil reopens the name box.
+      await clickAt('.brushCatalogSaved .brushCatalogStar');
+      await until(() => evaluate(`document.activeElement?.classList.contains('brushCatalogRenameInput')`), "rename box reopens", 2000);
+      await cdp("Input.insertText", { text: "Discarded" });
+      await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      assert.equal(await evaluate(`${catalog}.isVisible() && JSON.parse(localStorage.getItem('flocktauri.savedBrushes'))[0].name`), 'Fluffy', 'Escape keeps the old name and the catalog');
+      await evaluate(`flockRoomWorkspace.rooms[0].client.room.myself.surface.setBrushOptions({ spacing: 80 })`);
+      await clickAt('.brushCatalogSaved img');
+      await until(() => evaluate(`!${catalog}.isVisible() && ${brushRef}.getOption('spacing') == 37`), "picking the saved brush restores it", 3000);
+      await evaluate(`${catalog}.show(${catalog}.anchor)`);
+      await until(() => evaluate(`${catalog}.isVisible()`), "catalog reopens on the saved brush", 4000);
+      assert.equal(await evaluate(`${catalog}.category === 'mine' && ${catalog}.container[0].querySelector('a[name="save"]').offsetParent === null`), true,
+        'reopening after a saved brush lands on the star tab with Save brush hidden');
+      await evaluate(`${catalog}.hide()`);
+      const labelState = () => evaluate(`(() => { const c = ${catalog}; const e = c.currentEntry();
+        return { entry: e && e.name, labels: [...document.querySelectorAll('.brushPreviewRow .brushPreviewName')].map(x => x.textContent) }; })()`);
+      try {
+        await until(async () => { const l = await labelState(); return l.entry === 'Fluffy' && l.labels.includes('Fluffy'); }, "label shows the saved name", 2000);
+      } catch (e) {
+        const extra = await evaluate(`(() => { const c = ${catalog}; const rows = document.querySelectorAll('.brushPreviewName');
+          const before = [...rows].map(r => [r.textContent, r.style.display, r.isConnected]);
+          c.updateLabel();
+          return { before, after: [...rows].map(r => r.textContent), sameUI: window.UI === flockRoomWorkspace.rooms[0].client.ui,
+            uiCat: !!window.UI.brushCatalog, same: window.UI.brushCatalog === c }; })()`);
+        throw new Error("label shows the saved name: " + JSON.stringify(await labelState()) + " " + JSON.stringify(extra));
+      }
+      // Delete takes two clicks on the bin; the first only arms it.
+      await evaluate(`${catalog}.show(${catalog}.anchor)`);
+      await until(() => evaluate(`${catalog}.isVisible() && !!${catalog}.container[0].querySelector('.brushCatalogSaved .brushCatalogDelete')`), "bin on the saved tile", 4000);
+      await clickAt('.brushCatalogSaved .brushCatalogDelete');
+      assert.equal(await evaluate(`JSON.parse(localStorage.getItem('flocktauri.savedBrushes')).length`), 1, 'one click on the bin does not delete');
+      await clickAt('.brushCatalogSaved .brushCatalogDelete');
+      assert.equal(await evaluate(`JSON.parse(localStorage.getItem('flocktauri.savedBrushes')).length`), 0, 'second click deletes the saved brush');
+      assert.equal(await evaluate(`${catalog}.isVisible() && !${catalog}.container[0].querySelector('.brushCatalogSaved')`), true, 'the tile is gone and the catalog stays open');
+      await evaluate(`${catalog}.hide(); localStorage.removeItem('flocktauri.savedBrushes')`);
+      // Hovering picks the active room: put the pointer back where the catalog was opened from.
+      await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: rowPoint.x, y: rowPoint.y });
+    }
     await evaluate(`${catalog}.hide()`);
   }
   await evaluate("flockRoomWorkspace.select(flockRoomWorkspace.rooms[1]); flockRoomWorkspace.active.client.ui.sidebar.toolbar.select('pen')");
@@ -1509,6 +1589,106 @@ async function check() {
     mods.hide();
   })()`);
   assert.deepEqual(await evaluate("window.testPressed"), ["1:undo()", "1:redo()", "1:undo()", "1:redo()"], "Step Back in Mods uses the active board's history");
+  {
+    // Theme menus: FlockMod's Theme menu lists the mod's themes and the mod's Preset menu lists
+    // FlockMod's. Each switches "Use the mod's theme" to match. With it off, the mod's colours
+    // follow the FlockMod theme in use (dark stays dark).
+    const W = win(0);
+    const saved = await evaluate(`JSON.stringify({ s: ${W}.modSettings.customDefaultStyles, p: ${W}.modSettings.palette, t: ${W}.UI.userPreferences.getProperty("theme", "dark") })`);
+    const themeState = () => evaluate(`(() => { const w = ${W};
+      const probe = w.document.createElement("div"); probe.style.cssText = "background: var(--fm-primary); color: var(--bs-body-bg)";
+      w.document.body.append(probe); const cs = w.getComputedStyle(probe);
+      const lum = c => { const p = (c.match(/[\\d.]+/g) || [255, 255, 255]).map(Number); return (p[0] + p[1] + p[2]) / 765; };
+      const out = { on: w.modSettings.customDefaultStyles, pref: w.UI.userPreferences.getProperty("theme", "dark"),
+        href: w.$("head link[name='currentTheme']").attr("href").slice(0, 60), fm: lum(cs.backgroundColor), bs: lum(cs.color) };
+      probe.remove(); return out; })()`);
+    // The D menu card and the Rank colours window follow FlockMod's theme with the mod's theme off;
+    // the mod's own marks stay orange whatever the theme.
+    const panels = () => evaluate(`(() => { const w = ${W}, d = w.document;
+      const lum = c => { const p = (c.match(/[\\d.]+/g) || [255, 255, 255]).map(Number); return (p[0] + p[1] + p[2]) / 765; };
+      const box = d.createElement("div"); box.innerHTML = '<div class="fm-set"><div class="fm-set-card">x</div></div><div class="dRankLegend">x</div>';
+      d.body.append(box);
+      const out = { card: lum(w.getComputedStyle(box.querySelector(".fm-set-card")).backgroundColor),
+        legend: lum(w.getComputedStyle(box.querySelector(".dRankLegend")).backgroundColor) };
+      box.remove(); return out; })()`);
+    const brandMarks = () => evaluate(`(async () => { const w = ${W}, d = w.document;
+      // Colour channels only: a disabled Add room draws its orange border at part alpha.
+      const rgb = c => { const m = c.match(/^color\\(srgb ([\\d.]+) ([\\d.]+) ([\\d.]+)/);
+        if (m) return "rgb(" + m.slice(1, 4).map(v => Math.round(v * 255)).join(", ") + ")";
+        const p = c.match(/[\\d.]+/g); return p ? "rgb(" + p.slice(0, 3).join(", ") + ")" : c; };
+      const col = (sel, prop) => { const e = d.querySelector(sel); return e ? rgb(w.getComputedStyle(e)[prop]) : "missing " + sel; };
+      // The welcome screen is gone once in a room: a stand-in carries its class.
+      const welcome = d.createElement("div"); welcome.className = "blockwelcome"; welcome.style.display = "none"; d.body.append(welcome);
+      // The wordmark is a real element (.fmdWelcome) the page adds on the next mutation; the version stays on ::before.
+      await new Promise(r => setTimeout(r, 50));
+      const mark = welcome.querySelector(":scope > .fmdWelcome");
+      const before = w.getComputedStyle(welcome, "::before");
+      const wordmark = (mark ? JSON.stringify(mark.textContent) : "missing") + " " + before.content
+        + " " + (mark ? rgb(w.getComputedStyle(mark.querySelector(".fmdD")).color) : "-") + " " + rgb(before.color) + " " + before.backgroundImage;
+      welcome.remove();
+      return { crown: col("a[name='modSettings'] i", "color"), D: col(".fmdWordmark .fmdD", "color"),
+        add: col(".btn.flock-room-entry", "borderTopColor"), mirror: col(".btn.flock-mirror-entry", "borderTopColor"), wordmark }; })()`);
+    const ORANGE = "rgb(255, 140, 66)";
+    const checkBrand = async label => {
+      const b = await brandMarks();
+      assert.deepEqual({ crown: b.crown, D: b.D, add: b.add, mirror: b.mirror }, { crown: ORANGE, D: ORANGE, add: ORANGE, mirror: ORANGE },
+        label + ": crown, D, Add room and Mirror are the mod's orange " + JSON.stringify(b));
+      assert.match(b.wordmark, /^"flockmoD" "v\d[\d.]*" rgb\(255, 140, 66\) rgb\(255, 140, 66\) none$/, label + ": the welcome screen shows the orange flockmoD wordmark and version, with no gradient box behind the version " + b.wordmark);
+    };
+    // Start from FlockMod Dark so FlockMod's Apply has no sheet to swap (its loading screen waits
+    // on a board sync this simulated room never finishes).
+    await evaluate(`${W}.UI.userPreferences.setProperty("theme", "dark")`);
+    await evaluate(`${W}.UI.dialogHandler.showDialog("config")`);
+    const config = `${W}.UI.dialogHandler.dialogs.config`;
+    await until(() => evaluate(`!!${config}?.content?.find('select[name="theme"] optgroup.fm-mod-themes option').length`), "mod themes in FlockMod's Theme menu", 8000);
+    const groups = await evaluate(`${config}.content.find('select[name="theme"] optgroup').map((i, g) => g.label + ":" + g.children.length).get()`);
+    assert.deepEqual(groups.map(g => g.split(":")[0]), ["FlockMod", "Mod themes"], "FlockMod's Theme menu has both groups: " + groups);
+    await evaluate(`${config}.content.find('select[name="theme"]').val("dark"); ${config}.applySettings()`);
+    await until(async () => { const s = await themeState(); return s.on === false && s.href.includes("themes/dark.css") && s.fm < 0.3 && s.bs < 0.3; },
+      "FlockMod Dark from FlockMod's menu turns the mod's theme off and the mod's colours stay dark", 8000);
+    let pn = await panels();
+    assert.equal(pn.card < 0.3 && pn.legend < 0.3, true, "FlockMod Dark, mod theme off: D menu card and Rank colours window are dark " + JSON.stringify(pn));
+    await checkBrand("FlockMod Dark, mod theme off");
+    await evaluate(`${config}.content.find('select[name="theme"]').val("mod:pink-purple"); ${config}.applySettings()`);
+    let s = await themeState();
+    assert.equal(s.on && s.href.startsWith("data:") && s.pref === "dark", true, "a mod theme from FlockMod's menu turns the mod's theme on: " + JSON.stringify(s));
+    assert.equal(await evaluate(`${W}.modSettings.palette.accent`), "#ff5fa8", "the picked mod preset is saved");
+    await checkBrand("mod theme on (Pink Dark)");
+    assert.equal(await evaluate(`${config}.content.find('select[name="theme"]').val()`), "mod:pink-purple", "FlockMod's menu shows the mod theme in use");
+    await evaluate(`${config}.hide()`);
+    // The mod's own Preset menu.
+    await evaluate(`${W}.UI.dialogHandler.showDialog("modD")`);
+    const mods = `${W}.UI.dialogHandler.dialogs.modD`;
+    await until(() => evaluate(`!!${mods}?.form?.find('[data-subcontent="settings"]').length`), "mod menu opens", 5000);
+    await evaluate(`${mods}.form.find('[data-subcontent="settings"]')[0].click()`);
+    await until(() => evaluate(`!!${mods}.content.find("select[name='palette-preset'] option[value='fm:light']").length`), "FlockMod themes in the mod's Preset menu", 5000);
+    await evaluate(`${mods}.content.find("select[name='palette-preset']").val("fm:light").trigger("change")`);
+    assert.equal(await evaluate(`${mods}.content.find("input[name='custom-default-styles']").prop("checked")`), false, "a FlockMod theme unticks Use the mod's theme");
+    await until(async () => { const t = await themeState(); return t.on === true && t.href.includes("themes/light.css") && t.fm > 0.6; },
+      "previewing FlockMod Light from the mod menu shows light colours before Apply", 8000);
+    await evaluate(`${mods}.content.find(".apply-button")[0].click()`);
+    await until(async () => { const t = await themeState(); return t.on === false && t.pref === "light" && t.href.includes("themes/light.css"); }, "FlockMod Light applied from the mod menu", 8000);
+    await until(async () => { const p = await panels(); return p.card > 0.6 && p.legend > 0.6; },
+      "FlockMod Light, mod theme off: D menu card and Rank colours window are light", 8000);
+    await checkBrand("FlockMod Light, mod theme off");
+    await evaluate(`${mods}.content.find("select[name='palette-preset']").val("green-dark").trigger("change")`);
+    assert.equal(await evaluate(`${mods}.content.find("input[name='custom-default-styles']").prop("checked")`), true, "a mod preset ticks Use the mod's theme");
+    await evaluate(`${mods}.content.find(".apply-button")[0].click()`);
+    s = await themeState();
+    assert.equal(s.on && s.href.startsWith("data:"), true, "mod preset applied from the mod menu: " + JSON.stringify(s));
+    await evaluate(`${mods}.hide()`);
+    // Put the user's theme settings back as they were for the rest of the run.
+    await evaluate(`(() => { const w = ${W}, o = JSON.parse(${JSON.stringify(saved)});
+      w.UI.userPreferences.setProperty("theme", o.t); w.modSettings.customDefaultStyles = o.s; w.modSettings.palette = o.p;
+      w.eval('mod.originalThemeHref = flockThemeHref(' + JSON.stringify(o.t) + ');' +
+        (o.s !== false ? 'applyPaletteVars(modSettings.palette, true); mod.applyCustomDefaultTheme();'
+          : 'mod.revertToOriginalTheme(); applyPaletteVars(modSettings.palette, false);')); })()`);
+    // Changing FlockMod's theme shows its loading screen for a moment; it must clear by itself.
+    await until(() => evaluate(`(() => { const el = ${W}.document.getElementById("loadingContainer");
+      const cs = el && getComputedStyle(el);
+      return !el || !el.getClientRects().length || cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0"; })()`),
+      "FlockMod's loading screen clears after the theme change (pref " + JSON.parse(saved).t + ")", 6000);
+  }
   await evaluate("flockRoomWorkspace.select(flockRoomWorkspace.rooms[0])");
   await clickRoomButton("undoButton");
   assert.equal(await evaluate(`${win(0)}.UI.undoDialog.active && !${win(1)}.UI.undoDialog.active`), true);
@@ -1551,7 +1731,9 @@ async function check() {
     }
     return null;
   })()`);
-  assert.ok(selectionPoint, 'beta has room for a rectangular selection');
+  assert.ok(selectionPoint, 'beta has room for a rectangular selection: ' + await evaluate(`(() => {
+    const r = ${win(1)}.UI.boardContainer[0].getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return JSON.stringify({ r: [r.left, r.top, r.width, r.height], hit: hit && hit.outerHTML.slice(0, 160) }); })()`));
   const selectionEnd = { x: selectionPoint.x + 54, y: selectionPoint.y + 36 };
   await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...selectionPoint });
   await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...selectionPoint, button: "left", buttons: 1, clickCount: 1 });
@@ -2312,6 +2494,28 @@ async function check() {
   await evaluate("flockRoomWorkspace.rooms[0].close.click()");
   assert.equal(await evaluate("flockRoomWorkspace.rooms.length"), 0);
   assert.deepEqual(await evaluate("window.testHiddenFocus || []"), [], 'no hidden frame may take keyboard focus');
+  {
+    // A fresh start with the mod's theme off on FlockMod Dark: the colours are sampled from FlockMod's
+    // theme at load, with no settings touched (the installed app came up light here).
+    await evaluate(`UI.userPreferences.setProperty("theme", "dark");
+      const ms = JSON.parse(localStorage.getItem("mod_settings")); ms.customDefaultStyles = false; localStorage.setItem("mod_settings", JSON.stringify(ms));`);
+    await cdp("Page.reload");
+    await until(() => evaluate(`document.readyState === "complete" && !!window.UI && !!document.querySelector("link[name='currentTheme']")`).catch(() => false),
+      "page reloads with the mod's theme off", 20000);
+    const fresh = () => evaluate(`(() => { if (!document.body || !document.querySelector("link[name='currentTheme']")) return null;
+      const lum = c => { const p = (c.match(/[\\d.]+/g) || [255, 255, 255]).map(Number); return (p[0] + p[1] + p[2]) / 765; };
+      const box = document.createElement("div"); box.innerHTML = '<div class="fm-set"><div class="fm-set-card">x</div></div><div class="dRankLegend">x</div>';
+      document.body.append(box);
+      const out = { href: document.querySelector("link[name='currentTheme']").getAttribute("href").slice(0, 40),
+        card: lum(getComputedStyle(box.querySelector(".fm-set-card")).backgroundColor),
+        legend: lum(getComputedStyle(box.querySelector(".dRankLegend")).backgroundColor),
+        D: (document.querySelector(".fmdWordmark .fmdD") && getComputedStyle(document.querySelector(".fmdWordmark .fmdD")).color) || "missing" };
+      box.remove(); return out; })()`);
+    let f;
+    await until(async () => { f = await fresh().catch(() => null); return f && f.D !== "missing" && f.href.includes("themes/dark.css") && f.card < 0.3 && f.legend < 0.3; },
+      "after a reload with the mod's theme off, FlockMod Dark's colours are sampled", 8000).catch(e => { throw new Error(e.message + " " + JSON.stringify(f)); });
+    assert.equal(f.D, "rgb(255, 140, 66)", "the D is orange after a reload with the mod's theme off " + JSON.stringify(f));
+  }
   console.log("PASS multi-room workspace, PM and moderation routing, room settings, undo/redo, drawing isolation, and Mirror");
 }
 

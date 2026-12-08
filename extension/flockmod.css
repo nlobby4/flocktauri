@@ -753,17 +753,19 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
   font-size: 0.85em;
 }
 
-/* Add room and Mirror: the theme's own --bs-orange. FlockMod's theme sets
-   button colours with !important, so these must too. */
+/* Add room, Mirror and Old art: the mod's fixed orange (--fm-brand) on every theme, mod theme on or off.
+   Text is the orange mixed toward the theme's text colour, so it reads on dark and light themes.
+   FlockMod's theme sets button colours with !important, so these must too. */
 .btn.flock-room-entry,
 .btn.flock-mirror-entry {
-  --flock-orange: var(--bs-orange);
+  --flock-orange: var(--fm-brand);
+  --flock-ink: color-mix(in srgb, var(--fm-brand) 55%, var(--bs-body-color));
   margin-right: 6px;
   padding: 2px 10px;
   border: 1px solid var(--flock-orange) !important;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bs-primary) 10%, transparent) !important;
-  color: var(--bs-primary-text-emphasis) !important;
+  background: color-mix(in srgb, var(--fm-brand) 10%, transparent) !important;
+  color: var(--flock-ink) !important;
   font-weight: 600;
   letter-spacing: 0.01em;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
@@ -772,18 +774,18 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
 .btn.flock-mirror-entry:hover,
 .btn.flock-room-entry:focus-visible,
 .btn.flock-mirror-entry:focus-visible {
-  background: color-mix(in srgb, var(--bs-primary) 26%, transparent) !important;
-  color: var(--bs-primary-text-emphasis) !important;
+  background: color-mix(in srgb, var(--fm-brand) 26%, transparent) !important;
+  color: var(--flock-ink) !important;
 }
 .btn.flock-room-entry:disabled {
-  border-color: color-mix(in srgb, var(--bs-primary) 40%, transparent) !important;
+  border-color: color-mix(in srgb, var(--fm-brand) 40%, transparent) !important;
   background: transparent !important;
-  color: color-mix(in srgb, var(--bs-primary-text-emphasis) 50%, transparent) !important;
+  color: color-mix(in srgb, var(--flock-ink) 50%, transparent) !important;
 }
 .btn.flock-mirror-entry[data-state="on"],
 .btn.flock-mirror-entry[data-state="on"]:hover {
   background: var(--flock-orange) !important;
-  color: var(--fm-on-accent-strong, var(--bs-body-bg)) !important;
+  color: var(--fm-on-brand) !important;
 }
 .btn.flock-mirror-entry[data-state="on"]:hover {
   filter: brightness(1.08);
@@ -795,7 +797,7 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
   height: 7px;
   margin-right: 6px;
   border-radius: 50%;
-  background: var(--fm-on-accent-strong, var(--bs-body-bg));
+  background: var(--fm-on-brand);
   vertical-align: 1px;
 }
 .btn.flock-mirror-entry[data-state="joining"] {
@@ -803,8 +805,8 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
 }
 .btn.flock-mirror-entry[data-state="paused"] {
   border-style: dashed !important;
-  border-color: var(--bs-orange) !important;
-  color: var(--bs-primary-text-emphasis) !important;
+  border-color: var(--flock-orange) !important;
+  color: var(--flock-ink) !important;
 }
 .btn.flock-mirror-entry[data-state="failed"] {
   border-color: var(--bs-danger) !important;
@@ -818,26 +820,27 @@ body.flock-room-space-pan .virtualCursor { display: none !important; }
 .flock-bridge-heat[hidden],
 .flock-bridge-tip[hidden] { display: none !important; }
 .btn.flock-bridge-entry {
-  --flock-orange: var(--bs-orange);
+  --flock-orange: var(--fm-brand);
+  --flock-ink: color-mix(in srgb, var(--fm-brand) 55%, var(--bs-body-color));
   margin-right: 6px;
   padding: 2px 10px;
   border: 1px solid var(--flock-orange) !important;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bs-primary) 10%, transparent) !important;
-  color: var(--bs-primary-text-emphasis) !important;
+  background: color-mix(in srgb, var(--fm-brand) 10%, transparent) !important;
+  color: var(--flock-ink) !important;
   font-weight: 600;
   letter-spacing: 0.01em;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
 }
 .btn.flock-bridge-entry:hover,
 .btn.flock-bridge-entry:focus-visible {
-  background: color-mix(in srgb, var(--bs-primary) 26%, transparent) !important;
-  color: var(--bs-primary-text-emphasis) !important;
+  background: color-mix(in srgb, var(--fm-brand) 26%, transparent) !important;
+  color: var(--flock-ink) !important;
 }
 .btn.flock-bridge-entry[data-state="on"],
 .btn.flock-bridge-entry[data-state="on"]:hover {
   background: var(--flock-orange) !important;
-  color: var(--fm-on-accent-strong, var(--bs-body-bg)) !important;
+  color: var(--fm-on-brand) !important;
 }
 /* The heat canvas sits over a board, never takes the pointer. */
 .flock-bridge-heat {
@@ -918,9 +921,28 @@ tr[data-flock-active] > td:not(.text-center)::before {
 /* Loading splash: 13.5.12 added two corner glows and a dot grid over the black. Back to the plain black of 13.5.11. */
 .splashScreen { background-image: none !important; }
 .splashScreen::before { content: none !important; display: none !important; }
+/* FlockMod's dark theme paints corner glows on dialog backgrounds and the sidebar. Flat colour instead. */
+.dialogArea,
+.dynamicDialogArea,
+#sidebar { background-image: none !important; }
 
 /* While the Mirror area is being resized, FlockMod's selection toolbar lets presses reach the handles under it. */
 .floatingToolbar.flock-mirror-passthrough {
   pointer-events: none;
   opacity: 0.4;
 }
+
+/* Name box on a saved brush tile in the brush catalog ("Yours"). */
+.brushCatalogRenameInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 22px;
+  padding: 0 4px;
+  font-size: inherit;
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border: 1px solid var(--bs-primary);
+}
+.brushCatalogFoot a[name="save"] { margin-right: 8px; }
+.brushCatalogDelete.armed { color: var(--bs-danger); }

@@ -103,10 +103,11 @@ const light = m.derivePalette({ primary: "#c9d3e3", secondary: "#b2bfd4", tertia
 check("a custom light palette flips emphasis text to black", light.emph === "#000");
 check("dark theme keeps white emphasis text", m.derivePalette(m.PALETTE_PRESETS.find(x => x.id === "green-dark").palette).emph === "#fff");
 
-const off = m.buildBootstrapVarsCss(m.DEFAULT_PALETTE);
+// --fm-brand is the mod's fixed orange (crown, D, wordmark, Add room, Mirror), the same on every theme.
+const off = m.buildBootstrapVarsCss(m.DEFAULT_PALETTE).split("\n").filter(l => !/--fm-(on-)?brand/.test(l)).join("\n");
 const onVars = m.buildPaletteVarsCss(m.DEFAULT_PALETTE);
 const varNames = s => (s.match(/--fm-[a-z-]+(?=:)/g) || []).sort().join();
-check("override off: same --fm-* names as override on", varNames(off) === varNames(onVars));
+check("override off: same --fm-* names as override on", varNames(m.buildBootstrapVarsCss(m.DEFAULT_PALETTE)) === varNames(onVars));
 check("override off: variables resolve to FlockMod's --bs-* values", /--fm-accent: var\(--bs-primary\)/.test(off) && /--fm-text: var\(--bs-body-color\)/.test(off) && /--fm-secondary: var\(--bs-secondary-bg\)/.test(off));
 check("override off: no palette colour leaks in", !m.PALETTE_KEYS.some(k => off.toLowerCase().includes(m.DEFAULT_PALETTE[k].toLowerCase())));
 check("applyPaletteVars picks the --bs-* set when the override is off", /themeOn \? buildPaletteVarsCss\(palette\) : buildBootstrapVarsCss\(palette\)/.test(src));

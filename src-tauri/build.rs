@@ -11,7 +11,7 @@ fn main() {
     // capabilities/discord.json grants to the remote page.
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(&["discord_status"])),
+            .app_manifest(tauri_build::AppManifest::new().commands(&["discord_status", "open_external"])),
     )
     .expect("failed to run tauri-build");
 }

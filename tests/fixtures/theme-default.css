@@ -345,33 +345,6 @@ tbody#userlist > tr.myself{
     transition: color 0.8s;
 }
 
-/* the version sits just after the "flockmoD" wordmark below (20px padding + ~180px of 38.4px bold Rubik) */
-.blockwelcome:before {
-    content: "v@@VERSION@@";
-    position: absolute;
-    left: 208px;
-    top: 49px;
-    line-height: 1;
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--fm-accent);
-    pointer-events: none;
-}
-.blockwelcome:after {
-    content: "flockmoD";
-    font-size: 300%;
-    font-weight: 700;
-    padding: 20px;
-    color: var(--bs-primary);
-    /* FM 13.5.7 draws a grey wordmark via an SVG mask in a fixed box; undo that so the text shows */
-    -webkit-mask: none !important;
-    mask: none !important;
-    background: none !important;
-    width: auto !important;
-    height: auto !important;
-    margin: 0 !important;
-}
 .fas.cursorCenter{
     color: var(--bs-primary) !important;
 } 

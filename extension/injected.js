@@ -35,6 +35,8 @@ const SEMANTIC_COLOURS = {
     rank: { UU: "#bdbdbdff", TU: "#ffda35ff", RM: "#1db924ff", FM: "#2bd3e6ff", LM: "#3981c4ff", RO: "#ff8725ff", GM: "#ff20daff" },
     // alerts: the troll row flash and the red navbar version tag
     alertRed: "red", alertYellow: "yellow",
+    // the mod's own marks (crown, the D, wordmark, Add room, Mirror): fixed orange on every theme, and text on it
+    brand: "#ff8c42", onBrand: "#1f1a16",
     // drawbot ink for canvas drawing (timers, boxes)
     ink: { black: "#000", white: "#FFF", red: "#F00", yellow: "#ffd736" }
 };
@@ -193,9 +195,14 @@ function buildBootstrapVarsCss(palette) {
     --fm-muted: var(--bs-secondary-color);
     --fm-emph: var(--bs-emphasis-color, var(--bs-body-color));
     --fm-panel: var(--bs-secondary-bg);
+    --fm-input: var(--bs-body-bg);
+    --fm-raised: var(--bs-secondary-bg);
     --fm-panel-border: var(--bs-border-color);
     --fm-wordmark: var(--bs-secondary-color);
     --fm-black-rgb: ${rgb(S.black)};
+    --fm-brand: ${S.brand};
+    --fm-brand-rgb: ${rgb(S.brand)};
+    --fm-on-brand: ${S.onBrand};
 ${Object.keys(d.rank).map(k => "    --fm-rank-" + k + ": " + d.rank[k] + ";\n").join("")}    --fm-room-chrome: var(--bs-secondary-bg);
     --fm-room-border: var(--bs-border-color);
     --fm-room-hover: var(--bs-tertiary-bg);
@@ -220,9 +227,14 @@ function buildPaletteVarsCss(palette) {
     --fm-muted: ${d.muted};
     --fm-emph: ${d.emph};
     --fm-panel: ${d.sd3};
+    --fm-input: ${d.sd4};
+    --fm-raised: ${d.s};
     --fm-panel-border: ${d.sd5};
     --fm-wordmark: ${d.wordmark};
     --fm-black-rgb: ${rgb(S.black)};
+    --fm-brand: ${S.brand};
+    --fm-brand-rgb: ${rgb(S.brand)};
+    --fm-on-brand: ${S.onBrand};
 ${Object.keys(d.rank).map(k => "    --fm-rank-" + k + ": " + d.rank[k] + ";\n").join("")}    --fm-room-chrome: ${d.roomChrome};
     --fm-room-border: ${d.roomBorder};
     --fm-room-hover: ${d.roomHover};
@@ -233,6 +245,48 @@ ${Object.keys(d.rank).map(k => "    --fm-rank-" + k + ": " + d.rank[k] + ";\n").
     --fm-on-accent-strong: ${d.onAccent};
 }`;
 }
+// FlockMod's own themes (dark.css and the rest) paint elements with fixed colours and leave Bootstrap's
+// --bs-* variables at their light defaults. With the mod's theme off, read the colours FlockMod's theme
+// actually draws from hidden probe elements, so the mod's UI matches it. Null before <body> exists.
+function sampleFlockTheme() {
+    if (!document.body) return null;
+    const box = document.createElement("div");
+    box.setAttribute("aria-hidden", "true");
+    box.style.cssText = "position:absolute;left:-9999px;top:-9999px;width:10px;height:10px;visibility:hidden;pointer-events:none";
+    box.innerHTML = '<div class="dialog"><input class="form-control"></div><div class="dropdown-menu"></div>' +
+        '<div class="sidebarNavbar"><div class="navbar-nav"><a class="nav-link">x</a></div></div>';
+    document.body.appendChild(box);
+    const css = (sel, prop) => {
+        const value = getComputedStyle(box.querySelector(sel))[prop] || "";
+        const parts = value.match(/[\d.]+/g);
+        if (!parts || parts.length < 3 || (parts.length > 3 && Number(parts[3]) === 0)) return null;
+        return parts.slice(0, 3).map(Number);
+    };
+    const out = {
+        "body-bg": css(".dialog", "backgroundColor"),
+        "body-color": css(".dialog", "color"),
+        // No border in the theme reads back as the text colour; only take a real one.
+        "border-color": (() => { const d = getComputedStyle(box.querySelector(".dialog"));
+            return d.borderTopStyle !== "none" && parseFloat(d.borderTopWidth) > 0 ? css(".dialog", "borderTopColor") : null; })(),
+        "secondary-bg": css(".sidebarNavbar", "backgroundColor") || css(".dialog .form-control", "backgroundColor"),
+        "tertiary-bg": css(".dropdown-menu", "backgroundColor"),
+        "secondary-color": css(".sidebarNavbar .nav-link", "color")
+    };
+    box.remove();
+    return out["body-bg"] && out["body-color"] ? out : null;
+}
+function flockThemeVarsCss() {
+    const t = sampleFlockTheme();
+    if (!t) return "";
+    const lines = [];
+    for (const key of Object.keys(t)) {
+        if (!t[key]) continue;
+        lines.push("    --bs-" + key + ": rgb(" + t[key].join(", ") + ");");
+        if (key !== "border-color" && key !== "secondary-color") lines.push("    --bs-" + key + "-rgb: " + t[key].join(", ") + ";");
+    }
+    lines.push("    --bs-emphasis-color: rgb(" + t["body-color"].join(", ") + ");");
+    return ["", ":root {", ...lines, "}"].join("\n");
+}
 function applyPaletteVars(palette, themeOn) {
     if (themeOn === undefined) themeOn = !window.modSettings || window.modSettings.customDefaultStyles !== false;
     let style = document.getElementById("fm-palette-vars");
@@ -241,18 +295,106 @@ function applyPaletteVars(palette, themeOn) {
         style.id = "fm-palette-vars";
         (document.head || document.documentElement).appendChild(style);
     }
-    style.textContent = themeOn ? buildPaletteVarsCss(palette) : buildBootstrapVarsCss(palette);
+    // Sample with the old variables out of the way so the probes see FlockMod's theme alone.
+    if (!themeOn) style.textContent = "";
+    style.textContent = themeOn ? buildPaletteVarsCss(palette) : buildBootstrapVarsCss(palette) + flockThemeVarsCss();
+    watchFlockTheme();
+}
+// FlockMod's own themes, as its Settings > Theme menu lists them.
+const FLOCK_THEMES = [["dark", "Dark"], ["light", "Light"], ["classic", "Classic"]];
+const modThemeOn = () => !window.modSettings || window.modSettings.customDefaultStyles !== false;
+const flockThemePref = () => (window.UI && UI.userPreferences ? UI.userPreferences.getProperty("theme", "dark") : "dark");
+const flockThemeHref = theme => UI.baseDir + "themes/" + theme + ".css?v=" + UI.assetVersion;
+function presetIdFor(palette) {
+    const cur = normalizePalette(palette);
+    const hit = PALETTE_PRESETS.find(pr => PALETTE_KEYS.every(k => pr.palette[k] === cur[k]));
+    return hit ? hit.id : "custom";
+}
+// The mod's themes in FlockMod's own Theme menu (Settings). Picking one there and applying turns the
+// mod's theme on with that preset; picking a FlockMod theme turns it off. FlockMod's saved theme stays
+// a real FlockMod theme, so it is what shows whenever the mod's theme is off.
+if (typeof window !== "undefined") window.flockThemeMenu = {
+    fill(select) {
+        if (!select || !select.length) return;
+        select.find("optgroup.fm-mod-themes").remove();
+        if (!select.find("optgroup.fm-flock-themes").length) {
+            select.children("option").wrapAll('<optgroup class="fm-flock-themes" label="FlockMod"></optgroup>');
+        }
+        const group = $('<optgroup class="fm-mod-themes" label="Mod themes"></optgroup>');
+        PALETTE_PRESETS.forEach(pr => group.append($("<option>").val("mod:" + pr.id).text(pr.name)));
+        const current = presetIdFor(window.modSettings && window.modSettings.palette);
+        if (current === "custom") group.append($("<option>").val("mod:custom").text("Custom"));
+        select.append(group);
+        select.val(modThemeOn() ? "mod:" + current : flockThemePref());
+    },
+    beforeApply(select) {
+        const value = String(select.val() || "");
+        window.modSettings ??= {};
+        if (value.startsWith("mod:")) {
+            const pr = PALETTE_PRESETS.find(x => x.id === value.slice(4));
+            const changed = !modThemeOn() || (pr && presetIdFor(window.modSettings.palette) !== pr.id);
+            window.modSettings.customDefaultStyles = true;
+            if (pr) window.modSettings.palette = { ...pr.palette };
+            if (changed) saveSettings(window.modSettings);
+            applyPaletteVars(window.modSettings.palette, true);
+            mod.applyCustomDefaultTheme();
+            // FlockMod keeps its own saved theme underneath.
+            select.val(flockThemePref());
+            return;
+        }
+        mod.originalThemeHref = flockThemeHref(value);
+        if (modThemeOn()) {
+            window.modSettings.customDefaultStyles = false;
+            saveSettings(window.modSettings);
+            if (value === flockThemePref()) mod.revertToOriginalTheme();
+            applyPaletteVars(window.modSettings.palette, false);
+        }
+    },
+    afterApply(select) {
+        // FlockMod's loadTheme swaps the sheet back to its own; the mod's theme goes on top again.
+        if (modThemeOn()) mod.applyCustomDefaultTheme();
+        this.fill(select);
+    }
+};
+// FlockMod swaps its theme by changing the currentTheme link's href (and our setting toggles it too):
+// sample again once the new sheet has loaded, and once the page body exists.
+function watchFlockTheme() {
+    if (watchFlockTheme.done) return;
+    const refresh = () => {
+        // The mod's own sheet is in place (on, or previewed from the D menu): leave its palette alone.
+        const current = document.querySelector("link[name='currentTheme']");
+        if (current && (current.getAttribute("href") || "").startsWith("data:")) return;
+        // Early in page load window.modSettings is not set yet: read the saved settings, or a theme-off
+        // user would never get FlockMod's colours sampled.
+        let s = window.modSettings;
+        if (!s) { try { s = loadSettings(); } catch (e) { s = null; } }
+        // A FlockMod theme previewed in the mod's menu counts as off until Apply or close.
+        const on = !window.__fmPreviewThemeOff && (!s || s.customDefaultStyles !== false);
+        if (!on) applyPaletteVars(s && s.palette, false);
+    };
+    const link = document.querySelector("link[name='currentTheme']");
+    if (link) {
+        link.addEventListener("load", refresh);
+        watchFlockTheme.done = true;
+    }
+    if (!watchFlockTheme.ready) {
+        watchFlockTheme.ready = true;
+        // The theme sheet has usually loaded before the link is found, so its load event never fires:
+        // sample once the body exists and again when every sheet has loaded.
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { refresh(); watchFlockTheme(); });
+        if (document.readyState !== "complete") window.addEventListener("load", () => { refresh(); watchFlockTheme(); });
+    }
 }
 
 
 // Kept in step with package.json by bump-version.js
-const MOD_VERSION = "1.10.2";
+const MOD_VERSION = "1.10.3";
 
 const STORAGE_KEY = 'mod_settings';
 
 const DEFAULT_SETTINGS = {
-    serverConnection: false,
-    modAsked: false,      // the first-run "use the mod server?" question has been answered
+    serverConnection: true,
+    modAsked: false,      // the old first-run question was answered; a "No thanks" then keeps the mod server off
     customDefaultStyles: true,
     customCssEnabled: true,
     customCss: "",
@@ -273,8 +415,14 @@ function loadSettings() {
         }
         // Merge stored settings with defaults (handles future added fields)
         const merged = { ...DEFAULT_SETTINGS, ...parsed };
+        // The mod server is on unless the user said no to the old first-run question or later turned it off.
+        if (!merged.modAsked) {
+            merged.serverConnection = true;
+            merged.modAsked = true;
+        }
         // Only a new install gets the first-run palette. Settings saved before palettes existed keep the D theme.
         merged.palette = stored ? normalizePalette(parsed.palette) : { ...FIRST_RUN_PALETTE };
+        try { modSettingsBaseline = JSON.stringify(merged); } catch (e) { /* tests load this alone */ }
         return merged;
     } catch (e) {
         console.error("Error loading FlockMod settings:", e);
@@ -282,13 +430,24 @@ function loadSettings() {
     return { ...DEFAULT_SETTINGS, palette: { ...FIRST_RUN_PALETTE } };
 }
 
+// What this frame last loaded or saved. Every room frame keeps its own copy of the settings, so a save writes
+// only the keys this frame changed and keeps the rest from storage; an old copy can't undo another frame's change.
+let modSettingsBaseline = null;
+
 function saveSettings(settings) {
     try {
-        // A room frame that loaded its settings before the first-run question was answered must not undo the answer.
-        try {
-            if (JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}").modAsked) settings.modAsked = true;
-        } catch (e) { /* keep what we have */ }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+        let stored = {};
+        try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (e) { /* write ours */ }
+        let base = {};
+        try { base = JSON.parse(modSettingsBaseline || "{}") || {}; } catch (e) { /* write ours */ }
+        const out = { ...stored };
+        for (const key of Object.keys(settings)) {
+            if (!(key in stored) || JSON.stringify(settings[key]) !== JSON.stringify(base[key])) out[key] = settings[key];
+        }
+        if (stored.modAsked) out.modAsked = true;
+        Object.assign(settings, out);
+        modSettingsBaseline = JSON.stringify(out);
+        localStorage.setItem(STORAGE_KEY, modSettingsBaseline);
         console.log("Settings saved to localStorage");
     } catch (e) {
         console.error("Error saving FlockMod settings:", e);
@@ -848,7 +1007,6 @@ class ModHandler{
             }
 
             this.startReconnectWatcher();
-            setTimeout(askModServer, 2000);
             setupLoginExtras();
 
             messagehandler = new MessageHandler();
@@ -1313,11 +1471,6 @@ let mod = new ModHandler();
 
 
 mod.setupInterception();
-if (window === window.top) {   // the first-run question belongs on the login screen, before any room
-    const askSoon = () => setTimeout(askModServer, 1500);
-    if (document.readyState === "complete") askSoon(); else window.addEventListener("load", askSoon, { once: true });
-}
-if (window === window.top) setTimeout(askModServer, 3000);   // first-run question; also covers pages that never get a room
 
 
 
@@ -1424,14 +1577,14 @@ function createModsDialogInjectClass() {
             const _this = this;
             if (this.form.find(".fm-unsaved").length) return;
             const $bar = $(`
-              <div class="fm-unsaved" style="position:absolute; left:12px; right:12px; bottom:12px; z-index:50; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:6px; background:var(--bs-secondary-bg); border:1px solid var(--bs-primary); color:var(--bs-body-color); box-shadow:0 4px 16px rgba(var(--fm-black-rgb, 0, 0, 0), 0.5);">
+              <div class="fm-unsaved" style="position:absolute; left:12px; right:12px; bottom:12px; z-index:50; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:6px; background:var(--bs-secondary-bg); border:1px solid var(--fm-brand); color:var(--bs-body-color); box-shadow:0 4px 16px rgba(var(--fm-black-rgb, 0, 0, 0), 0.5);">
                 <span style="flex:1 1 180px;">You have colour changes you haven't applied.</span>
                 <button type="button" class="fm-unsaved-apply">Apply</button>
                 <button type="button" class="fm-unsaved-discard">Discard</button>
                 <button type="button" class="fm-unsaved-keep">Keep editing</button>
               </div>`);
             $bar.find("button").css({ padding: "5px 12px", borderRadius: "4px", border: "1px solid var(--bs-border-color)", background: "var(--bs-tertiary-bg)", color: "var(--bs-body-color)", cursor: "pointer" });
-            $bar.find(".fm-unsaved-apply").css({ background: "var(--bs-primary)", borderColor: "var(--bs-primary)", color: "var(--fm-on-accent)" });
+            $bar.find(".fm-unsaved-apply").css({ background: "var(--fm-brand)", borderColor: "var(--fm-brand)", color: "var(--fm-on-brand)" });
             const close = () => { $bar.remove(); _this.__fmSkipGuard = true; try { _this.hide(); } finally { _this.__fmSkipGuard = false; } };
             $bar.find(".fm-unsaved-apply").on("click", () => { this.content.find(".apply-button").trigger("click"); close(); });
             $bar.find(".fm-unsaved-discard").on("click", () => { if (window.__fmRestoreSavedTheme) window.__fmRestoreSavedTheme(); close(); });
@@ -1474,7 +1627,7 @@ function createModsDialogInjectClass() {
                   <style>
                     .fm-set{
                       --fm-line: color-mix(in srgb, var(--bs-gray-700) 55%, transparent);
-                      --fm-field: var(--bs-gray-400);
+                      --fm-field: var(--fm-input);
                       color: var(--bs-body-color);
                       font-size: 13px;
                       font-weight: 400;
@@ -1486,7 +1639,7 @@ function createModsDialogInjectClass() {
                       border-bottom: 1px solid var(--fm-line);
                       font-size: 18px;
                       font-weight: 600;
-                      color: var(--bs-heading-color, var(--bs-primary));
+                      color: var(--fm-brand);
                     }
                     .fm-set .fm-set-grid{
                       display: grid;
@@ -1512,7 +1665,7 @@ function createModsDialogInjectClass() {
                       font-weight: 700;
                       letter-spacing: 0.08em;
                       text-transform: uppercase;
-                      color: var(--bs-primary);
+                      color: var(--fm-brand);
                     }
                     .fm-set .fm-set-check{
                       display: flex;
@@ -1528,7 +1681,7 @@ function createModsDialogInjectClass() {
                       width: 15px;
                       height: 15px;
                       margin: 0;
-                      accent-color: var(--bs-primary);
+                      accent-color: var(--fm-brand);
                       cursor: pointer;
                     }
                     .fm-set .troll-speed-row{
@@ -1571,24 +1724,24 @@ function createModsDialogInjectClass() {
                     .fm-set input[type="number"]:focus,
                     .fm-set select:focus,
                     .fm-set textarea:focus{
-                      border-color: var(--bs-primary);
-                      box-shadow: 0 0 0 2px color-mix(in srgb, var(--bs-primary) 30%, transparent);
+                      border-color: var(--fm-brand);
+                      box-shadow: 0 0 0 2px color-mix(in srgb, var(--fm-brand) 30%, transparent);
                     }
                     .fm-set .fm-set-btn{
                       flex: 0 0 auto;
                       padding: 5px 12px;
-                      background: var(--bs-gray-800);
+                      background: var(--fm-raised);
                       color: var(--bs-body-color);
                       border: 1px solid var(--fm-line);
                       border-radius: 4px;
                       font-size: 12px;
                       cursor: pointer;
                     }
-                    .fm-set .fm-set-btn:hover{ border-color: var(--bs-primary); }
+                    .fm-set .fm-set-btn:hover{ border-color: var(--fm-brand); }
                     .fm-set .fm-set-btn-main{
-                      background: var(--bs-primary);
-                      border-color: var(--bs-primary);
-                      color: var(--fm-on-accent);
+                      background: var(--fm-brand);
+                      border-color: var(--fm-brand);
+                      color: var(--fm-on-brand);
                     }
                     .fm-set .fm-set-btn-main:hover{ filter: brightness(1.1); }
                     .fm-set .fm-set-preset select{ flex: 1; }
@@ -1611,7 +1764,7 @@ function createModsDialogInjectClass() {
                       cursor: pointer;
                       font-weight: normal;
                     }
-                    .fm-set .fm-set-swatch:hover{ border-color: var(--bs-primary); }
+                    .fm-set .fm-set-swatch:hover{ border-color: var(--fm-brand); }
                     .fm-set .fm-set-swatch input[type="color"]{
                       width: 100%;
                       height: 28px;
@@ -1680,9 +1833,9 @@ function createModsDialogInjectClass() {
                     }
                     .fm-set .apply-button{
                       padding: 8px 22px;
-                      background-color: var(--bs-primary);
-                      color: var(--fm-on-accent);
-                      border: 1px solid var(--bs-primary);
+                      background-color: var(--fm-brand);
+                      color: var(--fm-on-brand);
+                      border: 1px solid var(--fm-brand);
                       border-radius: 4px;
                       font-size: 13px;
                       font-weight: 600;
@@ -1701,9 +1854,9 @@ function createModsDialogInjectClass() {
                         Connect to mod server
                       </label>
                       <ul class="fm-set-hint">
-                        <li>Active users listed</li>
-                        <li>👑 next to your name</li>
-                        <li>Improved sync speed</li>
+                        <li>Number of active users shown for some rooms</li>
+                        <li>Crown (👑) next to all mod users in the user list</li>
+                        <li>Always sync to the fastest user</li>
                       </ul>
                       <div class="discord-group">
                         <label class="fm-set-check">
@@ -1831,8 +1984,14 @@ function createModsDialogInjectClass() {
                 const paletteInputs = {};
                 PALETTE_KEYS.forEach(k => { paletteInputs[k] = this.content.find("input[name='palette-" + k + "']"); });
                 const $presetSelect = this.content.find("select[name='palette-preset']");
-                PALETTE_PRESETS.forEach(pr => $presetSelect.append($("<option>").val(pr.id).text(pr.name)));
-                $presetSelect.append($("<option>").val("custom").text("Custom"));
+                const $themeCheck = this.content.find("input[name='custom-default-styles']");
+                const $modGroup = $('<optgroup label="Mod themes"></optgroup>').appendTo($presetSelect);
+                PALETTE_PRESETS.forEach(pr => $modGroup.append($("<option>").val(pr.id).text(pr.name)));
+                $modGroup.append($("<option>").val("custom").text("Custom"));
+                const $flockGroup = $('<optgroup label="FlockMod themes"></optgroup>').appendTo($presetSelect);
+                FLOCK_THEMES.forEach(([id, name]) => $flockGroup.append($("<option>").val("fm:" + id).text(name)));
+                // The FlockMod theme picked here, applied with Apply Settings.
+                let pickedFlockTheme = null;
                 const readPalette = () => {
                     const pal = {};
                     PALETTE_KEYS.forEach(k => { pal[k] = paletteInputs[k].val(); });
@@ -1841,7 +2000,7 @@ function createModsDialogInjectClass() {
                 const syncPresetSelect = () => {
                     const cur = readPalette();
                     const hit = PALETTE_PRESETS.find(pr => PALETTE_KEYS.every(k => pr.palette[k] === cur[k]));
-                    $presetSelect.val(hit ? hit.id : "custom");
+                    $presetSelect.val($themeCheck.prop("checked") ? (hit ? hit.id : "custom") : "fm:" + (pickedFlockTheme || flockThemePref()));
                     // hex labels under the swatches and the small preview strip
                     PALETTE_KEYS.forEach(k => this.content.find(".fm-set-hex[data-key='" + k + "']").text(cur[k]));
                     const $pv = this.content.find(".fm-set-preview");
@@ -1858,6 +2017,8 @@ function createModsDialogInjectClass() {
                 let previewWatch = null;
                 const restoreSavedTheme = () => {
                     clearInterval(previewWatch); previewWatch = null;
+                    pickedFlockTheme = null;
+                    window.__fmPreviewThemeOff = false;
                     window.__fmPaletteDirty = false;
                     if (!window.modSettings) return;
                     applyPaletteVars(window.modSettings.palette);
@@ -1879,10 +2040,26 @@ function createModsDialogInjectClass() {
                 setPaletteInputs(normalizePalette(window.modSettings && window.modSettings.palette));
                 PALETTE_KEYS.forEach(k => paletteInputs[k].on("input", previewPalette));
                 $presetSelect.on("change", () => {
-                    const pr = PALETTE_PRESETS.find(x => x.id === $presetSelect.val());
-                    if (!pr) return;
-                    setPaletteInputs(pr.palette);
+                    const value = String($presetSelect.val() || "");
+                    if (value.startsWith("fm:")) {
+                        // A FlockMod theme: the mod's theme goes off, and the sheet previews until Apply.
+                        pickedFlockTheme = value.slice(3);
+                        window.__fmPreviewThemeOff = true;
+                        $themeCheck.prop("checked", false);
+                        $("head link[name='currentTheme']").attr("href", flockThemeHref(pickedFlockTheme));
+                        previewPalette();
+                        return;
+                    }
+                    pickedFlockTheme = null;
+                    window.__fmPreviewThemeOff = false;
+                    $themeCheck.prop("checked", true);
+                    const pr = PALETTE_PRESETS.find(x => x.id === value);
+                    if (pr) setPaletteInputs(pr.palette);
                     previewPalette();
+                });
+                $themeCheck.on("change", () => {
+                    if ($themeCheck.prop("checked")) pickedFlockTheme = null;
+                    syncPresetSelect();
                 });
                 this.content.find(".palette-reset").on("click", () => {
                     setPaletteInputs(FIRST_RUN_PALETTE);
@@ -1917,6 +2094,12 @@ function createModsDialogInjectClass() {
                     });
 
                     saveSettings(window.modSettings);
+                    if (!customDefaultStyles && pickedFlockTheme && window.UI && UI.userPreferences) {
+                        UI.userPreferences.setProperty("theme", pickedFlockTheme);
+                        mod.originalThemeHref = flockThemeHref(pickedFlockTheme);
+                    }
+                    pickedFlockTheme = null;
+                    window.__fmPreviewThemeOff = false;
                     applyPaletteVars(window.modSettings.palette, !!customDefaultStyles);
                     clearInterval(previewWatch); previewWatch = null;
                     window.__fmPaletteDirty = false;
@@ -1952,7 +2135,7 @@ function createModsDialogInjectClass() {
                     const originalText = btn.text();
                     btn.text("✓ Applied!").css("background-color", "var(--bs-success)");
                     setTimeout(() => {
-                        btn.text(originalText).css("background-color", "var(--bs-primary)");
+                        btn.text(originalText).css("background-color", "var(--fm-brand)");
                     }, 2000);
                 });
             }
@@ -1981,7 +2164,7 @@ function createModsDialogInjectClass() {
                       margin: 0;
                       font-size: 18px;
                       font-weight: 600;
-                      color: var(--bs-heading-color, var(--bs-primary));
+                      color: var(--fm-brand);
                     }
                     .fm-about .fm-about-ver{
                       padding: 2px 9px;
@@ -2011,7 +2194,7 @@ function createModsDialogInjectClass() {
                       font-weight: 700;
                       letter-spacing: 0.08em;
                       text-transform: uppercase;
-                      color: var(--bs-primary);
+                      color: var(--fm-brand);
                     }
                     .fm-about ul{
                       margin: 0;
@@ -2019,18 +2202,18 @@ function createModsDialogInjectClass() {
                     }
                     .fm-about li{ margin-bottom: 6px; }
                     .fm-about li:last-child{ margin-bottom: 0; }
-                    .fm-about li::marker{ color: var(--bs-primary); }
+                    .fm-about li::marker{ color: var(--fm-brand); }
                     .fm-about p{ margin: 0 0 8px; }
                     .fm-about p:last-child{ margin-bottom: 0; }
                     .fm-about strong{ color: var(--bs-body-color); font-weight: 600; }
                     .fm-about code{
                       padding: 0 5px;
-                      background: var(--bs-gray-400);
+                      background: var(--fm-input);
                       border: 1px solid var(--fm-line);
                       border-radius: 3px;
                       color: var(--bs-body-color);
                     }
-                    .fm-about a{ color: var(--bs-primary); text-decoration: none; }
+                    .fm-about a{ color: var(--fm-brand); text-decoration: none; }
                     .fm-about a:hover{ text-decoration: underline; }
                   </style>
 
@@ -2056,6 +2239,10 @@ function createModsDialogInjectClass() {
                   <section class="fm-about-card">
                     <h3><i class="fa fa-history"></i> Recent Updates</h3>
                     <ul>
+                      <li>Links open in your default browser instead of a new FlockMod window.</li>
+                      <li>The mod server is on from the start. Turn it off any time in Mod Settings.</li>
+                      <li>Save your own brushes in the brush catalog. They go under "Yours", where you can rename or delete them.</li>
+                      <li>With the mod's theme off, the mod's menus follow FlockMod's theme.</li>
                       <li>Mirror copies pen tilt and twist and mirrors the brush angle, so custom brushes look the same on the copy.</li>
                       <li>Esc closes chat.</li>
                       <li>The active counts stay on the welcome screen after you leave a room.</li>
@@ -2251,60 +2438,6 @@ function setupLoginExtras() {
     setupLoginExtras.follow = setInterval(place, 300);
 }
 
-// First run: ask once whether to use the mod server (crowns and active user counts).
-// Skipped for anyone who already turned it on, and never shown in room frames or the mirror guest.
-function askModServer(force) {
-    try {
-        if (window !== window.top || window.flockMirrorGuest || document.querySelector(".dModAsk")) return;
-        // The top page of the room workspace never gets a room of its own, so read the saved settings here.
-        const settings = window.modSettings || (window.modSettings = loadSettings());
-        if (!settings || (settings.modAsked && !force)) return;
-        const wasOn = !!settings.serverConnection;
-        const card = document.createElement("div");
-        card.className = "dModAsk";
-        card.setAttribute("role", "dialog");
-        card.innerHTML = `
-            <div class="dModAskBox">
-                <h3>Use the mod server?</h3>
-                <p>Turning on the mod server lets you:</p>
-                <ul>
-                    <li>Active users listed</li>
-                    <li>👑 next to your name</li>
-                    <li>Improved sync speed</li>
-                </ul>
-                <p>To do this, flockmoD sends your username and room name to the mod server. Only public rooms are shared, never private or password rooms. Turn it off any time in Mod Settings and the active counts go away.</p>
-                <div class="dModAskButtons">
-                    <button type="button" class="dModAskNo">${wasOn ? "Turn off" : "No thanks"}</button>
-                    <button type="button" class="dModAskYes">${wasOn ? "Keep on" : "Turn on"}</button>
-                </div>
-            </div>`;
-        const answer = (on) => {
-            card.remove();
-            settings.serverConnection = on;
-            settings.modAsked = true;
-            saveSettings(settings);
-            if (!on) {
-                try { if (modsocket) modsocket.disconnect(); } catch (e) { console.error("Mod server:", e); }
-                return;
-            }
-            if (wasOn) return;
-            try {
-                if (!modsocket) modsocket = new ModSocket();
-                modsocket.connect();
-                if (window.room?.connected && modRoomIsPublic(window.room)) {
-                    modsocket.send({ type: "JOIN", id: modsocket.userId, name: window.room.myself.username, room: window.room.name });
-                }
-            } catch (e) { console.error("Mod server:", e); }
-        };
-        card.querySelector(".dModAskYes").addEventListener("click", () => answer(true));
-        card.querySelector(".dModAskNo").addEventListener("click", () => answer(false));
-        document.body.appendChild(card);
-        card.querySelector(".dModAskYes").focus();
-    } catch (e) {
-        console.error("Mod server question:", e);
-    }
-}
-
 // A short wiggle on the crown button (on joining a room).
 function wiggleCrown() {
     const $icon = $('a[name="modSettings"] i');
@@ -2337,7 +2470,7 @@ function setupUI() {
     const newButtonHTML = `
         <li class="nav-item" data-tooltipcallback="tooltipShortcut" data-tooltipparam="${buttonConfig.param}">
             <a name="${buttonConfig.name}" class="nav-link" href="#">
-                <i style="color: var(--fm-accent)" class="fas ${buttonConfig.icon}"></i>
+                <i style="color: var(--fm-brand)" class="fas ${buttonConfig.icon}"></i>
                 <span class="d-lg-none">
                     <span data-i18n="tooltip.lbl${buttonConfig.param}"></span>
                 </span>
@@ -4543,33 +4676,6 @@ tbody#userlist > tr.myself{
     transition: color 0.8s;
 }
 
-/* the version sits just after the "flockmoD" wordmark below (20px padding + ~180px of 38.4px bold Rubik) */
-.blockwelcome:before {
-    content: "v${MOD_VERSION}";
-    position: absolute;
-    left: 208px;
-    top: 49px;
-    line-height: 1;
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--fm-accent);
-    pointer-events: none;
-}
-.blockwelcome:after {
-    content: "flockmoD";
-    font-size: 300%;
-    font-weight: 700;
-    padding: 20px;
-    color: var(--bs-primary);
-    /* FM 13.5.7 draws a grey wordmark via an SVG mask in a fixed box; undo that so the text shows */
-    -webkit-mask: none !important;
-    mask: none !important;
-    background: none !important;
-    width: auto !important;
-    height: auto !important;
-    margin: 0 !important;
-}
 .fas.cursorCenter{
     color: var(--bs-primary) !important;
 } 
@@ -6483,6 +6589,33 @@ let customSound = new Audio(customSoundString);
 // D's own UI (menu switch buttons, crown animation, login window extras). Always loaded. Its colours
 // come from the --fm-* palette variables, so it looks the same whether or not the theme override is on.
 const dUiCss = `
+/* Always on (also with the mod's theme off): the welcome screen shows "flockmoD" and the version in the mod's orange. */
+/* the version sits just after the "flockmoD" wordmark below (20px padding + ~180px of 38.4px bold Rubik) */
+.blockwelcome:before {
+    content: "v${MOD_VERSION}";
+    position: absolute;
+    left: 208px;
+    top: 49px;
+    line-height: 1;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--fm-brand);
+    pointer-events: none;
+    /* 13.5.12 paints a full-screen radial glow on this pseudo-element (inset: 0); moved to the label it
+       showed as a hard-edged gradient box. The label keeps only its text. */
+    right: auto !important;
+    bottom: auto !important;
+    width: auto !important;
+    height: auto !important;
+    background: none !important;
+}
+/* The wordmark itself is a real element (.fmdWelcome, added by flockmoDWordmark below) so only the D is
+   orange; FM 13.5.7+ draws a grey "FlockMod" via an SVG mask on this pseudo-element, which stays hidden. */
+.blockwelcome:after {
+    content: none !important;
+    display: none !important;
+}
 /* troll rows and the mirror guest row: always on, whatever the theme override says */
 /* flex column so flagged rows can jump to the top with order, without touching FlockMod's row order */
 tbody#userlist {
@@ -6526,8 +6659,8 @@ tbody#userlist {
     padding: 8px 10px;
     border: none;
     border-radius: 4px;
-    background-color: var(--fm-accent);
-    color: var(--fm-on-accent);
+    background-color: var(--fm-brand);
+    color: var(--fm-on-brand);
     font-size: 13px;
     font-weight: normal;
     text-align: left;
@@ -6551,9 +6684,9 @@ tbody#userlist {
 
 /* crown (D mod settings) button: bob + glow, and a hint bubble */
 @keyframes dCrownBob{
-    0%, 100%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 0 rgba(var(--fm-accent-rgb), 0)); }
+    0%, 100%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 0 rgba(var(--fm-brand-rgb), 0)); }
     25%{ transform: translateY(-3px) rotate(-8deg); }
-    50%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 6px rgba(var(--fm-accent-rgb), 0.9)); }
+    50%{ transform: translateY(0) rotate(0deg); filter: drop-shadow(0 0 6px rgba(var(--fm-brand-rgb), 0.9)); }
     75%{ transform: translateY(-2px) rotate(8deg); }
 }
 @keyframes dCrownWiggle{
@@ -6649,61 +6782,6 @@ tbody#userlist {
 .dRankItem.dRankLM{ color: var(--fm-rank-LM); }
 .dRankItem.dRankRO{ color: var(--fm-rank-RO); }
 .dRankItem.dRankGM{ color: var(--fm-rank-GM); }
-.dModAsk{
-    position: fixed;
-    inset: 0;
-    z-index: 2147483000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(var(--fm-black-rgb), 0.5);
-}
-.dModAskBox{
-    width: min(420px, calc(100vw - 32px));
-    padding: 18px 20px;
-    border-radius: 8px;
-    background-color: var(--fm-panel);
-    border: 1px solid var(--fm-accent);
-    color: var(--fm-text);
-    font-size: 0.9rem;
-    line-height: 1.45;
-    box-shadow: 0 8px 24px rgba(var(--fm-black-rgb), 0.5);
-}
-.dModAskBox h3{
-    margin: 0 0 10px;
-    font-size: 1.1rem;
-    color: var(--fm-emph);
-}
-.dModAskBox p{
-    margin: 0 0 10px;
-}
-.dModAskBox ul{
-    margin: 0 0 10px;
-    padding-left: 1.3em;
-}
-.dModAskBox li{
-    margin-bottom: 4px;
-}
-.dModAskButtons{
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 14px;
-}
-.dModAskButtons button{
-    padding: 7px 16px;
-    border-radius: 4px;
-    border: 1px solid var(--fm-accent);
-    background: transparent;
-    color: var(--fm-text);
-    cursor: pointer !important;
-    font-weight: 600;
-}
-.dModAskButtons .dModAskYes{
-    background-color: var(--fm-accent);
-    color: var(--fm-on-accent);
-}
-.dModAskButtons button:hover{ filter: brightness(1.12); }
 .dThemeHint{
     pointer-events: auto;
     position: fixed;
@@ -6755,7 +6833,9 @@ try { const ls = loadSettings(); applyPaletteVars(ls.palette, ls.customDefaultSt
         .navbar-brand .fmdWordmark { font-size: 1.25rem; vertical-align: -0.05em; }
         .fmdWordmark.splash { display: block; text-align: center; font-size: 4rem; }
         .fmdWordmark .fmdMo { color: var(--fm-wordmark); }
-        .fmdWordmark .fmdD { color: var(--bs-primary); }
+        .fmdWordmark .fmdD { color: var(--fm-brand); }
+        .fmdWordmark.fmdWelcome { display: block; position: relative; z-index: 2; padding: 20px; font-size: 300%;
+            font-weight: 700; letter-spacing: normal; line-height: normal; color: var(--fm-text); pointer-events: none; }
     `;
     (document.head || document.documentElement).appendChild(style);
 
@@ -6766,6 +6846,15 @@ try { const ls = loadSettings(); applyPaletteVars(ls.palette, ls.customDefaultSt
             span.setAttribute("aria-label", "flockmoD");
             span.innerHTML = 'flock<span class="fmdMo">mo</span><span class="fmdD">D</span>';
             svg.replaceWith(span);
+        });
+        // the welcome screen's "flockmoD" (the version label sits just after it, .blockwelcome:before)
+        document.querySelectorAll(".blockwelcome").forEach((welcome) => {
+            if (welcome.querySelector(":scope > .fmdWelcome")) return;
+            const span = document.createElement("span");
+            span.className = "fmdWordmark fmdWelcome";
+            span.setAttribute("aria-label", "flockmoD");
+            span.innerHTML = 'flock<span class="fmdMo">mo</span><span class="fmdD">D</span>';
+            welcome.append(span);
         });
     };
     replace();

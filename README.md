@@ -18,9 +18,9 @@ Access the mod settings menu via the crown icon in the top navigation bar.
 ![The Mod Settings window](images/mod_settings.png)
 
 **Main Features:**
-- **Modded User Network**: Connect to a private server to see and sync preferentially with other modded users
-- **Priority Sync List**: Configure a list of usernames to prioritize syncing with first
-- **Custom Theme**: A new default theme of dark blue and orange - can be toggled off in the options
+- **Mod server**: On by default. Shows how many people are active in some rooms, puts a crown (👑) next to other mod users in the user list, and always syncs from the fastest user. Turn it off in Mod Settings.
+- **Custom theme**: A dark green default theme with orange accents. Turn it off in Mod Settings to go back to FlockMod's own theme.
+- **Discord status** (desktop app only): Shows the room you're drawing in on Discord. In a private or password room it only says "Drawing in a private room". Turn it off with "Show my activity on Discord" in Mod Settings.
 - **Troll Detection**: Automatic detection with custom sound alert and flashing visual highlighting in the userlist
 - **Custom CSS Support**: Apply persistent custom CSS styling to personalize your Flockmod app however you like
 
@@ -31,17 +31,13 @@ Draw in more than one room at once. Pick another room from Add room and its boar
 
 ![Three rooms open side by side on one workspace](images/multi_room.png)
 
+### Mirror
+Press Mirror and mark an area on the board. Whatever you draw inside it gets copied, mirrored across the area's centre lines. A second connection joins the room (with your account if you're signed in) and draws the copy live, so everyone in the room sees it.
+
 ### *A large number of tweaks in Zexium's mod menu, at the bottom right of the board, specified below*
 ---
 
 ## Zexium's Flockmod Enhancements
-
-### Dynamic Opacity Toggle
-- A new toggle in the brush tool settings allows opacity to dynamically adjust based on your pen pressure.
-- Users can set specific pressure thresholds to fine-tune the behavior in the mods dialog.
-
-### Lock Transparency
-- A new toggle that prevents changes to transparent pixels on the canvas, allowing you to paint only on existing content.
 
 ### Lock Transparency
 - A new toggle that prevents changes to transparent pixels on the canvas, allowing you to paint only on existing content.
@@ -62,80 +58,67 @@ Track your activity with detailed stats:
 
 Adjust settings on the fly and explore advanced options:
 
-1. Dynamic Opacity Thresholds: Configure threshold settings for the new dynamic opacity feature.
-   - Max Opacity Size: Determines the brush size threshold at which the opacity reaches 100%.
-     - If set to 2px and using an 8px brush, the opacity will be 100% for brush sizes between 2px and 8px.
-     - Below 2px, opacity decreases proportionally. For instance, at 1px (12.5% pressure), the opacity would be 50%.
-   - Opacity Change Threshold: Regulates the delta required when changing pressure.
-     - If set to 0.05, opacity updates only if it changes more than 0.05; opacity will go 5, 10, 15, 20, ...
-     - If set to 0, it will overlap the line more often, making it darker since it layers on itself.
+1. Mouse Mode: The faster you move the cursor, the lower the opacity gets.
 
-2. Smart Opacity Cap: Dynamically adjusts the maximum opacity threshold based on brush size.
-   - If your max opacity size is 2px and your brush is 8px, at 2px your opacity will be 100%.
-   - If you reduce your brush to 1px, the max opacity size automatically adjusts to 1px.
-   - When increasing the brush size above the threshold, the max opacity size returns to the original setting.
-
-3. Mouse Mode: The faster you move the cursor, the lower the opacity gets.
-
-4. Blur Control: Test feature that sets blur value to 4–5 based on pressure. If sharp pixels are enabled, lines will appear more anti-aliased, giving a more Photoshop-like look.
+2. Blur Control: Test feature that sets blur value to 4–5 based on pressure. If sharp pixels are enabled, lines will appear more anti-aliased, giving a more Photoshop-like look.
    Note: Blur isn’t visible on other clients at such low values, causing desync.
 
-5. Smoothing for Resize: Enable smooth resizing. If disabled, resizing will appear pixelated.
+3. Smoothing for Resize: Enable smooth resizing. If disabled, resizing will appear pixelated.
 
-6. Mouse Wheel Control:
+4. Mouse Wheel Control:
    - Vanilla FM: Standard controls.
    - Faster Scroll = Faster Changes: Faster scrolling increases size change per tick. Holding Shift forces a 1px change.
    - Cap: Up to size 15, brush size changes by 1px. Beyond size 15, it changes by 2px without Shift and 1px with Shift.
 
-7. Bypass DENIED#101 Error: Modifies the frame buffer to throttle packet sending, preventing kicks due to having the console window open.
+5. Bypass DENIED#101 Error: Modifies the frame buffer to throttle packet sending, preventing kicks due to having the console window open.
 
-8. Position-Aware Mirroring: Makes canvas flipping relative to your current board position and rotation angle.
+6. Position-Aware Mirroring: Makes canvas flipping relative to your current board position and rotation angle.
 
-9. Additional Mirrored Text While Flipped: Shows a mirrored text preview when flipped (preview only, not placed).
+7. Additional Mirrored Text While Flipped: Shows a mirrored text preview when flipped (preview only, not placed).
 
-10. RMB Action Fix: Fixes unintended RMB activation when wiggling the pen in place.
+8. RMB Action Fix: Fixes unintended RMB activation when wiggling the pen in place.
 
-11. Reset Pressure on Release: Resets pressure to 0 when lifting the pen from the tablet.
+9. Reset Pressure on Release: Resets pressure to 0 when lifting the pen from the tablet.
 
-12. Persistent Board Sync: Retains color, tool, zoom, and board position after disconnecting.
+10. Persistent Board Sync: Retains color, tool, zoom, and board position after disconnecting.
 
-13. Hold to Pick Color: Allows continuous color picking while holding the picker.
+11. Hold to Pick Color: Allows continuous color picking while holding the picker.
 
-14. Fix Selection Options Stuck: Prevents selection options from staying grayed out.
+12. Fix Selection Options Stuck: Prevents selection options from staying grayed out.
 
-15. Fix Resizing Shift: Fixes the ~4px shift when starting a transform.
+13. Fix Resizing Shift: Fixes the ~4px shift when starting a transform.
 
-16. Reconnect-Aware Sync: Skips syncing if you reconnect within 20 seconds.
+14. Reconnect-Aware Sync: Skips syncing if you reconnect within 20 seconds.
 
-17. Instant Reconnect: Immediately sends a reconnect command on disconnect.
+15. Instant Reconnect: Immediately sends a reconnect command on disconnect.
 
-18. Quick Launch: Skips the 5-second startup timer.
+16. Quick Launch: Skips the 5-second startup timer.
 
-19. Unlimited Reconnect Attempts: Keeps retrying reconnects if servers go down.
+17. Unlimited Reconnect Attempts: Keeps retrying reconnects if servers go down.
 
-20. Detect Trolling: Highlights users drawing while moving the cursor abnormally fast (non-staff only).
+18. Detect Trolling: Highlights users drawing while moving the cursor abnormally fast (non-staff only).
 
-21. Troll Sound: Plays a selectable sound when trolling is detected.
+19. Troll Sound: Plays a selectable sound when trolling is detected.
 
-22. Keep Tab Alive: Prevents disconnects when the tab is inactive.
+20. Keep Tab Alive: Prevents disconnects when the tab is inactive.
 
-23. Disable Blur: Removes blur effects for better performance.
+21. Disable Blur: Removes blur effects for better performance.
 
-24. Revert to Pre-Marching Ants Resizing: Restores classic resize visuals.
+22. Revert to Pre-Marching Ants Resizing: Restores classic resize visuals.
 
-25. Extended Board by Default: Sets XL board size to 1920x2160.
+23. Extended Board by Default: Sets XL board size to 1920x2160.
 
-26. 10% Zoom Step: Changes zoom steps from 25% to 10%.
+24. 10% Zoom Step: Changes zoom steps from 25% to 10%.
 
-27. Precise Zoom Display: Displays zoom with decimal precision (e.g., 100.1%).
+25. Precise Zoom Display: Displays zoom with decimal precision (e.g., 100.1%).
 
-28. Skip Syncing: Makes the “Too slow? Skip this user” button always available.
+26. Skip Syncing: Makes the “Too slow? Skip this user” button always available.
 
-29. Fix Auto Scroll: Improves chat auto-scroll behavior.
+27. Fix Auto Scroll: Improves chat auto-scroll behavior.
 
-30. Fix Copy Action: Preserves timestamps when copying chat messages.
+28. Fix Copy Action: Preserves timestamps when copying chat messages.
 
-31. Export/Import Config: Export and import all mod configuration data and stats.
+29. Export/Import Config: Export and import all mod configuration data and stats.
 ---
 #### 3. **Messenger Controls Tab**
 Improved control over social interactions:
