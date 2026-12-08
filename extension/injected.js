@@ -243,7 +243,7 @@ function applyPaletteVars(palette, themeOn) {
 
 
 // Kept in step with package.json by bump-version.js
-const MOD_VERSION = "1.10.1";
+const MOD_VERSION = "1.10.2";
 
 const STORAGE_KEY = 'mod_settings';
 
